@@ -1107,8 +1107,15 @@ def check_pending(manifest, forge, login):
                        "submit or delete it first" % (login, review.get("id")))
 
 
-def check_record(manifest, resume):
+def check_record(manifest, resume, repost):
     record = Record.load(record_path(manifest.findings_file))
+    if record is not None and not resume and not repost and record.data.get("status") == "MOVED-MID-RUN":
+        carried = [t.key for t in manifest.threads if t.key in record.landed_ids()]
+        if carried:
+            raise Stop("MOVED-MID-RUN", "the closed run on this findings file landed %s, which this "
+                       "manifest still carries, so posting it would put a second copy on the request; "
+                       "take the landed threads out of the manifest and run again, or add --repost "
+                       "only where the user wants them out a second time" % ", ".join(carried))
     if resume:
         if record is None or not record.unfinished():
             raise Stop("NO-STATE", "no unfinished run is recorded for this findings file, so there is "
@@ -1135,7 +1142,7 @@ def check_settled(record, settle):
 
 def preflight(manifest, args, transport):
     check_postable(manifest, args.repost)
-    record = check_record(manifest, args.resume)
+    record = check_record(manifest, args.resume, args.repost)
     if record is not None:
         check_settled(record, args.settle)
     if manifest.forge == "ado" and not transport.token:

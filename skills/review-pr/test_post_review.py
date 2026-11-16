@@ -1085,14 +1085,20 @@ def resume_after_the_head_moved_with_nothing_landed(r):
     r.eq("%s: the record names the head the resume posted at" % what, fx.record()["head"], Template.moved)
 
 
-@test
-def resume_after_the_head_moved_with_threads_landed(r):
+def moved_with_one_thread_landed():
+    """M-1 lands, M-2's answer is lost for good, the author pushes, and the window has passed."""
     fx = Fixture("ado", threads=three_threads())
     fx.model["faults"]["lost_answer"] = {"nth": 2, "answer": 502, "lands": "never"}
     fx.run()
-    first = fx.stored()["threads"][0]["id"]
     fx.model["head"] = fx.manifest["verified_head"] = Template.moved
     fx.age(SETTLE + 1)
+    return fx
+
+
+@test
+def resume_after_the_head_moved_with_threads_landed(r):
+    fx = moved_with_one_thread_landed()
+    first = fx.stored()["threads"][0]["id"]
     what = "a resume after the author pushed, one thread landed"
     run = fx.run("--resume")
     r.status("%s: the resume stops MOVED-MID-RUN" % what, run, "MOVED-MID-RUN")
@@ -1107,6 +1113,21 @@ def resume_after_the_head_moved_with_threads_landed(r):
     r.eq("%s: posted: records the second run at the new head" % what, posted_line(fx),
          "posted: { at: T, form: default, threads: [%s], head: %s }"
          % (", ".join(str(i) for i in ids if i != first), Template.moved[:7]))
+
+
+@test
+def fresh_run_after_moved_mid_run_still_carrying_a_landed_thread(r):
+    fx = moved_with_one_thread_landed()
+    fx.run("--resume")
+    what = "a fresh run after MOVED-MID-RUN whose manifest still carries M-1"
+    run = fx.run()
+    r.status("%s: the run stops MOVED-MID-RUN" % what, run, "MOVED-MID-RUN")
+    r.eq("%s: it posts nothing" % what, len(fx.creates()), 2)
+    r.check("%s: the stop names the landed thread and how to go on" % what,
+            "M-1" in run.out and "take the landed threads out of the manifest" in run.out
+            and "--repost" in run.out, run.out)
+    landed(r, "%s: with --repost, the user wanting it out twice" % what, fx.run("--repost"))
+    r.eq("%s: with --repost, every thread goes out at the new head" % what, len(fx.creates()), 5)
 
 
 # --- task 5: correction and write-back -----------------------------------------

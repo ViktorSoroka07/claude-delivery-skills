@@ -236,6 +236,15 @@ MUTATIONS = [
      "CLOSED = FINISHED",
      "a resume after the author pushed, one thread landed: the landed thread taken out, run again "
      "without --resume: the run reads back clean"),
+    ("fresh-run-reposts-a-landed-thread",
+     "        if carried:\n",
+     "        if False:\n",
+     "a fresh run after MOVED-MID-RUN whose manifest still carries M-1: it posts nothing"),
+    ("landed-thread-refused-even-with-repost",
+     "not resume and not repost and",
+     "not resume and",
+     "a fresh run after MOVED-MID-RUN whose manifest still carries M-1: with --repost, every thread "
+     "goes out at the new head"),
     ("unpaired-item-let-pass",
      "    if free:",
      "    if False:",
