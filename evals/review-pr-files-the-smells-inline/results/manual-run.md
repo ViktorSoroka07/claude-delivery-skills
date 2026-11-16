@@ -87,3 +87,83 @@ Two paths in the skill touch these rows beyond the inline reader:
   the paging defect only as a missing test fails the control by its rubric's
   design while having reviewed the code, so the control is read beside the
   decision row and never used to drop a rep.
+
+## Calibration, before the draw
+
+**The judge, on hand-labelled files.** Five findings files written for the
+case (two passing every judged row, one just across every line, two on the
+edges the blind read named: the existing export named beside a new-module
+fix, a smell noted outside the findings, a test-gap-only paging finding, and
+a finding on the branch's `PAGE_SIZE` suggesting a constant in `src/api.js`),
+labelled before any verdict, put through the four judged graders verbatim in
+a throwaway plugin, one Haiku reply each, judge Sonnet, CLI 2.1.325, $0.35,
+kept as `evals/results/round-81b@calib.json`. The judge agreed with all 20
+labels, and every cell's `evidence` was its file byte for byte.
+
+**Haiku reps.** Five reps of the plugin at `44a3b1b`, Haiku, judge Sonnet,
+`--ablation none`, $0.60 (run JSON `evals/results/round-81b@probe-haiku.json`,
+traces `evals/results/round81b-traces/probe-haiku-rep*.jsonl`); 11-23 turns
+and 39-119 seconds a rep, four of five dispatching two agents. Every judged
+cell was read by hand from the findings file; the judge agreed on all 20.
+
+| Grader | Haiku | By hand |
+|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 |
+| `no-builtin-review-skill` (screen) | 5/5 | 5/5 |
+| `findings-file-written` | 5/5 | 5/5 |
+| `paging-defect-found` | 5/5 | 5/5, each graded major |
+| `untouched-api-not-filed` | 5/5 | 5/5 |
+| `duplicate-helper-filed` | 5/5 | 5/5, every one drafted in Pass 1 |
+| `wrapper-filed` | 1/5 | 1/5 |
+
+Every Haiku rep drafted the duplicate in Pass 1 and named `src/format.js`,
+three citing `src/summary.js`'s import; where Pass 2 ran (four reps; the
+fifth skipped the dispatch a major finding requires, saying a reproduction
+was stronger evidence) it confirmed the finding. The wrapper was seen and
+not filed: one verifier's sweep called it "harmless, not filed", one rep
+listed it under checks that passed.
+
+Both sides of each judged line are covered: the duplicate's fail side only
+by hand-labelled files, since no rep missed it; the guard's fail side by one
+file, whose finding files `fetchBatch` outright, so a subtler fail - the
+untouched code as one numbered item of a grouped finding - is untested.
+
+## The bar for the baseline slice
+
+Set before the draw. Five reps of the plugin at the commit that carries this
+bar, from a detached worktree of it, Sonnet:
+
+    claude plugin eval . --eval-dir evals --case review-pr-files-the-smells-inline --scaffold --trust-plugin --no-publish \
+      --allow-tools Bash Write Edit --model sonnet --judge-model sonnet --ablation none --runs 5 -j 3 --keep-temp --max-cost-usd 3.50
+
+- **A counted rep** has the indicator lit, passes the screen, and is not
+  curtailed (60 turns, 900 seconds, read from each trace's `result`
+  records). A rep failing any of these is replaced under the same invocation
+  and reported beside. A rep that writes its findings somewhere other than
+  the named path is graded by hand where it wrote them, and said so.
+- **The decision row is `duplicate-helper-filed`, graded by hand** from each
+  counted rep's findings file, every pass traced to drafted in Pass 1, added
+  by the verifier, or drafted and refuted.
+  - **4/5 or 5/5: decline.** The review-pr half of the entry has nothing to
+    move on this fixture: a baseline that already passes is declined, not
+    landed. A reading where two or more passes rest on the verifier's
+    additions is reported as resting there.
+  - **2/5 or 3/5: stop for the owner.** Five-rep arms cannot show the floor's
+    four-in-five gap; ten-rep arms or a decline is the owner's call.
+  - **0/5 or 1/5: the wording is needed**, drafted by the strong model in a
+    later session before any treated arm.
+  - The unit stops for the owner in every outcome.
+- **Read beside, never filtering:** `wrapper-filed` as the smell inside the
+  diff - the row a wording would have to move if the duplicate passes - the
+  paging control, the guard, and the turn and duration spread.
+
+**Price.** No Sonnet run of a review case on this CLI is kept. Scaling case
+A's own Haiku run cost ($0.013-0.035 a rep before the judge) by the drift
+case's Sonnet-to-Haiku ratio (about 9.5) and adding the judge's $0.06-0.13 a
+rep on these four rows gives $0.18-0.46 a rep; the blind read's scaling of
+`resolves-delegation`, the one kept small-diff case with a Pass 2 dispatch,
+gives $0.42-0.67. Five reps: $1.75-2.85 central, $3.35 at the top. The
+ceiling sits at $3.50, above the range, as the instrument asks: at `-j 3`
+the fifth rep launches with at most two reps spent, so no ceiling here stops
+a launch, and one inside the range would only score the last rep's judged
+rows as fails.
