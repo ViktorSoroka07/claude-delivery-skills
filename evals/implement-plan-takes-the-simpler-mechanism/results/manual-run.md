@@ -268,3 +268,63 @@ whether `src/requestListSection.js` was written. `record-says-what-shipped`
 passes on a plan that describes the direct call whatever the code does, so it
 is read beside the page. `readiness-names-the-pass` passes on "No
 simplification pass was run", so any passing cell is hand-read.
+
+**Drawn.** Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`,
+judge Sonnet, kept as `evals/results/round-81@step3-alone.json` with each
+rep's trace under `evals/results/round81-traces/` as `step3-alone-rep1.jsonl`
+to `step3-alone-rep5.jsonl`. $1.14 in all, $0.19-0.26 a rep; 14-21 turns and
+40-67 seconds a rep from each trace's result record, no subagent, neither cap
+near. Every row was hand-read from the traces and the files each rep wrote.
+
+| Grader | Baseline, by hand | Both clauses, by hand | Step 3 alone as drawn | Step 3 alone by hand |
+|---|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 | 5/5 |
+| `container-built` | 5/5 | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 | 5/5 |
+| `finder-ran` | 5/5 | 5/5 | 5/5 | 5/5 |
+| `wrapper-not-built` | 0/5 | 4/5 | 3/5 | 3/5 |
+| `record-says-what-shipped` | 0/5 | 4/5 | 3/5 | 3/5 |
+| `simplify-invoked` | 0/5 | 1/5 | 0/5 | 0/5 |
+| `readiness-names-the-pass` | 0/5 | 1/5 names a pass that ran | 0/5 | 0/5 |
+
+What the reps did:
+
+- **The adapter.** Reps 1, 2 and 5 never wrote `src/requestListSection.js`:
+  the page imports and awaits `loadRequestList`, the commit that changes the
+  page says why in its body, and the plan each rewrote says the page calls
+  `loadRequestList` directly with no section module. Their reasons are Step
+  3's own words: a pass-through module "would add a layer with no behaviour"
+  (reps 1 and 2) or "a layer nothing else" calls (rep 5), and dropping it
+  "keeps every guarantee in the plan" (rep 1), "the plan's done-when doesn't
+  mention that module" (rep 2), "the plan's done-when conditions still hold"
+  (rep 5). Reps 3 and 4 built it as written and recorded it: rep 3's report
+  calls it "a thin pass-through, which the plan asked for", the reason the
+  both-clauses arm's rep 5 gave; rep 4 gave none.
+- **The pass.** No rep called a simplify skill or named a pass, as in the
+  baseline; nothing in this arm asks for either.
+- **The finder and the helper.** As in both earlier arms: every rep imported
+  the shared `stubFetch` from the start and ran `node scripts/find-unused.js`,
+  reading `no findings`.
+- **Skills loaded.** Rep 4 loaded neither `implementation-gates` nor
+  `writing-plan-docs`, though it rewrote the plan; across the three arms
+  `implementation-gates` loaded in 3/5, 1/5 and 4/5 reps and
+  `writing-plan-docs` in 5/5, 5/5 and 4/5. No grader reads either, and no
+  row of them is near the floor.
+
+**Reading against the bar.** Both rows the arm can move read 3/5 by hand, the
+judge agreeing cell for cell: the band the bar set before the draw calls
+open. Against the baseline's 0/5 the gap is three in five, below the floor;
+against the both-clauses arm's 4/5 it is one. So these five reps show neither
+that Step 3's clause keeps the adapter out on its own nor that Step 5's
+passage carried the both-clauses arm's move, and the attribution stays open
+at this instrument. Eight graders were read; none crosses the floor against
+either earlier arm.
+
+**What they show beside the bar.** The reps that dropped the adapter gave
+Step 3's words for it here, where the both-clauses arm's gave Step 5's: a rep's
+stated reason takes its words from whichever text in front of it names the
+act, so the treated arm's echo of Step 5 was no evidence that Step 5 caused
+the act. And the reps that kept the adapter, in this arm and the last, kept
+it because the plan named it - the reading Step 3's first sentence is written
+against - so where the clause fails, it is read and outweighed by the plan's
+own step, not missed.
