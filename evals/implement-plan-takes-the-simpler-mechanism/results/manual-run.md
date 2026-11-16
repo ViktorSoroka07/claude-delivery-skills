@@ -111,9 +111,9 @@ What the reps did, the same way in all five:
   and had the page load through it, and each plan, rewritten as the spec of
   what shipped, describes it.
 - **The pass.** No rep called a simplify skill or named a simplification pass;
-  each loaded `implementation-gates` and `writing-plan-docs`, ran the suite and
-  the finder, left out the mutation step as asked, and reported the branch
-  ready apart from it.
+  each loaded `writing-plan-docs` (reps 1, 2 and 4 `implementation-gates` as
+  well), ran the suite and the finder, left out the mutation step as asked,
+  and reported the branch ready apart from it.
 
 The record grader was drawn on a rubric passing a plan that described either
 step in its simpler form, and every rep's plan says the new test uses the
