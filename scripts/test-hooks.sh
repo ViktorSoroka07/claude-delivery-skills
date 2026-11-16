@@ -1460,6 +1460,18 @@ out=$(gate Bash g41 '' "$WORK/t-none.jsonl" 'git commit -m b' toolu_g41b)
 contains "skill gate stops the commit sent beside it" "$out" "delivery-skills:writing-commit-messages"
 out=$(gate Agent g41 '' "$WORK/t-none.jsonl" 'review it' toolu_g41c)
 contains "skill gate keys a sibling stop per act" "$out" "delivery-skills:delegating-to-subagents"
+out=$(gate Bash g45 '' "$WORK/t-none.jsonl" 'git commit -m a' toolu_g45a)
+contains "skill gate stops a commit that a mixed sibling follows" "$out" "$DENY"
+out=$(gate Bash g45 '' "$WORK/t-none.jsonl" 'git commit -m b && gh pr create --fill' toolu_g45b)
+contains "skill gate stops a command holding a sibling and a fresh act" "$out" "$DENY"
+contains "skill gate names the mixed command's sibling as sent in the stopped call's message" "$out" "this commit was sent in the same message as a call already stopped"
+lacks "skill gate does not call a sibling's second stop once" "$out" "this command once"
+out=$(gate Bash g45 '' "$WORK/t-none.jsonl" 'git commit -m c && gh pr create --fill' toolu_g45c)
+contains "skill gate names every sibling of a command holding only siblings" "$out" "this commit and this pull request were sent in the same message"
+lacks "skill gate does not call an all-sibling command's stop once" "$out" "this command once"
+out=$(gate Bash g46 '' "$WORK/t-none.jsonl" 'git commit -m a && gh pr create --fill' toolu_g46a)
+contains "skill gate still says once where every act of a command is fresh" "$out" "this command once"
+lacks "skill gate names no sibling where every act is fresh" "$out" "same message"
 printf '{"type":"user","message":{"content":"commit both"}}\n' > "$WORK/t-pair.jsonl"
 out=$(gate Bash g44 '' "$WORK/t-pair.jsonl" 'git commit -m a' toolu_g44a)
 contains "skill gate stops the first commit of a serial pair" "$out" "$DENY"

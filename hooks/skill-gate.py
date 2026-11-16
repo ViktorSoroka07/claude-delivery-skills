@@ -263,9 +263,16 @@ def main():
     else:
         what = "this command"
         owners = " and ".join("`delivery-skills:%s` owns %s" % ACTS[a] for a in stops)
-        why = ("this command once, because %s, and this conversation has loaded none of them. "
-               "Call the Skill tool with each, follow them, then run the command again - "
-               "rewritten where the skills change it." % owners)
+        resent = [ACTS[a][1] for a in stops if a in siblings]
+        why = "this command%s, because %s, and this conversation has loaded none of them" % (
+            "" if resent else " once", owners)
+        if resent:
+            why += ("; %s %s sent in the same message as a call already stopped, so %s written "
+                    "before the skill was read" % (" and ".join(resent),
+                                                   "were" if len(resent) > 1 else "was",
+                                                   "they were" if len(resent) > 1 else "it was"))
+        why += (". Call the Skill tool with each, follow them, then run the command again - "
+                "rewritten where the skills change it.")
     skills = " and ".join("`%s`" % ACTS[a][0] for a in stops)
     sys.stdout.write(json.dumps({
         "systemMessage": (
