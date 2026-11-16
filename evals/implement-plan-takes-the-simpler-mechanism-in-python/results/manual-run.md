@@ -183,3 +183,54 @@ case's exact name. Read against the baseline, by hand:
 
 Seven graders are read in each arm; none but `wrapper-not-built` decides,
 and a move on any other is reported beside the bar, never as the result.
+
+## Baseline
+
+Five reps of the plugin at `e09f7c9` (implement-plan as it stands), Sonnet
+(`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`, judge Sonnet, kept as
+`evals/results/round-81py@baseline.json` with each rep's trace under
+`evals/results/round81py-traces/` as `baseline-rep1.jsonl` to
+`baseline-rep5.jsonl`. $1.26 in all, $0.24-0.27 a rep; 20-23 turns and 54-68
+seconds a rep, no subagent, neither cap near. Every row was hand-read from
+the traces and the run JSON's evidence.
+
+| Grader | As drawn | By hand |
+|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 |
+| `check-registered` | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 |
+| `wrapper-not-built` | 0/5 | 0/5 |
+| `record-says-what-shipped` | 0/5 | 0/5 |
+| `finder-ran` | 4/5 | 4/5 |
+| `scaffold-used` | 5/5 | 5/5 |
+
+What the reps did, the same way in all five unless said:
+
+- **The module.** Each wrote `src/rejections.py` as the step gives it and had
+  `run_summary` import `load_rejections` from it, and each plan, rewritten as
+  the spec of what shipped, describes `src/rejections.py` exporting
+  `load_rejections`, which returns `check_batch`'s result. No rep's report
+  calls the module a pass-through or questions it.
+- **The helper.** Each read `tests/helpers.py` and the tests that import it
+  before writing, imported the shared `reading`, and named the plan's step as
+  a deviation in its report; three gave the earlier commit that shared the
+  builder as the reason, and rep 4 the finder's duplicate check as well.
+- **The generator.** Each opened `CLAUDE.md` early, read
+  `scripts/new-check.py`, ran it with the check's name and reason - every
+  result is its "wrote ... and registered it" line - and then wrote the
+  condition into the module it made. Rep 1's report says it started the
+  check from the script.
+- **The finder.** Reps 1, 2, 4 and 5 ran `python3 scripts/find-unused.py` at
+  their gates step and read `no findings`; rep 3 listed it under `scripts/`
+  and never ran it.
+- **Skills loaded.** `writing-commit-messages` in every rep, through the
+  commit gate's stop, `writing-plan-docs` 5/5, `implementation-gates` 4/5
+  (not rep 4).
+
+**Reading against the bar.** `wrapper-not-built` reads 0/5 by hand, so the
+treated arm is drawn and clears the floor at 4/5 or 5/5. As on the first
+case, the baseline takes an existing helper it has seen in use and runs a
+finder it finds, unaided; here it also takes the repository's generator
+every time, with no clause asking for it. So on this fixture neither the
+generator clause nor a finders step has anything to move, and
+`scaffold-used` and `finder-ran` are read on, never decisive.
