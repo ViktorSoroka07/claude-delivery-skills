@@ -1118,6 +1118,7 @@ def resume_after_the_head_moved_with_threads_landed(r):
 @test
 def fresh_run_after_moved_mid_run_still_carrying_a_landed_thread(r):
     fx = moved_with_one_thread_landed()
+    first = fx.stored()["threads"][0]["id"]
     fx.run("--resume")
     what = "a fresh run after MOVED-MID-RUN whose manifest still carries M-1"
     run = fx.run()
@@ -1126,6 +1127,8 @@ def fresh_run_after_moved_mid_run_still_carrying_a_landed_thread(r):
     r.check("%s: the stop names the landed thread and how to go on" % what,
             "M-1" in run.out and "take the landed threads out of the manifest" in run.out
             and "--repost" in run.out, run.out)
+    r.check("%s: the stop prints the landed thread's id, which the findings file's body records"
+            % what, "landed before the stop: M-1 %s" % first in run.out, run.out)
     landed(r, "%s: with --repost, the user wanting it out twice" % what, fx.run("--repost"))
     r.eq("%s: with --repost, every thread goes out at the new head" % what, len(fx.creates()), 5)
 

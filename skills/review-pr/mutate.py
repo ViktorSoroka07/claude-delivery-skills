@@ -240,6 +240,11 @@ MUTATIONS = [
      "        if carried:\n",
      "        if False:\n",
      "a fresh run after MOVED-MID-RUN whose manifest still carries M-1: it posts nothing"),
+    ("landed-ids-left-out-of-the-repost-stop",
+     '                       "\\n".join("landed before the stop: %s %s" % kv for kv in landed.items()))\n',
+     "                       )\n",
+     "a fresh run after MOVED-MID-RUN whose manifest still carries M-1: the stop prints the landed "
+     "thread's id, which the findings file's body records"),
     ("landed-thread-refused-even-with-repost",
      "not resume and not repost and",
      "not resume and",

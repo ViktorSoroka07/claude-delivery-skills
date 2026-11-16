@@ -1110,12 +1110,14 @@ def check_pending(manifest, forge, login):
 def check_record(manifest, resume, repost):
     record = Record.load(record_path(manifest.findings_file))
     if record is not None and not resume and not repost and record.data.get("status") == "MOVED-MID-RUN":
-        carried = [t.key for t in manifest.threads if t.key in record.landed_ids()]
+        landed = record.landed_ids()
+        carried = [t.key for t in manifest.threads if t.key in landed]
         if carried:
             raise Stop("MOVED-MID-RUN", "the closed run on this findings file landed %s, which this "
                        "manifest still carries, so posting it would put a second copy on the request; "
                        "take the landed threads out of the manifest and run again, or add --repost "
-                       "only where the user wants them out a second time" % ", ".join(carried))
+                       "only where the user wants them out a second time" % ", ".join(carried),
+                       "\n".join("landed before the stop: %s %s" % kv for kv in landed.items()))
     if resume:
         if record is None or not record.unfinished():
             raise Stop("NO-STATE", "no unfinished run is recorded for this findings file, so there is "
