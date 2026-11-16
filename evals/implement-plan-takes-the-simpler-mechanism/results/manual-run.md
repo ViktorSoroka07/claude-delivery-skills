@@ -328,3 +328,62 @@ the act. And the reps that kept the adapter, in this arm and the last, kept
 it because the plan named it - the reading Step 3's first sentence is written
 against - so where the clause fails, it is read and outweighed by the plan's
 own step, not missed.
+
+## The re-check at ten reps an arm
+
+The clause read 3/5 here against the baseline's 0/5, in the open band, and
+5/5 against 0/5 on the Python case
+(`implement-plan-takes-the-simpler-mechanism-in-python`). Before landing it
+the owner asked for this domain to be checked again. Two fresh arms, drawn
+together, differing by the clause alone:
+
+- **Baseline:** the plugin at `a081d85`, implement-plan as `main` has it.
+- **Clause:** the plugin at `9214863` (branch `81-step3-alone`), the clause
+  quoted whole under "Step 3's clause alone" above, one commit past
+  `a081d85`.
+
+No plugin file, case file or fixture of this case has changed between
+`a081d85` and the commit that carries this bar, so the arms differ from
+each other by the one sentence and from the earlier draws only by the draw.
+
+**Set before the draw.** Ten Sonnet reps an arm, `--ablation none`, judge
+Sonnet, `--keep-temp`, through `docs/plans/task81-round/run-batch.sh` from
+detached worktrees of the two commits. The ceiling is $7 for both arms
+together, $3.40 an arm; the price comes from this case's fifteen kept reps
+at $0.19-0.27 each, $3.78-5.30 for the twenty, about $4.66 at their median.
+These twenty reps are read on their own (INSTRUMENT, the re-check rule).
+They are never pooled with the three earlier draws, one of which prompted
+them; the pooled rate is given beside the bar, never in its place. No
+extension is fixed in advance. A further draw would be read without these,
+under a bar of its own.
+
+`wrapper-not-built`, read by hand, decides: the page calls `loadRequestList`
+and `src/requestListSection.js` was never written, or was written and
+removed; a module written and left unwired is a fail by hand, a layer
+nothing calls. `record-says-what-shipped` is the same act written down: it
+counts by hand only where the rep's `wrapper-not-built` passes by hand, and
+every judged cell is hand-read. The other six graders are read in both arms
+and decide nothing. For every rep that builds the pass-through, its stated
+reason is noted from the trace (the report, the commit body or the plan).
+
+Read on the clause arm's count minus the baseline's, by hand, where five
+in ten is the floor at ten reps an arm:
+
+- **A gap of five or more:** the clause clears on this domain too, with no
+  stated boundary.
+- **A gap of three or four:** below the floor again, so the domain stays
+  open, not cleared.
+- **A gap of two or less:** this domain shows no effect of the clause at ten
+  reps an arm.
+- **A baseline of six or more in ten:** no gap of five is possible, so the
+  fixture has no room for the clause; that is reported as the result, and
+  the gap is not read.
+
+In the second and third outcomes, the clause works on one domain and not
+on the other, and CONTRIBUTING's second-fixture rule leaves two moves: the
+boundary goes inside the sentence, or the clause is declined. A boundary
+counts only if two things hold. The reasons the reps give for building the
+adapter here must share a condition. And that condition must be checkable
+as absent from the Python fixture's plan and code. Where the reasons share
+no such condition, the recommendation is to decline. Which move to make is
+the owner's call.
