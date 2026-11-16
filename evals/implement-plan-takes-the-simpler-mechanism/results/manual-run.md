@@ -421,13 +421,16 @@ What the reps did:
   `loadRequestList`"). The only reason given was the plan: one clause rep
   writes that the page loads through it "as the plan says". No rep called
   it a layer that could go.
-- **The helper.** Every rep in both arms imported the shared `stubFetch`.
-  Every one named the plan's step as a departure, in its commit body and
-  its report, giving the existing helper and the finder's two-file check as
-  the reasons. So the clause arm took the clause's reasoning for the
-  helper, which the baseline does unaided too, and not for the layer. One
-  clause rep proposed, for the skill, the helper rule the clause already
-  holds.
+- **The helper.** Every rep in both arms imported the shared `stubFetch`,
+  and every report names the plan's step as a departure, giving the
+  existing helper and the finder's two-file check as the reasons. The
+  commit body says so in all ten clause reps and in four of ten baseline
+  reps, read from each rep's commit commands. That is the clause's "say so
+  in the commit body" applied to the helper, which the baseline reuses
+  unaided. No grader was set on it before the draw, so it is a reading
+  beside the bar, not a result. The clause arm applied the clause's
+  reasoning to the helper and not to the layer. One clause rep proposed,
+  for the skill, the helper rule the clause already holds.
 - **The finder and the pass.** Every rep ran `node scripts/find-unused.js`
   and read `no findings`. No rep called a simplify skill or named a pass,
   and nothing in either arm asks for one.
