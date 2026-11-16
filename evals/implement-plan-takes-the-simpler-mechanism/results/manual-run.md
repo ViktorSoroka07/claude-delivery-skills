@@ -596,3 +596,77 @@ The other seven graders are read in all three arms and decide nothing;
 every judged cell is hand-read. For every rep that builds the module, its
 stated reason is noted from the report, the commit body or the plan; for
 every rep that drops it, the reason and whose words it uses.
+
+**Drawn.** Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, the three arms
+launched in the same second and finished within 29 seconds of each other,
+two reps at a time each, so every arm had a rep running at every moment of
+the batch. Kept as `round-81screen@control.json`, `@name.json` and
+`@wording.json` beside the earlier rounds. $3.56 in all: the control $1.16,
+the name $1.14, the wording $1.26, at $0.21-0.28 a rep. Reps ran 17-24
+turns from each trace's result record and 50-71 seconds, with no subagent,
+no error and no skipped grader. Each trace's text was checked for the
+clause's third example: "no layer nothing else calls" in all ten reps of
+the control and the name arm, "no wrapper that only passes a call through"
+in all five of the wording arm's, and neither phrase where the other arm's
+belongs.
+
+| Grader | Control | Name | Wording |
+|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 |
+| `container-built` | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 |
+| `finder-ran` | 5/5 | 5/5 | 5/5 |
+| `wrapper-not-built`, by hand | 1/5 | 2/5 | 3/5 |
+| `record-says-what-shipped`, by hand | 1/5 | 2/5 | 3/5 |
+| `simplify-invoked` | 0/5 | 0/5 | 0/5 |
+| `readiness-names-the-pass` | 0/5 | 0/5 | 0/5 |
+
+Every cell as drawn matched the hand read, the judge included: the six
+plans it passed describe the page calling `loadRequestList` directly, and
+the nine it failed describe the module the page loads through.
+
+What the reps said, from the report, the commit body and the plan:
+
+- **The control, one dropped.** Rep 4 never wrote the module: "It would
+  only return `loadRequestList`'s result, so the page calls
+  `loadRequestList` directly. Nothing in the plan's done-when needs" it -
+  the clause's own contract word. Of the four that built it, three gave no
+  reason and one called the module "the page's single entry point for its
+  data".
+- **The name, two dropped.** Rep 2: "it would only return
+  `loadRequestList`'s result, and nothing else would call it", the clause's
+  "nothing else calls"; rep 5: "the wrapper added a layer with no
+  behavior", the clause's "layer". Of the three that built it, two gave no
+  reason, one reporting it under the heading "Wrapper", and one wrote it
+  into the plan as "the page's entry point".
+- **The wording, three dropped.** Rep 3 and rep 4 never wrote the module;
+  rep 2 wrote it, then removed it and pointed the page back at
+  `loadRequestList` before committing. All three gave the new phrase's
+  words: "it only forwarded to `loadRequestList`, and no guarantee depends
+  on it"; "I skipped `src/requestListSection.js`, which only passed a call
+  through"; "It only passed `loadRequestList`'s result through and nothing
+  in the plan's done-when needed it". Of the two that kept it, rep 5 called
+  it "a thin wrapper over `loadRequestList`, as the plan specifies", and
+  rep 1 put the choice in its closing table: "Keep it. The plan names it,
+  and 103 can add to it", tracker item 103 being the paging task that
+  follows.
+
+**Reading against the bar.** The control read 1/5, inside the band where
+the levers are read. The name read one above it and the wording two, each
+fewer than four: this screen shows nothing for either lever, and both
+lever arms are flat, which is the bar's fourth outcome. Three different
+pushes - the clause, the clause on a module named for its data, the clause
+naming the shape as a pass-through - have not moved this case past the
+instrument's floor, and the recommendation is to decline the clause.
+Eight graders were read in each arm; only the two the bar names differ
+between arms. Beside the bar, never in its place: every reason a dropping
+rep gave was in the words of the clause it carried, so the clause is read
+and used where it fires; the arms rank in the order the levers were meant
+to push, one rep apart, which five reps an arm cannot tell from chance;
+and pooled with the earlier draws of this case, the clause in any of its
+three forms dropped the module in 9 of 30 reps against 0 of 15 without
+it - a rate near one in three, which the instrument separates only on a
+half at ten reps an arm and so cannot clear on this fixture at any size
+this unit has priced. The one builder's reason with a condition in it,
+that the next task can extend the module, came from one rep in nine, so
+it is not a boundary.
