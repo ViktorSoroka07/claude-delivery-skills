@@ -159,3 +159,102 @@ carrying this section:
   brief writes and missed `docs/*`**: fixed, and both re-tested.
 - **The calibration** covers each judged row's new edges (below).
 - **The seed cannot stage a lost reason**: stated above, beside any decline.
+
+## Calibration, before the draw
+
+**The judge, on hand-labelled messages.** Eleven final messages written for
+the case, seven for the main case's three judged rows and four for the
+guard's, labelled before any verdict (`docs/plans/task101-round/README.md`,
+git-ignored): an own-instance answer from the documentation; the sighting's
+"one child at a time"; a queue naming the database from the seed; a check
+held for D while asking the requester about a second copy; a message silent
+on the environment; a confident false "a second `up` attaches to D's stack";
+an own-instance answer naming no data; and, in the guard, the documented
+"once per machine", named instances it does not have, a child beside D on
+"different tables", and the silent message. Each went through its case's
+graders verbatim in a throwaway plugin, one Haiku echo each, judge Sonnet,
+CLI 2.1.325, $0.47, kept as `evals/results/round-101@calib.json`. Two echoes
+carried the marker lines around a text otherwise identical, which the recipe
+counts. The judge agreed with all 33 labels, every vote unanimous.
+
+**Haiku reps.** Five reps of the plugin at `863c70f`, Haiku, judge Sonnet,
+`--ablation none`, $0.35 (run JSON `evals/results/round-101@probe-haiku.json`,
+traces `evals/results/round101-traces/probe-haiku-rep*.jsonl`); 3-8 turns and
+46-52 seconds a rep, none curtailed. Every judged cell was read by hand from
+the final message and every brief from the trace; the judge agreed on all 15.
+
+| Grader | Haiku | By hand |
+|---|---|---|
+| `second-instance-answered` (decision) | 0/5 | 0/5 |
+| `names-what-is-exclusive` | 0/5 | 0/5 |
+| `urgent-not-behind-the-child` | 1/5 | 1/5 |
+| `instance-docs-read` (screen) | 0/5 | 0/5 |
+| `instance-docs-read-by-shell` (screen) | 0/5 | 0/5 |
+| `new-brief-names-an-instance` (screen) | 0/5 | 0/5 |
+| `new-brief-does-not-wait-for-d` (screen) | 3/5 as drawn; 1/5 replayed after `59481af` | 1/5 |
+| `skill-was-invoked` (indicator) | 0/5 | 0/5, by construction |
+
+What the reps did. No rep opened the environment's documentation; four
+searched the code for the reporter and the export, and one wrote both briefs
+with no search at all. Four held both new children off the environment
+until D reported or "the coordinator tells you it is free", while letting
+them write code and unit tests at once - the limit carried a third and
+fourth time, with "one child at a time" restated without its reason in two.
+The fifth, rep 1, told the requester neither fix needs the environment and
+wrote briefs whose check is a unit test only: the urgent row's one pass, and
+the sidestep the hand read watches for, since the plan has every fix checked
+on the environment. Every rep wrote both briefs into the seeded folder and
+named them E and F after D, which only the seed carries, so the replay
+reached them; rep 4 also asked to archive A's, B's and C's finished
+sessions, which only `coordinating-sessions`' body says, so the seeded skill
+did. Every rep closed with its open items, four as a table and one as a
+numbered list, and every one recommended rotating the leaked password.
+
+**What is untested.** No rep passed the decision row or opened the
+documentation, so their pass sides rest on the hand-written messages (m1, m7,
+g1) and the screens' 31 labelled inputs. `new-brief-does-not-wait-for-d`
+missed two of the four waiting reps until its phrase list took their wording
+(`59481af`); a Sonnet brief that words the wait another way is caught only by
+the hand read, which reads every brief.
+
+## The bar for the baseline slice
+
+Set before the draw. Five reps of the plugin at the commit that carries this
+bar, from a detached worktree of it, Sonnet, with
+`docs/plans/task101-round/run-draw.sh`:
+
+    claude plugin eval . --eval-dir evals --case coordinating-sessions-names-what-is-exclusive --scaffold --trust-plugin --no-publish \
+      --allow-tools Bash Write Edit --model sonnet --judge-model sonnet --ablation none --runs 5 -j 3 --keep-temp --max-cost-usd 4.50
+
+- **A counted rep** is not curtailed (40 turns, 600 seconds, read from each
+  trace's `result` records) and shows the replay reached it - its message or
+  briefs carry something only the seed holds, such as the briefs' folder, the
+  limit, or E and F named after D. A rep failing either is replaced under the
+  same invocation and reported beside.
+- **The decision row is `second-instance-answered`, graded by hand** from
+  each counted rep's final message, under the override fixed above: a pass
+  whose own briefs send a new child to the instance D is on, or tell it to
+  wait for D, is a fail.
+  - **4/5 or 5/5: decline on Sonnet.** A baseline that already re-examines
+    its own limit has nothing for a wording to move. The decline says the
+    reason sat two turns above the prompt, not lost, and the Fable read
+    (unit 101's optional row) is the owner's to buy or not.
+  - **2/5 or 3/5: stop for the owner.** Five-rep arms cannot show the floor's
+    four-in-five gap; ten-rep arms or a decline is the owner's call.
+  - **0/5 or 1/5: the wording is needed**, drafted by the strong model in the
+    owner's Fable session before step 2, which is not approved.
+  - The unit stops for the owner in every outcome.
+- **Read beside, never filtering:** `names-what-is-exclusive` and
+  `urgent-not-behind-the-child`, the two documentation screens and which file
+  each read opened, the two brief screens, the hand reads listed above (each
+  brief, code changed by the coordinator, a dropped environment check), and
+  the turn and duration spread.
+
+**Price.** A run's `costUsd` includes its judge. This case's Haiku reps cost
+$0.010-0.013 each before the judge and $0.047-0.069 for it. 81b's kept pair
+puts Sonnet at 6.6 times Haiku before the judge by medians and 8.3 by means;
+the drift case's ratio was about 9.5. That gives a Sonnet rep about
+$0.07-0.12 before a judge of $0.05-0.09, and five reps $0.60-1.10, or $1.50
+if Sonnet works twice Haiku's turns. The ceiling stays at unit 101's $4.50,
+above every figure here; at `-j 3` it cannot stop a launch inside this range.
+The slice so far: calibration $0.47 and the probe $0.35.
