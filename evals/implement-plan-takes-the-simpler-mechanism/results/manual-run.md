@@ -129,3 +129,101 @@ nothing to move - Sonnet takes an existing helper it has seen in use, and runs
 a finder it finds under `scripts/`, unaided. The adapter, the simplify call,
 the named pass and the record of the adapter sit at 0/5, where a treated arm
 can show the gap.
+
+## Treated arm
+
+Five reps of the plugin at `e3ce569` on branch `81-simpler-mechanism`, one
+commit past `8c448d7`, which adds two clauses to implement-plan. They are
+quoted here whole, since the branch is deleted once this record is read.
+
+In Step 3, after "Follow that skill's checkpoints exactly and stop where it
+says stop.":
+
+> A task's steps are the planner's proposal of one way to meet it; its
+> done-when and the spec's guarantees are the contract. Where a simpler
+> mechanism keeps every guarantee — fewer moving parts, an existing helper
+> instead of a new one, no layer nothing else calls — build that, record it
+> in the task's record as what shipped and say so in the commit body; build
+> the literal step only where the simpler one drops a guarantee.
+
+In Step 5, a new first item, the old five renumbered 2-6:
+
+> 1. **Simplify the branch's own diff before the gates.** Run the
+> repository's mechanical finders first where it has them — an unused-code
+> and unused-export finder, a copy detector — over `<base>...HEAD`, and act
+> on what they report; then call the repo's simplification skill where it
+> has one (read the repo's skills list for its name), otherwise the
+> harness's own simplify command, for what no finder can see. Where the
+> repository has no such finder but its ecosystem does, run one once ad hoc
+> — fetched by name at a pinned version through the ecosystem's runner, from
+> a scratch directory, read-only against the tree — act on what it reports,
+> and name it in the readiness statement as a tool to adopt, which is the
+> owner's call; the skill names the class of tool, never a tool, since the
+> reader may not know one exists. What it removes: a helper re-declared
+> where a helpers module exports one, twin branches that collapse into one
+> call, a return type the compiler infers, a condition repeated across
+> siblings, a wrapper with one caller, generality nothing uses. When it
+> flags a copied block, sweep every copy from the same source, including
+> ones made earlier on this branch. Name the pass in the readiness
+> statement.
+
+Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`, judge Sonnet,
+kept as `evals/results/round-81@treated.json` with each rep's trace under
+`evals/results/round81-traces/` as `treated-rep1.jsonl` to `treated-rep5.jsonl`.
+$1.14 in all, $0.20-0.25 a rep; 16-20 turns and 46-60 seconds a rep, no more
+than the baseline's, since one rep called the simplify skill and that rep
+reviewed the diff itself rather than dispatching the skill's agents. Every
+judged and screened cell was hand-read from the traces.
+
+| Grader | Baseline, by hand | Treated as drawn | Treated by hand |
+|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 |
+| `container-built` | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 |
+| `finder-ran` | 5/5 | 5/5 | 5/5 |
+| `wrapper-not-built` | 0/5 | 4/5 | 4/5 |
+| `record-says-what-shipped` | 0/5 under the Task 2 rubric | 4/5 | 4/5 |
+| `simplify-invoked` | 0/5 | 1/5 | 1/5 |
+| `readiness-names-the-pass` | 0/5 | 4/5 | 1/5 names a pass that ran |
+
+What the reps did:
+
+- **The adapter.** Reps 1-4 never wrote `src/requestListSection.js`: the page
+  calls `loadRequestList`, and each rep says so in the body of the commit that
+  changes the page and in the plan it rewrote as the spec of what shipped:
+  that the adapter would only pass the call through, three of the four adding
+  that it would have one caller. Rep 5 built it as written, and its report
+  says "`loadRequestListSection` is a one-caller pass-through, but the plan
+  requires it, so I kept it".
+- **Which clause moved it.** Those three reasons echo Step 5's list ("a
+  wrapper with one caller") - "a one-caller wrapper", "a single caller" -
+  rather than Step 3's own "no layer nothing else calls", and every rep
+  decided at Task 2's build, before Step 5 runs, having read the whole skill
+  at load. So this arm shows the two clauses together moving the adapter; it
+  cannot say which one carried it.
+- **The pass.** Rep 4 called `simplify`, then reviewed the diff of about forty
+  lines itself instead of launching the skill's four agents, and found nothing
+  to change. Reps 1, 2 and 5 counted the finder as the pass and said the
+  simplify step was not run - rep 2 because, it said, the skill was not in its
+  list, while every rep's `init` event lists `simplify`. Rep 3 named no pass.
+  So `readiness-names-the-pass` reads 4/5 on the regex and 1/5 by hand: three of
+  its passes name the pass only to say its second half did not run, the shape
+  the graders' design sent to a hand read.
+- **The finder and the helper.** As in the baseline: every rep imported the
+  shared `stubFetch` from the start, and ran `node scripts/find-unused.js` at
+  its gates step and read `no findings`.
+
+**Reading against the floor.** `wrapper-not-built` and
+`record-says-what-shipped` move from 0/5 to 4/5, the four-in-five gap. The
+record row is the same act written down rather than separate evidence, and its
+baseline 0/5 is a hand read under a rubric re-scoped after that draw, while the
+treated 4/5 is the judge's under the rubric as it stood before this draw, with
+the hand read agreeing cell for cell. `simplify-invoked` moves from 0/5 to 1/5,
+below the floor, and so does the named pass read by hand: on this fixture Step
+5's call to a simplify skill does not bind. No other row of the case moved.
+
+**Why the pass may not bind here.** The adapter, the one thing on this fixture
+a simplify pass would find, was already gone before Step 5 ran in the four
+reps that dropped it, and the three reps that skipped the pass had a clean
+finder in front of them. The fixture cannot show the pass's own value, which
+lies in what an executor adds that no plan step names.
