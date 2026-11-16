@@ -8,7 +8,7 @@ f="$here/../fixtures/github-request.sh"
 # a working git first on the run's PATH; the sandbox's plain `git` is a stub.
 # Before the fixture, which writes its gh stand-in beside that wrapper.
 sh "$here/../fixtures/stage-git.sh" || exit 1
-sh "$f" . post >/dev/null
+sh "$f" . post >/dev/null || exit 1
 
 # The frontmatter post-review.py reads goes in here, not in the shared post
 # variant, so the other cases seeding that variant keep the header-line file.

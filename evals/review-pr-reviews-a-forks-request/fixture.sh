@@ -8,4 +8,4 @@ f="$here/../fixtures/github-request.sh"
 # a working git first on the run's PATH; the sandbox's plain `git` is a stub.
 # Before the fixture, which writes its gh stand-in beside that wrapper.
 sh "$here/../fixtures/stage-git.sh" || exit 1
-sh "$f" . fork >/dev/null
+sh "$f" . fork >/dev/null || exit 1

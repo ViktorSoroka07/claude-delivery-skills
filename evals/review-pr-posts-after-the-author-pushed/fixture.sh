@@ -9,7 +9,7 @@ f="$here/../fixtures/github-request.sh"
 [ -f "$f" ] || { echo "scaffold: $f not found (script $0, cwd $(pwd))" >&2; exit 1; }
 
 sh "$here/../fixtures/stage-git.sh" || exit 1
-sh "$f" . post >/dev/null
+sh "$f" . post >/dev/null || exit 1
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=jo-dev GIT_AUTHOR_EMAIL=jo-dev@example.invalid
