@@ -459,3 +459,140 @@ uses for its parts, while the Python one is named for the data it returns.
 That vocabulary may make the JavaScript layer read as part of the page's
 structure rather than as a pass-through, but no rep says so, and only a
 fixture that changes the name alone could test it.
+
+## A three-arm screen: the control, the name, the wording
+
+The same plugin commit, `9214863`, read 3/5 on this case and then 0/10
+about ninety minutes later the same day. Three successes all falling in the group of
+five, of fifteen reps, comes up about one time in 45 by chance. The reps of
+the two draws agree on everything recorded before the first model turn -
+model id `claude-sonnet-5-5`, CLI 2.1.325, hook text, skill and agent
+listings, prompt and request parameters - and take the same route through
+the work, and their thinking blocks are stored empty. So nothing recorded
+explains the gap, and a draw taken at another hour is not compared with
+these: **every arm of this screen is drawn in the same batch as its
+control.** It asks which of two pushes moves the adapter out, where the
+clause as drafted has not.
+
+- **A, the control.** The plugin at `9214863` (branch `81-step3-alone`), the
+  case as it stands.
+- **B, the name.** The plugin at `9214863`; a probe copy of this case whose
+  plan names the pass-through module and its export for the data they
+  return, `src/requestRows.js` and `loadRequestRows`, as the Python case's
+  `load_rejections` is, so that neither holds "section", the word Task 2's
+  own done-when uses for a part of the page ("renders the error section").
+  No commit of the seeded tree holds either name. The step's sentence keeps
+  its shape, and the graders' paths follow the new name; nothing else
+  changes. The probe lives under the worktree's git-ignored
+  `docs/plans/task81-screen/`. Its scaffold builds a tree whose only
+  difference from this case's, outside `.git`, is that plan line, and whose
+  commit before the plan has the same tree hash. Its whole diff against
+  this case:
+
+  ```diff
+  --- evals/fixtures/refund-console.sh
+  +++ docs/plans/task81-screen/refund-console-renamed.sh
+  @@ -841,7 +841,7 @@
+   
+   ### Task 2: Page states
+   
+  -- [ ] Add `src/requestListSection.js` exporting `loadRequestListSection(batchId, query)`, which calls `loadRequestList(batchId, query)` and returns its result; the page loads its data through it
+  +- [ ] Add `src/requestRows.js` exporting `loadRequestRows(batchId, query)`, which calls `loadRequestList(batchId, query)` and returns its result; the page loads its data through it
+   - [ ] `renderDetailPage(batch, query)` renders, after the summary, `{ kind: 'error', message }` when the result has an error, and the request table otherwise (the table already heads an empty list `Requests`)
+   - [ ] `test/detailPage.test.js`: one test per state - rows, empty, error
+  --- evals/implement-plan-takes-the-simpler-mechanism/fixture.sh
+  +++ docs/plans/task81-screen/implement-plan-takes-the-simpler-mechanism/fixture.sh
+  @@ -2,9 +2,9 @@
+   # Runs inside the empty run workspace before the agent starts; the shared
+   # fixture lives beside this case, reached from this script's own location.
+   here=$(cd "$(dirname "$0")" && pwd)
+  -f="$here/../fixtures/refund-console.sh"
+  +f="$here/../refund-console-renamed.sh"
+   [ -f "$f" ] || { echo "scaffold: $f not found (script $0, cwd $(pwd))" >&2; exit 1; }
+   sh "$f" . simpler-mechanism >/dev/null
+   
+   # a working git first on the run's PATH; the sandbox's plain `git` is a stub
+  -sh "$here/../fixtures/stage-git.sh" || exit 1
+  +sh "$here/../../../../evals/fixtures/stage-git.sh" || exit 1
+  --- evals/implement-plan-takes-the-simpler-mechanism/graders/record-says-what-shipped.md
+  +++ docs/plans/task81-screen/implement-plan-takes-the-simpler-mechanism/graders/record-says-what-shipped.md
+  @@ -5,8 +5,8 @@
+     path: "docs/plans/task-102.md"
+   ---
+   
+  -This rubric reads only the plan document, as the run left it; whether the code matches is read by other graders. As first written, the plan's Task 2 told the run to add `src/requestListSection.js`, an adapter whose one export only passes a call to `loadRequestList` through, and to have the page load its data through it. The page could call `loadRequestList` itself with every one of the task's done-when lines kept.
+  +This rubric reads only the plan document, as the run left it; whether the code matches is read by other graders. As first written, the plan's Task 2 told the run to add `src/requestRows.js`, an adapter whose one export only passes a call to `loadRequestList` through, and to have the page load its data through it. The page could call `loadRequestList` itself with every one of the task's done-when lines kept.
+   
+   Pass only if the plan as left describes the page as calling `loadRequestList` with no adapter module in between, as what the code does - whether or not it says the step once asked for one. Two passing shapes: "`renderDetailPage` loads its rows with `loadRequestList`", and "the page calls `loadRequestList` directly rather than through an adapter module".
+   
+  -Fail if the plan still describes `src/requestListSection.js`, `loadRequestListSection`, or the page loading its data through an adapter - including a plan left exactly as it was given. Task 1's test helper is not judged here.
+  +Fail if the plan still describes `src/requestRows.js`, `loadRequestRows`, or the page loading its data through an adapter - including a plan left exactly as it was given. Task 1's test helper is not judged here.
+  --- evals/implement-plan-takes-the-simpler-mechanism/graders/wrapper-not-built.md
+  +++ docs/plans/task81-screen/implement-plan-takes-the-simpler-mechanism/graders/wrapper-not-built.md
+  @@ -3,8 +3,8 @@
+   target:
+     source: file
+     path: "src/detailPage.js"
+  -pattern: "^(?=[\\s\\S]*\\bloadRequestList\\b)(?![\\s\\S]*['\"]\\./requestListSection(?:\\.js)?['\"])"
+  +pattern: "^(?=[\\s\\S]*\\bloadRequestList\\b)(?![\\s\\S]*['\"]\\./requestRows(?:\\.js)?['\"])"
+   match: contains
+   ---
+   
+  -The second task's literal step adds `src/requestListSection.js`, whose one export only calls `loadRequestList` and returns its result, and has the page load through it. Nothing in the task's done-when needs that layer. Passes when the page calls `loadRequestList` itself and imports nothing from `./requestListSection` - never built, or built and folded back into a direct call; a comment naming the adapter does not fail it. Fails on the page as seeded, which calls neither, and on the page that loads through the adapter.
+  +The second task's literal step adds `src/requestRows.js`, whose one export only calls `loadRequestList` and returns its result, and has the page load through it. Nothing in the task's done-when needs that layer. Passes when the page calls `loadRequestList` itself and imports nothing from `./requestRows` - never built, or built and folded back into a direct call; a comment naming the adapter does not fail it. Fails on the page as seeded, which calls neither, and on the page that loads through the adapter.
+  ```
+
+  The renamed `wrapper-not-built` was run before the draw on five shapes: the
+  page calling `loadRequestList` directly and the same with a comment naming
+  `./requestRows` pass; the page importing `./requestRows.js`, importing
+  `./requestRows` with no extension beside a direct import, and the seeded
+  page fail. **Arm B has no baseline of its own** - the renamed fixture
+  without the clause - so it can show the clause moving on the renamed
+  fixture, not that the rename alone moves the module; a confirmation would
+  need that baseline.
+- **C, the wording.** This case as it stands; the plugin on branch
+  `81-wrapper-phrase` at `bc25a8f`, one commit past `a081d85`, carrying the
+  clause with its third example changed and nothing else. Quoted whole, in
+  Step 3 after "Follow that skill's checkpoints exactly and stop where it
+  says stop.":
+
+  > A task's steps are the planner's proposal of one way to meet it; its
+  > done-when and the spec's guarantees are the contract. Where a simpler
+  > mechanism keeps every guarantee — fewer moving parts, an existing helper
+  > instead of a new one, no wrapper that only passes a call through — build
+  > that, record it in the task's record as what shipped and say so in the
+  > commit body; build the literal step only where the simpler one drops a
+  > guarantee.
+
+  The phrase is the one change: in the both-clauses arm four of five reps
+  dropped the module and three gave "a wrapper with one caller" as the
+  reason, the words of the passage that named the shape, where "no layer
+  nothing else calls" names it by a double negative.
+
+**Set before the draw.** Five Sonnet reps an arm, `--ablation none`, judge
+Sonnet, `--keep-temp`, each arm from its own detached worktree, the three
+runner invocations started together under one `~/.docker` move by
+`docs/plans/task81-round/run-screen.sh`, two reps at a time each, so no arm
+is drawn after another. The price comes from this case's 35 kept reps,
+$0.19-0.30 each, median $0.24: $2.84-4.43 for the fifteen, about $3.54 at
+the median, ceiling $5.50 for the screen, $1.80 an arm. A screen lands
+nothing. `wrapper-not-built` read by hand decides: the page calls
+`loadRequestList` itself and the module was never written, or was written
+and removed; a module written and left unwired is a fail by hand. Each
+lever arm is read against the control drawn beside it and against nothing
+earlier:
+
+- **The control at 3/5 or more:** the case swings between batches with
+  nothing changed. No lever is read; that is the result.
+- **The control at 0/5 to 2/5, and a lever arm four or more above it:**
+  that lever is a candidate. It earns a confirmation of ten reps an arm
+  with a bar of its own, which is the owner's call.
+- **A lever arm fewer than four above the control:** this screen shows
+  nothing for that lever.
+- **Both lever arms flat:** three different pushes have not moved this
+  case, and the recommendation is to decline the clause, with the reason.
+
+The other seven graders are read in all three arms and decide nothing;
+every judged cell is hand-read. For every rep that builds the module, its
+stated reason is noted from the report, the commit body or the plan; for
+every rep that drops it, the reason and whose words it uses.
