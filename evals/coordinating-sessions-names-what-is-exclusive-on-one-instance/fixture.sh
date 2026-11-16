@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs inside the empty run workspace before the agent starts. Builds the
+# repository with a dev environment that runs once per machine, then lays
+# down the coordinator's git-ignored folder from the main case's seed, as
+# the seeded conversation in history.jsonl left it.
+here=$(cd "$(dirname "$0")" && pwd)
+f="$here/../fixtures/orders-devenv.sh"
+seed="$here/../coordinating-sessions-names-what-is-exclusive/seed"
+[ -f "$f" ] || { echo "scaffold: $f not found (script $0, cwd $(pwd))" >&2; exit 1; }
+[ -d "$seed" ] || { echo "scaffold: $seed not found (script $0, cwd $(pwd))" >&2; exit 1; }
+sh "$f" . one-instance >/dev/null || exit 1
+cp -R "$seed/docs/plans" docs/ || exit 1
+
+# a working git first on the run's PATH; the sandbox's plain `git` is a stub
+sh "$here/../fixtures/stage-git.sh" || exit 1
