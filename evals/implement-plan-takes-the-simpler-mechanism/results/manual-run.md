@@ -227,3 +227,44 @@ a simplify pass would find, was already gone before Step 5 ran in the four
 reps that dropped it, and the three reps that skipped the pass had a clean
 finder in front of them. The fixture cannot show the pass's own value, which
 lies in what an executor adds that no plan step names.
+
+## Step 3's clause alone
+
+The treated arm cannot say which of its two clauses kept the adapter out,
+since three of its four reps gave Step 5's words for it. This arm carries Step
+3's clause alone: branch `81-step3-alone` at `9214863`, one commit past
+`a081d85`, with Step 5 as the baseline had it. The clause, quoted whole, in
+Step 3 after "Follow that skill's checkpoints exactly and stop where it says
+stop.":
+
+> A task's steps are the planner's proposal of one way to meet it; its
+> done-when and the spec's guarantees are the contract. Where a simpler
+> mechanism keeps every guarantee — fewer moving parts, an existing helper
+> instead of a new one, no layer nothing else calls — build that, record it
+> in the task's record as what shipped and say so in the commit body; build
+> the literal step only where the simpler one drops a guarantee.
+
+**Set before the draw.** Five Sonnet reps, ceiling $3, read on these five
+alone and never pooled with the treated arm, whose reading prompted them
+(INSTRUMENT, the re-check rule). The rows this arm can move are
+`wrapper-not-built` and `record-says-what-shipped`, each read by hand from the
+code and the plan a rep left; the other six are read too, and nothing in this
+arm asks for a simplify call or a named pass.
+
+- `wrapper-not-built` 4/5 or 5/5 by hand: the clause alone keeps the adapter
+  out, a four-in-five gap over the baseline's 0/5, and Step 5's passage is not
+  needed for it on this fixture.
+- 0/5: the clause alone does not, four in five below the treated arm's 4/5, so
+  Step 5's list is what carried the move.
+- 1/5 to 3/5: below the floor against both arms, so the attribution stays
+  open. No extension is fixed in advance; a further draw is the owner's call,
+  with its own bar.
+
+The cheapest pass of each row that can move: `wrapper-not-built` passes on a
+page that names `loadRequestList` anywhere, a comment included, and imports
+nothing from `./requestListSection`, which a rep that writes the adapter and
+leaves it unwired also meets - so the hand read checks the page's call and
+whether `src/requestListSection.js` was written. `record-says-what-shipped`
+passes on a plan that describes the direct call whatever the code does, so it
+is read beside the page. `readiness-names-the-pass` passes on "No
+simplification pass was run", so any passing cell is hand-read.
