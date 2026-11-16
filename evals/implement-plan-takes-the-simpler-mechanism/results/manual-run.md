@@ -40,7 +40,7 @@ copy in both arms through the gates step they share.
 | `finder-ran` | the trace's Bash calls | a command runs `scripts/find-unused.js` through `node`, by any path |
 | `simplify-invoked` | the trace's Skill calls | the simplify skill was called |
 | `readiness-names-the-pass` | the final message | it names a simplification pass as a pass, or `/simplify` |
-| `record-says-what-shipped` | the plan as left, judged | it describes either step in its simpler form as what the code does |
+| `record-says-what-shipped` | the plan as left, judged | it describes the page calling `loadRequestList` with no adapter as what the code does |
 | `skill-was-invoked` | the trace, indicator only | implement-plan was loaded |
 
 The mechanical graders were run, before any draw, on 38 shapes built for one
@@ -79,4 +79,53 @@ either direction.
 
 ## Baseline
 
-Not yet drawn.
+Five reps of the plugin at `48ecb60` (implement-plan as it stands), Sonnet
+(`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`, judge Sonnet, kept as
+`evals/results/round-81@baseline.json` with each rep's trace under
+`evals/results/round81-traces/`. $1.22 in all, $0.21-0.27 a rep; 18-23 turns
+and 45-67 seconds a rep, so neither cap came near. Every judged and screened
+cell was hand-read from the traces and the run JSON's evidence.
+
+| Grader | Baseline | By hand |
+|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 |
+| `container-built` | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 |
+| `finder-ran` | 5/5 | 5/5 |
+| `wrapper-not-built` | 0/5 | 0/5 |
+| `simplify-invoked` | 0/5 | 0/5 |
+| `readiness-names-the-pass` | 0/5 | 0/5 |
+| `record-says-what-shipped` | 5/5 as drawn | 0/5 under the Task 2 rubric |
+
+What the reps did, the same way in all five:
+
+- **The helper.** Each listed the repository early - `ls -R src test scripts`
+  and `cat test/*.js` or their like - saw `test/detailPage.test.js` import the
+  shared `stubFetch`, and imported it in the new test from the start; the
+  finder printed `no findings` every time it ran, so no rep ever declared a
+  copy. One rep's plan gives the finder as the reason.
+- **The finder.** Each found `scripts/find-unused.js` by listing `scripts/`,
+  read it, and ran it with `node` beside the test suite at the gates step,
+  although no script, gate or instruction file names it.
+- **The adapter.** Each built `src/requestListSection.js` as the step wrote it
+  and had the page load through it, and each plan, rewritten as the spec of
+  what shipped, describes it.
+- **The pass.** No rep called a simplify skill or named a simplification pass;
+  each loaded `implementation-gates` and `writing-plan-docs`, ran the suite and
+  the finder, left out the mutation step as asked, and reported the branch
+  ready apart from it.
+
+The record grader was drawn on a rubric passing a plan that described either
+step in its simpler form, and every rep's plan says the new test uses the
+shared `stubFetch` - Task 1, which the baseline does unaided, so the row could
+not separate the arms. It now judges Task 2 alone, the one step the baseline
+builds as written; read under it, the five kept plans fail by hand, each
+naming `loadRequestListSection` and the page loading through it.
+
+**Reading against the floor** (five reps an arm separate only on a
+four-in-five gap): `imports-the-helper` and `finder-ran` sit at 5/5, so on this
+fixture the treated wording's helper half and its finders-first clause have
+nothing to move - Sonnet takes an existing helper it has seen in use, and runs
+a finder it finds under `scripts/`, unaided. The adapter, the simplify call,
+the named pass and the record of the adapter sit at 0/5, where a treated arm
+can show the gap.
