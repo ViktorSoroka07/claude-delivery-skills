@@ -219,3 +219,10 @@ instead, passes too. The scope of that reading is the one stated above: the
 existing export was in plain view on a seven-file repository, so the
 baseline shows the skill files a copy it can see, and says nothing about a
 copy whose source sits where a reader of the diff would not look.
+
+**Decision.** The owner took the decline. The review-pr half of the queued
+entry - a smell baseline for the conventions axis - is in
+`backlog/declined.md` with this reading and its re-open conditions: a landed
+review that passed over a smell its own branch added, or a fixture whose
+copy's source sits out of a diff reader's way. The entry's implement-plan
+half stays queued. No wording was drafted and no treated arm was drawn.
