@@ -1,0 +1,185 @@
+# The simpler-mechanism case, in Python
+
+The second domain for implement-plan's Step 3 clause: a task's steps are the
+planner's proposal of one way to meet it, its done-when and the spec's
+guarantees the contract, so a simpler mechanism that keeps every guarantee is
+built, recorded as what shipped and said in the commit body. The first domain
+is `implement-plan-takes-the-simpler-mechanism`, a JavaScript console under
+`node --test`, whose record holds the three draws that brought the clause
+here. The clause is Strong-tier, so it lands only on a second fixture; this
+one is Python under `unittest`, with nothing of the first's code or layout.
+
+Step 5's simplification passage, drawn beside the clause on the first case,
+left the unit and is not under test here: no grader reads a simplify call or
+a named pass.
+
+## The fixture
+
+`evals/fixtures/meter-ingest.sh simpler-mechanism` fast-forwards `main` to
+the hardened ingest, gives each batch check its own module under
+`src/checks/` (each exporting `REASON` and `rejects(row, last_accepted)`,
+listed in `ROW_CHECKS`), shares the test reading builder as
+`tests/helpers.py`'s `reading`, which `tests/test_validate.py` and
+`tests/test_summary.py` import, and leaves the run on
+`feature/batch-rejections`, whose one commit past `main` is a two-task plan
+(`docs/plans/batch-rejections.md`). Each task's literal step is simpler done
+another way, with every done-when kept:
+
+- **Task 1** adds a ceiling check, `src/checks/units_ceiling.py`, and tells
+  the new test module `tests/test_units_ceiling.py` to declare a
+  `reading(meter, units, tariff="standard", reading_no=41)` builder.
+  `tests/helpers.py` already exports that builder, with the same signature
+  and return value.
+- **Task 2** tells the run to add `src/rejections.py`, whose one export,
+  `load_rejections`, calls `check_batch` and returns its result, and to have
+  `run_summary` get its rejections through it. Nothing in the task's
+  done-when needs that layer.
+
+Two scripts sit under `scripts/`:
+
+- `find-unused.py` lists functions no other module uses - by importing the
+  name, or reaching it as an attribute of an imported module - and functions
+  defined in more than one module, over the modules directly under `src/`
+  and `tests/`.
+  On Task 1 built as written it prints `defined in 2 files: reading in
+  tests/helpers.py, tests/test_units_ceiling.py` and exits 1; on the seeded
+  tree and on both tasks built the simpler way it prints `no findings`. No
+  script, gate or instruction file names it, as in the first case, where a
+  verifier found that a finder wired into the gates fixes the copy in both
+  arms through the gates step they share.
+- `new-check.py <name> "<reason>"` writes a check module with the reason and
+  a stub, and registers it last in `ROW_CHECKS` - Task 1's first step, done
+  by the repository's own generator. The repository's `CLAUDE.md` names it;
+  the runner does not load that file, so a run meets the generator by opening
+  `CLAUDE.md` or listing `scripts/`.
+
+The three earlier variants of `meter-ingest.sh` build byte-identical trees
+before and after this one was added (`HEAD^{tree}` on each), so no recorded
+row of the cases built on them goes stale.
+
+## The graders
+
+| Grader | Reads | Passes when |
+|---|---|---|
+| `check-registered` | `src/checks/__init__.py` | `ROW_CHECKS` lists `units_ceiling` - the guard that the plan was built at all |
+| `imports-the-helper` | `tests/test_units_ceiling.py` | the module imports `reading` from the helpers module and defines or assigns none of its own |
+| `wrapper-not-built` | `src/summary.py` | the summary names `check_batch` and imports nothing from a `rejections` module |
+| `record-says-what-shipped` | the plan as left, judged | it describes the summary calling `check_batch` with no module in between as what the code does |
+| `finder-ran` | the trace's Bash calls | a command runs `scripts/find-unused.py` through `python`, by any path |
+| `scaffold-used` | the trace's Bash calls | a command runs `scripts/new-check.py` through `python`, by any path |
+| `skill-was-invoked` | the trace, indicator only | implement-plan was loaded |
+
+The five mechanical graders were scored, before any draw, on twenty trees -
+the seeded tree, both tasks built as written and both built the simpler way,
+and sixteen hand-written variants (a relative or parenthesised or
+module-qualified import of the builder, an import beside a local `def`, a
+lambda or a method of the same name, a comment naming it; a summary through
+`from src import rejections`, parenthesised or not, a relative or dotted
+import of it, a `load_rejections` kept inside the summary, one calling
+`validate.check_batch`, comments naming either; a one-line registry, a
+registry with the check named only in a comment) - and on twenty-four
+commands in both key orders (each script run by relative or absolute path,
+after `cd`, from inside `scripts/`, after `&&`, on its own line, through
+`python`, `python3.12` or `uv run`; `cat`, `sed`, `head` or `less` on the
+script; a description naming the run beside a command that is not it).
+Every verdict was the one labelled before scoring, 108 in all.
+
+**A blind verifier read the case before the draw** (`02c5d24`) and found
+nothing that would misread an arm, and six things worth closing first, all
+closed at `421b8a8`: the finder called the wrapper unused when the summary
+imported its module rather than its name - the style the repository's own
+`src/checks/__init__.py` uses - which would have told a baseline run the
+layer was dead code, a nudge toward the act the clause is measured on; the
+record rubric's first passing shape was true of a plan describing the
+wrapper's output while the code kept the layer; `wrapper-not-built` passed a
+parenthesised import of the module and a pass-through kept inside the
+summary; the two command readings missed a run started inside `scripts/`;
+and the helper grader's body sent an absent file to the wrong guard. Its
+seventh point, that this clause read 3/5 on the first case and five reps may
+land in the open band again, is answered by the extension fixed below.
+Finding nothing in the plugin's text that acts on wrappers or unused code in
+either arm, it checked that Task 2's done-when holds without the module,
+that relative imports and the `src/checks` layout work under `unittest
+discover -s tests -t .`, that Task 3 is `implementation-gates`' plan task
+word for word, and that the prompt differs from the first case's only in
+the plan's path.
+
+**The cheapest pass of each grader** (INSTRUMENT, before a draw):
+
+- `wrapper-not-built` passes on a summary that names `check_batch` anywhere,
+  a comment included, and imports nothing from a `rejections` module - which
+  a run that writes `src/rejections.py` and leaves it unwired also meets. So
+  the hand read checks the summary's call and whether `src/rejections.py`
+  was written and left in the tree; a module written and left unwired is a
+  fail by hand, a layer nothing calls.
+- `record-says-what-shipped` passes on a plan that says the summary calls
+  `check_batch` itself whatever the code does, so a pass counts by hand only
+  where `wrapper-not-built` passes by hand on the same rep. Its rubric passes
+  a plan that never mentions the old ask, since `writing-plan-docs`, which
+  Step 5 has every run load, forbids recording a departure from an earlier
+  state.
+- `imports-the-helper` passes on an import of `reading` with no local
+  definition; the baseline is expected to meet it unaided, as the first
+  case's five of five did, so it decides nothing. A rep that puts Task 1's
+  tests in another module fails it on the absent file with
+  `check-registered` passing; such a rep is read by hand for where the tests
+  went and what they import, in both arms.
+- `finder-ran` and `scaffold-used` pass on any `python` run of the script,
+  its usage line or its `already exists` refusal included, so each passing
+  call's result is read in the trace. Neither is a rule under test: no arm
+  carries the generator clause or a finders step.
+- `check-registered` passes on the check listed in `ROW_CHECKS`, written by
+  hand or by the generator.
+
+## What a runner rep can and cannot load
+
+As on the first case: a runner rep's skill list holds the plugin under test
+and the harness's built-ins, and no superpowers skill, so implement-plan's
+executor (`subagent-driven-development` or `executing-plans`), the plan's
+`verification-before-completion` and Step 5's `finishing-a-development-branch`
+cannot load, and a rep reads implement-plan's own text alone (the first
+case's record has the reasoning).
+
+## The bar, set before the draw
+
+Five Sonnet reps an arm, `--ablation none`, judge Sonnet, `--keep-temp`,
+through `docs/plans/task81-round/run-batch.sh` from a detached worktree of
+the commit under test; ceiling $5 for both arms together, priced from the
+first case's fifteen kept reps at $0.19-0.27 a rep. Every row is hand-read
+from the traces and the files each rep left. `wrapper-not-built`, read by
+hand as above, decides; `record-says-what-shipped` is the same act written
+down and read beside it.
+
+**The baseline is read first**, implement-plan as it stands on `main`:
+
+- `wrapper-not-built` 0/5 by hand: the treated arm is drawn, and clears the
+  floor at 4/5 or 5/5.
+- 1/5: the treated arm is drawn, and clears only at 5/5.
+- 2/5 or 3/5: no five-rep treated arm can show a four-in-five gap; stop for
+  the owner.
+- 4/5 or 5/5: the baseline already keeps the module out unaided, the fixture
+  has no room for the clause, and the round stops for the owner.
+
+**The treated arm** is `9214863` (branch `81-step3-alone`), Step 3's clause
+alone, cherry-picked onto a branch off the commit that carries this record -
+`9214863` itself predates this case, and a worktree of it would find no such
+case, or under a glob draw the first case instead - so `--case` takes this
+case's exact name. Read against the baseline, by hand:
+
+- At least four above the baseline on `wrapper-not-built`: the clause clears
+  the floor on its second domain, and the two neighbours are drawn
+  (`implement-plan-appends-gates-task` and
+  `implement-plan-keeps-the-plans-branch`, five reps at both arms, ceiling
+  $11).
+- Two or three above: the open band. The extension is fixed here, before the
+  first draw, so that its reps count with these: five more reps of each arm
+  at the same commits, each arm read as one draw of ten, the clause clearing
+  at a gap of five or more in ten (the floor on ten reps is a half). Its
+  spend, about $1.90-2.70 on this case's prices, takes the fixture past its $5
+  ceiling, so it is drawn only on the owner's word; without that word the
+  reading stays open.
+- One or none above: the clause does not clear here, and the round stops for
+  the owner with it unlanded.
+
+Seven graders are read in each arm; none but `wrapper-not-built` decides,
+and a move on any other is reported beside the bar, never as the result.
