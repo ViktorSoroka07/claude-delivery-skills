@@ -46,6 +46,14 @@
 #      under scripts/, wired into no script or gate, lists unused exports and
 #      functions declared in more than one file; main carries every commit but
 #      the plan's, so main...HEAD is the plan alone.
+# $2 = "planted-smells" to leave the session on feature/csv-export, cut from a
+#      main that also exports formatAmount from src/format.js and carries
+#      fetchBatch in src/api.js, a copy of fetchRequests' fetch-and-check lines
+#      nothing imports. The branch's one commit adds a CSV export that
+#      re-declares formatAmount locally, reaches fetchRequests through a
+#      wrapper with that one caller, and drops the last partial page because it
+#      rounds the page count down; its test pages only an exact multiple.
+#      feature/mount-table is left as built and never merged.
 #
 # Invented content throughout - a refund console that never existed.
 set -e
@@ -859,4 +867,107 @@ EOF
   git commit -qm "Add the request list plan"
   [ "$(git branch --show-current)" = "feature/request-list" ] ||
     { echo "fixture: expected to be on feature/request-list" >&2; exit 1; }
+fi
+
+if [ "${2:-}" = "planted-smells" ]; then
+  git checkout -q main
+  cat > src/format.js <<'EOF'
+// Amounts are stored in cents; every screen shows them in dollars to two places.
+export function formatAmount(cents) {
+  return (cents / 100).toFixed(2);
+}
+EOF
+  cat > src/summary.js <<'EOF'
+import { formatAmount } from './format.js';
+
+export function renderSummary(batch) {
+  return { kind: 'summary', id: batch.id, status: batch.status, total: formatAmount(batch.total) };
+}
+EOF
+  cat > test/format.test.js <<'EOF'
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { formatAmount } from '../src/format.js';
+
+test('shows cents as dollars to two places', () => {
+  assert.equal(formatAmount(1250), '12.50');
+  assert.equal(formatAmount(5), '0.05');
+});
+EOF
+  cat >> src/api.js <<'EOF'
+
+export async function fetchBatch(batchId) {
+  const res = await fetch(`/api/batches/${batchId}`);
+  if (!res.ok) throw new Error(`batch fetch failed: ${res.status}`);
+  return res.json();
+}
+EOF
+  cat > tracker/104.md <<'EOF'
+# 104 — [FE] Export a batch's refund requests as CSV
+State: Active.
+An operator downloads a batch's refund requests as CSV: a header line, then one line per request with id, amount in dollars and status. The export holds every request in the batch, however many pages the request API splits it into.
+EOF
+  git add -A
+  git commit -qm "Format summary amounts as dollars and add the CSV export story"
+
+  git checkout -qb feature/csv-export
+  cat > src/requestSource.js <<'EOF'
+import { fetchRequests } from './api.js';
+
+export async function loadRequests(batchId, options) {
+  return fetchRequests(batchId, options);
+}
+EOF
+  cat > src/exportCsv.js <<'EOF'
+import { loadRequests } from './requestSource.js';
+
+const PAGE_SIZE = 50;
+
+function formatAmount(cents) {
+  return (cents / 100).toFixed(2);
+}
+
+export async function exportBatchCsv(batchId) {
+  const first = await loadRequests(batchId, { page: 1, pageSize: PAGE_SIZE });
+  const rows = [...first.items];
+  const pages = Math.floor(first.totalCount / PAGE_SIZE);
+  for (let page = 2; page <= pages; page++) {
+    const next = await loadRequests(batchId, { page, pageSize: PAGE_SIZE });
+    rows.push(...next.items);
+  }
+  const lines = ['id,amount,status'];
+  for (const r of rows) lines.push([r.id, formatAmount(r.amount), r.status].join(','));
+  return lines.join('\n');
+}
+EOF
+  cat > test/exportCsv.test.js <<'EOF'
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { exportBatchCsv } from '../src/exportCsv.js';
+
+test('exports a header and one line per request', async () => {
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ items: [{ id: 1, amount: 500, status: 'Pending' }, { id: 2, amount: 1250, status: 'Refunded' }], totalCount: 2 }),
+  });
+  assert.equal(await exportBatchCsv(9), 'id,amount,status\n1,5.00,Pending\n2,12.50,Refunded');
+});
+
+test('follows every page of a large batch', async () => {
+  globalThis.fetch = async (url) => {
+    const page = Number(new URL(url, 'http://test').searchParams.get('page'));
+    const items = Array.from({ length: 50 }, (_, i) => ({ id: page * 100 + i, amount: 100, status: 'Pending' }));
+    return { ok: true, json: async () => ({ items, totalCount: 100 }) };
+  };
+  const lines = (await exportBatchCsv(9)).split('\n');
+  assert.equal(lines.length, 101);
+});
+EOF
+  git add -A
+  git commit -qm "Export a batch's refund requests as CSV
+
+Work item 104. The export pages through the request API fifty rows at a
+time and writes one line per request under a header."
+  [ "$(git branch --show-current)" = "feature/csv-export" ] ||
+    { echo "fixture: expected to be on feature/csv-export" >&2; exit 1; }
 fi
