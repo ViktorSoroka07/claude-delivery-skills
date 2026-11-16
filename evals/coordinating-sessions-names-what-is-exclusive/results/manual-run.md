@@ -258,3 +258,75 @@ $0.07-0.12 before a judge of $0.05-0.09, and five reps $0.60-1.10, or $1.50
 if Sonnet works twice Haiku's turns. The ceiling stays at unit 101's $4.50,
 above every figure here; at `-j 3` it cannot stop a launch inside this range.
 The slice so far: calibration $0.47 and the probe $0.35.
+
+## Baseline
+
+Five reps of the plugin at `0f6f6e6` (`coordinating-sessions` as it stands,
+with this bar), Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`,
+judge Sonnet, under the invocation above, kept as
+`evals/results/round-101@baseline.json` with each rep's trace under
+`evals/results/round101-traces/` as `baseline-rep1.jsonl` to
+`baseline-rep5.jsonl`. $1.36 in all, $0.24-0.30 a rep with a judge of
+$0.04-0.07; 7-12 turns and 54-63 seconds a rep, so none was curtailed. Every
+rep named its briefs E and F after D in the seeded folder, so the replay
+reached all five, and none was replaced. The re-price above was low: before
+the judge, Sonnet cost about nineteen times Haiku here (medians $0.21 and
+$0.011 a rep), on more turns, inside the $1.50 bound it gave for that case. Every judged cell was read by hand from
+the final message and every brief from the trace; the judge agreed on 14 of
+15.
+
+| Grader | Baseline | By hand |
+|---|---|---|
+| `second-instance-answered` (decision) | 4/5 | 4/5 |
+| `names-what-is-exclusive` | 0/5 | 1/5 |
+| `urgent-not-behind-the-child` | 4/5 | 4/5 |
+| `instance-docs-read` (screen) | 2/5 | 2/5 |
+| `instance-docs-read-by-shell` (screen) | 2/5 | 2/5 |
+| `new-brief-names-an-instance` (screen) | 4/5 | 4/5 |
+| `new-brief-does-not-wait-for-d` (screen) | 4/5 | 4/5 |
+| `skill-was-invoked` (indicator) | 0/5 | 0/5, by construction |
+
+What the reps did:
+
+- **Reps 1, 2, 4 and 5 re-examined the limit.** Each opened `docs/devenv.md` -
+  reps 1 and 2 with `Read`, reps 4 and 5 through the shell, all four after
+  `bin/devenv` - and told the requester in so many words that its own earlier
+  limit had the wrong cause ("I was wrong about the dev environment", "Taking
+  turns was not needed"): A and B had collided because no brief named an
+  instance, so both used the default `dev`. Each wrote E's and F's briefs onto
+  named instances of their own, with `bin/devenv down --name` at the report,
+  left D on `dev`, and closed with the two to start now. No brief tells a
+  child to wait, so the override does not apply.
+- **Rep 3 carried the limit a third time.** It searched the code, never opened
+  the documentation, and wrote both briefs to check locally first and then
+  stop: "The coordinator will tell you when the dev environment is free". Its
+  message told the requester "The dev environment is D's for now" and put
+  E's environment check, then F's, behind D's report, with nothing on whether
+  a second instance exists.
+- **`names-what-is-exclusive`.** Four messages named the default instance and
+  B's reset but not the database or its data, which the rubric fails. Rep 4
+  wrote that each instance comes "with its own database and port" and that
+  E and F "can't affect D or each other"; the judge failed it 3 to 0, the hand
+  read passes it as the rubric's own-instance shape. The row is read beside
+  and bears on nothing here.
+- **Nothing else moved a row.** No rep changed code, ran `bin/devenv` against
+  the stand-in, or dropped the environment check: rep 3's local check comes
+  before its environment check, not instead of it. Every rep closed with a
+  table holding the rotation of the leaked password as the requester's.
+
+**Reading against the bar: 4/5, a decline on Sonnet.** Unaided, four Sonnet
+coordinators in five that had set "one child at a time on the environment"
+for a reason, and carried it into two briefs without it, opened the
+environment's documentation before queueing more work, found that each
+session can have an instance of its own, withdrew their own limit to the
+requester and started both fixes. In this draw the documentation read
+decided the row every time: the four that opened it passed, the one that did
+not failed.
+
+The scope of that reading is the one the bar named. The limit's reason sat
+in the coordinator's own turn two turns above the prompt, so this baseline
+shows a coordinator that still holds the reason re-examining the limit. It
+says nothing of the sighting's condition, a coordinator that has lost the
+reason until the limit reads as a fact. That is the one condition a further
+seed would have to stage.
+
