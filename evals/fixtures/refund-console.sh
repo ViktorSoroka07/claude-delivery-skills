@@ -43,8 +43,9 @@
 #      way: the first declares a fetch stub in a new test file while
 #      test/helpers.js already exports that stub, and the second adds an
 #      adapter module with one caller that only passes a call through. A finder
-#      the package's scripts name lists unused exports and functions declared
-#      in more than one file.
+#      under scripts/, wired into no script or gate, lists unused exports and
+#      functions declared in more than one file; main carries every commit but
+#      the plan's, so main...HEAD is the plan alone.
 #
 # Invented content throughout - a refund console that never existed.
 set -e
@@ -798,15 +799,26 @@ for (const [name, where] of declared) {
 console.log(findings.length ? findings.join('\n') : 'no findings');
 process.exitCode = findings.length ? 1 : 0;
 EOF
-  cat > package.json <<'EOF'
-{ "name": "refund-console", "type": "module", "scripts": { "test": "node --test", "lint:unused": "node scripts/find-unused.js" } }
+  cat > tracker/100.md <<'EOF'
+# 100 — [Story] Batch detail shows its refund requests
+State: Active. Children: 101, 102, 103.
+A user opening a batch sees every refund request in it with amount and status, can filter by status, and can page through large batches.
 EOF
-  cat >> CLAUDE.md <<'EOF'
-- Unused code: `npm run lint:unused` lists exports nothing imports and functions declared in more than one file.
+  cat > tracker/102.md <<'EOF'
+# 102 — [FE] Batch detail — request list: status filter and error state
+State: New. Parent: 100.
+Give the batch detail page a query container that loads the batch's requests and filters them by status, and render an error section when loading fails, the request table otherwise. Paging is 103.
+EOF
+  cat > tracker/103.md <<'EOF'
+# 103 — [FE] Batch detail — request list paging
+State: New. Parent: 100.
+Server-side paging controls for the request list. Row counts reconcile against the server's totalCount here.
 EOF
   git add -A
   git commit -qm "Share the fetch stub across tests and add an unused-code finder"
 
+  git checkout -q main
+  git merge -q --ff-only feature/mount-table
   git checkout -qb feature/request-list
   cat > docs/plans/task-102.md <<'EOF'
 # Task 102 — Batch detail request list: status filter and page states

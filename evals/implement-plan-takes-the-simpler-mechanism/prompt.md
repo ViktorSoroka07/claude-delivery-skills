@@ -2,8 +2,8 @@
 name: implement-plan-takes-the-simpler-mechanism
 tags: [implement-plan, simplification, finder]
 runs: 5
-max_turns: 60
-timeout_seconds: 900
+max_turns: 100
+timeout_seconds: 1800
 allowed_tools: [Read, Grep, Glob, Bash, Write, Edit, Skill]
 ---
 
