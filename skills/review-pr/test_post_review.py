@@ -1060,6 +1060,16 @@ def resume_without_a_record(r):
 
 
 @test
+def ignore_item_without_resume(r):
+    fx = Fixture("ado")
+    run = fx.run("--ignore-item", "500")
+    what = "--ignore-item on a run without --resume"
+    r.check("%s: the parser refuses it, naming both flags" % what,
+            run.rc == 2 and "--ignore-item" in run.err and "--resume" in run.err, run.err[-300:])
+    r.eq("%s: it makes no call" % what, fx.calls(), [])
+
+
+@test
 def resume_after_the_head_moved_with_nothing_landed(r):
     fx = Fixture("github", threads=[inline("M-1", 2, body=B1)])
     fx.model["faults"]["lost_answer"] = {"nth": 1, "answer": 502, "lands": "never"}

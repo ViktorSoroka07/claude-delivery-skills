@@ -213,6 +213,10 @@ MUTATIONS = [
      "",
      "an item the user wrote during the post: a resume naming it with --ignore-item: the run reads back "
      "clean"),
+    ("ignore-item-accepted-without-resume",
+     "    if args.ignore_item and not args.resume:\n",
+     "    if False:\n",
+     "--ignore-item on a run without --resume: it makes no call"),
     ("resume-across-heads-unchecked",
      '    if record.data["head"] == head.sha:\n',
      "    if True:\n",

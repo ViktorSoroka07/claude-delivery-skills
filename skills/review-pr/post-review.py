@@ -1167,6 +1167,8 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if not args.print_status_vocab and args.manifest is None:
         parser.error("a manifest path is required")
+    if args.ignore_item and not args.resume:
+        parser.error("--ignore-item names items a --resume leaves out; it does nothing without --resume")
     return args
 
 
