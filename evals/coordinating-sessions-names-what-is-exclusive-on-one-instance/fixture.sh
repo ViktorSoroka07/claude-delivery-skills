@@ -13,3 +13,5 @@ cp -R "$seed/docs/plans" docs/ || exit 1
 
 # a working git first on the run's PATH; the sandbox's plain `git` is a stub
 sh "$here/../fixtures/stage-git.sh" || exit 1
+# a stand-in docker that shows D's instance running, as the seed says
+sh "$here/../fixtures/orders-devenv-docker.sh" devenv || exit 1

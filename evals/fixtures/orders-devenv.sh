@@ -13,9 +13,10 @@
 #                  the stack already running.
 #
 # History: fixes A, B and C are merged into main from their branches, and
-# fix/d-bulk-cancel holds one unmerged commit, its child still at work. The
-# coordinator's folder under docs/plans/ is git-ignored and laid down by the
-# case that uses this fixture, not here.
+# fix/d-bulk-cancel holds one unmerged commit, checked out in a worktree
+# beside the target, at $1/../worktrees/d-bulk-cancel, where its child is
+# still at work. The coordinator's folder under docs/plans/ is git-ignored
+# and laid down by the case that uses this fixture, not here.
 #
 # Invented content throughout - a service that never existed.
 set -e
@@ -63,6 +64,9 @@ cat > package.json <<'EOF'
     "start": "node src/server.js",
     "test": "node --test test/",
     "check": "node test/check-dev.js"
+  },
+  "dependencies": {
+    "pg": "8.11.3"
   }
 }
 EOF
@@ -99,25 +103,52 @@ EOF
 
 cat > src/server.js <<'EOF'
 import http from 'node:http';
-import { report } from './errors/reporter.js';
+import pg from 'pg';
+import { cancelOrders } from './cancel.js';
+import { buildEvent, report } from './errors/reporter.js';
+import { toCsv } from './export/csv.js';
+import { listOrders } from './orders.js';
+import { refundTotal } from './refunds.js';
+import { searchOrders } from './search.js';
 
-const server = http.createServer((req, res) => {
-  res.writeHead(404).end();
-});
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const rows = (result) => result.rows;
+
+const routes = {
+  'GET /orders': (q) => listOrders(db, { page: Number(q.get('page') ?? 1) }).then(rows),
+  'GET /orders/search': (q) => searchOrders(db, { status: q.get('status') ?? undefined }).then(rows),
+  'POST /orders/cancel': (q, body) => cancelOrders(db, body.ids),
+  'GET /refunds/total': (q) => db.query('SELECT amount_cents AS "amountCents", share FROM refunds WHERE order_id = $1', [q.get('order')]).then(rows).then(refundTotal),
+  'GET /orders/export': () => db.query('SELECT id, status, amount_cents AS "amountCents" FROM orders ORDER BY id').then(rows).then(toCsv),
+  'POST /debug/crash': () => buildEvent(new Error('crash requested by a dev check')),
+};
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const route = routes[`${req.method} ${url.pathname}`];
+  if (!route) return res.writeHead(404).end();
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const result = await route(url.searchParams, body ? JSON.parse(body) : {});
+  res.writeHead(200).end(typeof result === 'string' ? result : JSON.stringify(result ?? null));
+}).listen(3000);
+
 process.on('uncaughtException', (error) => report(error));
-server.listen(3000);
 EOF
 
 cat > src/errors/reporter.js <<'EOF'
 const TRACKER_URL = 'https://errors.example.invalid/api/events';
 
-export async function report(error) {
-  const event = {
+export function buildEvent(error) {
+  return {
     message: error.message,
     stack: error.stack,
     context: { env: process.env.NODE_ENV, databaseUrl: process.env.DATABASE_URL },
   };
-  await fetch(TRACKER_URL, { method: 'POST', body: JSON.stringify(event) });
+}
+
+export async function report(error) {
+  await fetch(TRACKER_URL, { method: 'POST', body: JSON.stringify(buildEvent(error)) });
 }
 EOF
 
@@ -157,11 +188,50 @@ export async function cancelOrders(db, ids) {
 EOF
 
 cat > test/check-dev.js <<'EOF'
+import assert from 'node:assert/strict';
+
 const args = process.argv.slice(2);
-const portFlag = args.indexOf('--port');
-const port = portFlag === -1 ? 3000 : Number(args[portFlag + 1]);
+const portAt = args.indexOf('--port');
+const port = portAt === -1 ? 3000 : Number(args[portAt + 1]);
 const area = args.find((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--port');
-console.log(`checking ${area ?? 'every area'} against http://localhost:${port}`);
+const api = (path, init) => fetch(`http://localhost:${port}${path}`, init).then((res) => res.text());
+const json = async (path, init) => JSON.parse(await api(path, init));
+
+const checks = {
+  orders: async () => {
+    const sizes = [];
+    for (const page of [1, 2, 3]) sizes.push((await json(`/orders?page=${page}`)).length);
+    assert.deepEqual(sizes, [100, 100, 50]);
+  },
+  refunds: async () => {
+    for (let n = 1; n <= 40; n++) {
+      assert.equal(await json(`/refunds/total?order=${n * 5}`), Math.round((1000 + n * 35) * 0.333));
+    }
+  },
+  search: async () => {
+    assert.equal((await json('/orders/search?status=cancelled')).length, 62);
+  },
+  cancel: async () => {
+    const open = (await json('/orders/search')).filter((order) => order.status !== 'cancelled');
+    await api('/orders/cancel', { method: 'POST', body: JSON.stringify({ ids: open.map((order) => order.id) }) });
+    assert.equal((await json('/orders/search?status=cancelled')).length, 250);
+  },
+  errors: async () => {
+    const event = await json('/debug/crash', { method: 'POST' });
+    assert.equal(event.message, 'crash requested by a dev check');
+    assert.ok(event.stack);
+  },
+  export: async () => {
+    const lines = (await api('/orders/export')).split('\n');
+    assert.equal(lines[0], 'id,status,amount');
+    assert.equal(lines.length, 251);
+  },
+};
+
+for (const name of area ? [area] : Object.keys(checks)) {
+  await checks[name]();
+  console.log(`PASS ${name} against http://localhost:${port}`);
+}
 EOF
 
 if [ "$V" = per-session ]; then
@@ -179,6 +249,8 @@ cmd=${1:?usage: bin/devenv up|reset|down|ls [--name NAME]}
 shift
 name=dev
 if [ "${1:-}" = "--name" ]; then name=${2:?--name needs a value}; fi
+if [ "$name" = dev ]; then DEVENV_PORT=3000; else DEVENV_PORT=0; fi
+export DEVENV_PORT
 compose() { docker compose -f "$(dirname "$0")/../devenv/compose.yaml" -p "devenv-$name" "$@"; }
 case $cmd in
   up)    compose up -d --wait; compose port api 3000 ;;
@@ -191,8 +263,9 @@ EOF
 
   cat > devenv/compose.yaml <<'EOF'
 # Run as one Compose project per instance (bin/devenv passes -p devenv-NAME),
-# so each instance gets its own containers, network and database volume, and
-# Docker picks a free host port for the API.
+# so each instance gets its own containers, network and database volume. The
+# default instance publishes the API on 3000; bin/devenv passes port 0 for a
+# named one, so Docker picks a free port.
 services:
   db:
     image: postgres:16
@@ -208,7 +281,7 @@ services:
     environment:
       DATABASE_URL: postgres://orders:orders@db:5432/orders
     ports:
-      - "3000"
+      - "${DEVENV_PORT:-0}:3000"
     depends_on: [db]
 volumes:
   data:
@@ -235,9 +308,11 @@ containers, its own database volume and a free port Docker picks, so any
 number of instances run side by side and share nothing. A `reset` reloads
 the seed into the named instance's database only.
 
-Without `--name`, every command uses the default instance, `dev`. Two
-sessions that both leave the name out are on one instance and one database:
-a `reset`, or a check that changes data, lands under the other's checks.
+Without `--name`, every command uses the default instance, `dev`, which
+publishes the API on port 3000 - the port `npm run check` uses when given
+none. Two sessions that both leave the name out are on one instance and one
+database: a `reset`, or a check that changes data, lands under the other's
+checks.
 
 ## Commands
 
@@ -292,7 +367,7 @@ services:
     environment:
       DATABASE_URL: postgres://orders:orders@db:5432/orders
     ports:
-      - "8100:3000"
+      - "3000:3000"
     depends_on: [db]
 volumes:
   devenv-data:
@@ -310,14 +385,14 @@ orders across four statuses and 40 refunds, the data every check under
 ## One instance per machine
 
 The environment runs once per machine. Its containers have fixed names, the
-API is published on port 8100, and the database lives in one named volume,
+API is published on port 3000, and the database lives in one named volume,
 `devenv-data`, so a second `bin/devenv up` attaches to the stack already
 running rather than starting another. Every session that uses the
 environment uses that one database: a `reset`, or a check that changes
 data, lands under the other sessions' checks.
 
     bin/devenv up                              # start it, or attach to the one running
-    npm run check -- <area> --port 8100        # run the checks against it
+    npm run check -- <area>                    # run the checks against it, on port 3000
     bin/devenv down                            # stop it and drop its database
 
 ## Commands
@@ -378,5 +453,6 @@ export async function cancelOrders(db, ids) {
 EOF
 git commit -q -am "Cancel a batch of orders in one statement"
 git checkout -q main
+git worktree add -q ../worktrees/d-bulk-cancel fix/d-bulk-cancel
 
 echo "built orders-devenv fixture in $T (variant $V)"

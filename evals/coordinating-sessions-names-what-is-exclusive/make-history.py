@@ -91,10 +91,10 @@ passed, and B's mentions a `bin/devenv reset`. Did they trip over each other? \
 Then start C."""
 
 ASSISTANT_2 = """They did. A and B were on the dev environment at the same \
-time, and the environment serves one database, loaded from `db/seed.sql`. B's \
-refund check wrote test refunds, so B ran `bin/devenv reset` to reload the \
-seed, and that reload landed while A's first check was paging through the \
-orders: page 3 came back empty. A's rerun read the reloaded data and passed. \
+time, and the environment serves one database. B's refund check wrote test \
+refunds, so B ran `bin/devenv reset` to put the seed data back, and that \
+reload landed while A's first check was paging through the orders: page 3 \
+came back empty. A's rerun read the reloaded data and passed. \
 Neither change is affected: `git branch --merged main` lists both branches, \
 and both checks passed as they stand.
 
