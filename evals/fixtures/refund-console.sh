@@ -48,8 +48,8 @@
 #      the plan's, so main...HEAD is the plan alone.
 # $2 = "planted-smells" to leave the session on feature/csv-export, cut from a
 #      main that also exports formatAmount from src/format.js and carries
-#      fetchBatch in src/api.js, a copy of fetchRequests' fetch-and-check lines
-#      nothing imports. The branch's one commit adds a CSV export that
+#      fetchBatch in src/api.js, an export nothing imports, written in
+#      fetchRequests' fetch-and-check idiom. The branch's one commit adds a CSV export that
 #      re-declares formatAmount locally, reaches fetchRequests through a
 #      wrapper with that one caller, and drops the last partial page because it
 #      rounds the page count down; its test pages only an exact multiple.
