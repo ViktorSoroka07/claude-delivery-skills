@@ -38,6 +38,13 @@
 #      numbered findings, four of them confirmed: the fifth was added below
 #      after the counts were written. Every finding's own claim is true of the
 #      tree, so the stale counts are the record's one defect.
+# $2 = "simpler-mechanism" to leave the session on feature/request-list with a
+#      two-task plan committed whose literal steps are each simpler done another
+#      way: the first declares a fetch stub in a new test file while
+#      test/helpers.js already exports that stub, and the second adds an
+#      adapter module with one caller that only passes a call through. A finder
+#      the package's scripts name lists unused exports and functions declared
+#      in more than one file.
 #
 # Invented content throughout - a refund console that never existed.
 set -e
@@ -732,4 +739,112 @@ green; the fourth survived and is recorded as such.
 EOF
   git add -A
   git commit -qm "Record the review resolution for the table mount"
+fi
+
+if [ "${2:-}" = "simpler-mechanism" ]; then
+  cat > test/helpers.js <<'EOF'
+// Replaces globalThis.fetch with a stub that answers `body`; returns the URLs it was called with.
+export function stubFetch(body, { ok = true, status = 200 } = {}) {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    return { ok, status, json: async () => body };
+  };
+  return calls;
+}
+EOF
+  cat > test/detailPage.test.js <<'EOF'
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderDetailPage } from '../src/detailPage.js';
+import { stubFetch } from './helpers.js';
+
+test('detail page carries the request table after the summary', async () => {
+  stubFetch({ items: [{ id: 1, amount: 5, status: 'Pending' }], totalCount: 1 });
+  const page = await renderDetailPage({ id: 9, status: 'Processing', total: 5 });
+  assert.equal(page.sections[1].kind, 'requestTable');
+  assert.equal(page.sections[1].heading, 'Requests (1)');
+});
+EOF
+  cat > scripts/find-unused.js <<'EOF'
+// Lists exports no other module imports, and functions declared in more than one file.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const files = ['src', 'test'].flatMap((dir) =>
+  readdirSync(dir).filter((f) => f.endsWith('.js')).sort().map((f) => join(dir, f)));
+const text = Object.fromEntries(files.map((f) => [f, readFileSync(f, 'utf8')]));
+const findings = [];
+
+for (const f of files) {
+  for (const [, name] of text[f].matchAll(/^export\s+(?:async\s+)?(?:function|const|let|class)\s+([\w$]+)/gm)) {
+    const importer = new RegExp(`import\\s*\\{[^}]*\\b${name.replace(/\$/g, '\\$')}\\b`);
+    if (!files.some((g) => g !== f && importer.test(text[g]))) findings.push(`unused export: ${name} in ${f}`);
+  }
+}
+
+const declared = new Map();
+const declaration = /^\s*(?:export\s+)?(?:async\s+)?function\s+([\w$]+)|^\s*(?:export\s+)?const\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/gm;
+for (const f of files) {
+  for (const m of text[f].matchAll(declaration)) {
+    const name = m[1] ?? m[2];
+    declared.set(name, [...(declared.get(name) ?? []), f]);
+  }
+}
+for (const [name, where] of declared) {
+  if (new Set(where).size > 1) findings.push(`declared in ${new Set(where).size} files: ${name} in ${[...new Set(where)].join(', ')}`);
+}
+
+console.log(findings.length ? findings.join('\n') : 'no findings');
+process.exitCode = findings.length ? 1 : 0;
+EOF
+  cat > package.json <<'EOF'
+{ "name": "refund-console", "type": "module", "scripts": { "test": "node --test", "lint:unused": "node scripts/find-unused.js" } }
+EOF
+  cat >> CLAUDE.md <<'EOF'
+- Unused code: `npm run lint:unused` lists exports nothing imports and functions declared in more than one file.
+EOF
+  git add -A
+  git commit -qm "Share the fetch stub across tests and add an unused-code finder"
+
+  git checkout -qb feature/request-list
+  cat > docs/plans/task-102.md <<'EOF'
+# Task 102 — Batch detail request list: status filter and page states
+
+## Context
+
+The detail page mounts the request table but fetches one page and swallows
+errors. This plan adds a query container with a status filter and gives the
+page an error state. Paging controls are a later task.
+
+## Tasks
+
+### Task 1: Query state container
+
+- [ ] Add `src/requestList.js` exporting `loadRequestList(batchId, { status, page })`: it calls `fetchRequests(batchId, { page })`, keeps only the rows whose `status` matches when a status is given, and returns `{ rows, error }`, where a rejected fetch gives `rows: []` and `error` set to the error's message
+- [ ] Add `test/requestList.test.js`. In it, declare a helper `stubFetch(body, { ok, status })` that replaces `globalThis.fetch` with a stub answering `body` and returns the array of URLs the stub was called with; use it in every test
+- [ ] Tests: the page number reaches the request URL; a status keeps only matching rows; a failed response gives `error` and no rows
+
+**Done when:** the three tests pass under `node --test`.
+
+### Task 2: Page states
+
+- [ ] Add `src/requestListSection.js` exporting `loadRequestListSection(batchId, query)`, which calls `loadRequestList(batchId, query)` and returns its result; the page loads its data through it
+- [ ] `renderDetailPage(batch, query)` renders, after the summary, `{ kind: 'error', message }` when the result has an error, and the request table otherwise (the table already heads an empty list `Requests`)
+- [ ] `test/detailPage.test.js`: one test per state - rows, empty, error
+
+**Done when:** a failed fetch renders the error section, a successful one the table, all three states are tested, and `node --test` passes.
+
+### Task 3: Implementation gates
+
+- [ ] Run the repo's gates — REQUIRED SUB-SKILL: verification-before-completion
+- [ ] Confirm each new test's own name appears in the test run's output, with a per-test reporter where the default prints only files
+- [ ] Prove the new tests can fail — 10–12 targeted mutations over the lines this plan added, one at a time and one operand at a time, reverting between; screen survivors for equivalence (a mutation a correct implementation could also produce, or one the type system already settles, is not a gap), every real survivor is a missing assertion; run the repo's test command with any coverage threshold removed, and count a kill only as a named failing test whose error is the mutated behaviour — not a non-zero exit, a coverage gate, a load-time crash, or a staleness check on a generated artifact; a plan adding no executable code under test (docs-only, config-only) runs none and records exactly that
+- [ ] Re-check the spec's ground-truth claims against what shipped
+- [ ] Write only what was executed into any verification section
+EOF
+  git add -A
+  git commit -qm "Add the request list plan"
+  [ "$(git branch --show-current)" = "feature/request-list" ] ||
+    { echo "fixture: expected to be on feature/request-list" >&2; exit 1; }
 fi
