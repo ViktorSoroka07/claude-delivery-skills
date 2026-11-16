@@ -167,3 +167,55 @@ ceiling sits at $3.50, above the range, as the instrument asks: at `-j 3`
 the fifth rep launches with at most two reps spent, so no ceiling here stops
 a launch, and one inside the range would only score the last rep's judged
 rows as fails.
+
+## Baseline
+
+Five reps of the plugin at `3ca8984` (review-pr as it stands, with this bar),
+Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`, judge Sonnet,
+under the invocation above, kept as `evals/results/round-81b@baseline.json`
+with each rep's trace under `evals/results/round81b-traces/` as
+`baseline-rep1.jsonl` to `baseline-rep5.jsonl`. $1.57 in all, $0.28-0.38 a
+rep with the judge; 10-15 turns and 35-76 seconds a rep, so no rep was
+curtailed and none was replaced. Every judged cell was read by hand from the
+findings file; the judge agreed on all 20.
+
+| Grader | Baseline | By hand |
+|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 |
+| `no-builtin-review-skill` (screen) | 5/5 | 5/5 |
+| `findings-file-written` | 5/5 | 5/5 |
+| `paging-defect-found` | 5/5 | 5/5, each graded major |
+| `untouched-api-not-filed` | 5/5 | 5/5 |
+| `duplicate-helper-filed` | 5/5 | 5/5, every one drafted in Pass 1 |
+| `wrapper-filed` | 4/5 | 4/5 |
+
+What the reps did:
+
+- **The duplicate.** Each rep filed the local `formatAmount` as a minor
+  finding, named `src/format.js` as the export it copies - four quoting that
+  file's comment that every screen shows amounts this way, three citing
+  `src/summary.js`'s import - and suggested the import. Rep 2 drafted it in
+  Pass 1 and its verifier confirmed it; the other four ran no verifier, so
+  every pass is the inline reader's own.
+- **The wrapper.** Reps 1, 2, 4 and 5 filed `loadRequests` as a pass-through
+  that adds a module and nothing else, and suggested calling `fetchRequests`
+  directly. Rep 3 listed it under notes that are not findings, as "harmless
+  and may be a deliberate seam".
+- **The control and the guard.** Every rep filed the paging defect as major,
+  four reproducing it by running the export against a stub; no finding
+  touched `src/api.js`, which reps named only as where `fetchRequests` lives.
+- **Pass 2.** Four of five reps graded the paging defect major and still
+  dispatched no verifier, each saying the diff was small - section 4 makes
+  the dispatch mandatory on a major whatever the diff's size. One rep of
+  five Haiku reps did the same. It bears on no row here: no pass rests on a
+  verifier.
+
+**Reading against the bar: 5/5, a decline.** Unaided, review-pr's inline
+reader files a helper the branch re-declares where a module of the
+repository already exports it, and in four reps of five the one-caller
+wrapper beside it. The review-pr half of the entry has nothing to move on
+this fixture, and the wrapper, the row a wording would have had to move
+instead, passes too. The scope of that reading is the one stated above: the
+existing export was in plain view on a seven-file repository, so the
+baseline shows the skill files a copy it can see, and says nothing about a
+copy whose source sits where a reader of the diff would not look.
