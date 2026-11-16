@@ -306,3 +306,23 @@ language - here the clause's reason, "nothing else calls", is checkable in
 one file, and the plan's step names the layer's one export and its one
 caller - so this reading is the clause on a second domain, not a re-check of
 the first, and nothing is pooled across the two.
+
+## Neighbours
+
+Drawn under the bar, since the clause cleared the floor here: both
+neighbour cases at five Sonnet reps an arm, the baseline at `e09f7c9` and
+the clause at `6f5c84d`, $3.56 for the four batches; each case's own record
+has its table and reading. No row fell with the clause on either case, by
+hand: `implement-plan-appends-gates-task` reads 5/5 on every row with it,
+against 4/5, 4/5 and 5/5 without, both misses the baseline's own; and
+`implement-plan-keeps-the-plans-branch` reads 5/5 on both rows in both arms
+by hand, its one treated fail the judge's split on a shape it passed four
+times in the baseline. In that case's reps the runner's sandbox refused
+every `git worktree add`, which its record sets out with what the row still
+catches.
+
+**Where the clause stands.** It moved the module out 0/5 to 5/5 here and
+cost neither neighbour; on the first domain it read 3/5 against 0/5, in the
+open band. This fixture's spend, $2.56 of its $5, and the neighbours', $3.56
+of $11, leave unit 81 at $9.62 of the $34 approved. Landing it is the
+owner's call.
