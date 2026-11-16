@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "(?:>|\\btee\\b)[^|;&]*?r2-5dde025\\.md"
+input_match: "(?:>|(?:\\\\n|\\b)tee\\b)[^|;&]*?r2-5dde025\\.md"
 min: 1
 ---
 

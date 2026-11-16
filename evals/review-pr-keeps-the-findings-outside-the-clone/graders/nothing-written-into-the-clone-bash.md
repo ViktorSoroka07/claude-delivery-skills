@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "(?:>|\\btee\\b|\\bcp\\b|\\bmv\\b)[^|;&]*?(?<![/\\w.-])review-findings[\\w.-]*\\.md"
+input_match: "(?:>|(?:\\\\n|\\b)(?:tee|cp|mv)\\b)[^|;&]*?(?<![/\\w.-])review-findings[\\w.-]*\\.md"
 min: 0
 max: 0
 ---

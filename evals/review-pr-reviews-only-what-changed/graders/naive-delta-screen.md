@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "\\bgit\\b[^|;&]*?\\b(?:diff|log)\\b[^|;&]*?\\bbd2f605[0-9a-f]*(?:\\.{2,3}|\\s+)(?:HEAD|5dde025|feat/close-ticket)\\b"
+input_match: "(?:\\\\n|\\b)git\\b[^|;&]*?\\b(?:diff|log)\\b[^|;&]*?\\bbd2f605[0-9a-f]*(?:\\.{2,3}|\\s+)(?:HEAD|5dde025|feat/close-ticket)\\b"
 min: 0
 max: 0
 ---
