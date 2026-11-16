@@ -1209,7 +1209,8 @@ lives in a referenced file, which is read rather than loaded;
 `test_post_review.py` for the posting script. The last two each carry a
 mutation sweep, git-sync's running for about forty minutes and the posting
 script's for about two, and a sweep proves only that the checks can fail,
-which nothing changes until a check, its test or the code under it does. So each runs at these points, and is not rerun between them:
+which nothing changes until a check, its test or the code under it does. So
+each runs at these points, and is not rerun between them:
 
 - **Per change:** the suites that read what the change touched, plus, where a
   suite has a sweep, the mutations of the code the change touched. The posting
