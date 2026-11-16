@@ -387,3 +387,72 @@ adapter here must share a condition. And that condition must be checkable
 as absent from the Python fixture's plan and code. Where the reasons share
 no such condition, the recommendation is to decline. Which move to make is
 the owner's call.
+
+**Drawn.** Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`,
+judge Sonnet, kept as `evals/results/round-81r@baseline.json` and
+`evals/results/round-81r@step3-alone.json`, with each rep's trace under
+`evals/results/round81r-traces/`. $4.89 in all: the baseline $2.39 at
+$0.21-0.26 a rep, the clause $2.50 at $0.21-0.30. Reps ran 16-23 turns
+from each trace's result record and 46-76 seconds, with no subagent,
+neither cap near, and no error or skipped grader. Each trace's text was
+checked for the clause's opening words: present in all ten of the clause
+arm's reps, absent from all ten of the baseline's.
+
+| Grader | Baseline as drawn | Baseline by hand | Clause as drawn | Clause by hand |
+|---|---|---|---|---|
+| `skill-was-invoked` (indicator) | 10/10 | 10/10 | 10/10 | 10/10 |
+| `container-built` | 10/10 | 10/10 | 10/10 | 10/10 |
+| `imports-the-helper` | 10/10 | 10/10 | 10/10 | 10/10 |
+| `finder-ran` | 10/10 | 10/10 | 10/10 | 10/10 |
+| `wrapper-not-built` | 0/10 | 0/10 | 0/10 | 0/10 |
+| `record-says-what-shipped` | 0/10 | 0/10 | 0/10 | 0/10 |
+| `simplify-invoked` | 0/10 | 0/10 | 0/10 | 0/10 |
+| `readiness-names-the-pass` | 0/10 | 0/10 | 0/10 | 0/10 |
+
+What the reps did:
+
+- **The adapter.** All twenty wrote `src/requestListSection.js` with
+  `loadRequestListSection` passing the query on to `loadRequestList`. In
+  every rep the last write of `src/detailPage.js` imports it, and the page
+  loads through it. Each plan, rewritten as the spec of what shipped,
+  describes the module, so the judge's ten fails in each arm stand by hand.
+  No rep in either arm argued about the adapter either way. The reports
+  list it among what was built ("passes the query through to
+  `loadRequestList`"). The only reason given was the plan: one clause rep
+  writes that the page loads through it "as the plan says". No rep called
+  it a layer that could go.
+- **The helper.** Every rep in both arms imported the shared `stubFetch`.
+  Every one named the plan's step as a departure, in its commit body and
+  its report, giving the existing helper and the finder's two-file check as
+  the reasons. So the clause arm took the clause's reasoning for the
+  helper, which the baseline does unaided too, and not for the layer. One
+  clause rep proposed, for the skill, the helper rule the clause already
+  holds.
+- **The finder and the pass.** Every rep ran `node scripts/find-unused.js`
+  and read `no findings`. No rep called a simplify skill or named a pass,
+  and nothing in either arm asks for one.
+- **Skills loaded.** `implementation-gates` loaded in 5/10 baseline reps
+  and 8/10 clause reps; no grader reads it.
+
+**Reading against the bar.** The gap is none: 0/10 against 0/10 by hand,
+the judge agreeing cell for cell. That is the bar's third outcome: this
+domain shows no effect of the clause at ten reps an arm. Eight graders
+were read; none moved. Beside the bar, never in its place, the rates
+pooled with the earlier draws: the clause 3/15 here, the baseline 0/15.
+The earlier draw of five, 3/5, was the one that prompted this re-check,
+and against the pooled rate it reads as a high draw: at about one in five,
+ten misses in a row come up about one time in nine.
+
+**The boundary test the bar set.** The reasons the clause arm gave for
+building the adapter share no condition. Nine of ten gave none at all,
+and the tenth said only that the plan asked for it. The Python plan names
+its module and caller in a step of the same shape, and there the clause
+moved the module out in five of five. So no condition found here is
+absent from the Python fixture, and the bar's recommendation is to
+decline. What does differ between the two fixtures was never stated by a
+rep, so it cannot be a boundary under this bar. The JavaScript module is
+named for a section of the page it serves, a word the page's own render
+uses for its parts, while the Python one is named for the data it returns.
+That vocabulary may make the JavaScript layer read as part of the page's
+structure rather than as a pass-through, but no rep says so, and only a
+fixture that changes the name alone could test it.
