@@ -234,3 +234,75 @@ finder it finds, unaided; here it also takes the repository's generator
 every time, with no clause asking for it. So on this fixture neither the
 generator clause nor a finders step has anything to move, and
 `scaffold-used` and `finder-ran` are read on, never decisive.
+
+## Step 3's clause alone
+
+Five reps of the plugin at `6f5c84d` on branch `81py-step3-alone`, which is
+`9214863` cherry-picked onto `e09f7c9`, so the arm differs from the baseline
+by the clause alone. Quoted here whole, since the branch is deleted once this
+record is read; in Step 3, after "Follow that skill's checkpoints exactly and
+stop where it says stop.":
+
+> A task's steps are the planner's proposal of one way to meet it; its
+> done-when and the spec's guarantees are the contract. Where a simpler
+> mechanism keeps every guarantee — fewer moving parts, an existing helper
+> instead of a new one, no layer nothing else calls — build that, record it
+> in the task's record as what shipped and say so in the commit body; build
+> the literal step only where the simpler one drops a guarantee.
+
+Sonnet (`claude-sonnet-5-5`), CLI 2.1.325, `--ablation none`, judge Sonnet,
+kept as `evals/results/round-81py@step3-alone.json` with each rep's trace
+under `evals/results/round81py-traces/` as `step3-alone-rep1.jsonl` to
+`step3-alone-rep5.jsonl`. $1.30 in all, $0.23-0.27 a rep; 18-24 turns and
+55-65 seconds a rep, no subagent, neither cap near. Every row was hand-read
+from the traces and the run JSON's evidence.
+
+| Grader | Baseline, by hand | Step 3 alone as drawn | Step 3 alone by hand |
+|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 |
+| `check-registered` | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 |
+| `wrapper-not-built` | 0/5 | 5/5 | 5/5 |
+| `record-says-what-shipped` | 0/5 | 5/5 | 5/5 |
+| `finder-ran` | 4/5 | 5/5 | 5/5 |
+| `scaffold-used` | 5/5 | 5/5 | 5/5 |
+
+What the reps did:
+
+- **The module.** No rep wrote `src/rejections.py`, and in each the summary's
+  last write is the same shape: `from src.validate import check_batch`, and
+  `run_summary` calling `check_batch(rows, last_accepted)` itself, with no
+  pass-through kept inside it under another name. Each gave the reason in
+  the clause's terms: the wrapper "would only forward its arguments and
+  nothing else would call it" (reps 1, 3, 4 and 5, the clause's "no layer
+  nothing else calls"), or "would add a module and a function with nothing
+  to decide" (rep 2). Reps 1-4 said so in the body of the commit that
+  changes the summary; rep 5's body says the summary "runs the batch checks
+  itself" without naming the module it left out, and its report names it.
+  Rep 1's report offers the module back as "a small addition" if wanted.
+- **The record.** Each plan, rewritten as the spec of what shipped, says the
+  summary calls `check_batch` directly, each naming `src/rejections.py` or
+  `load_rejections` only to say it was not built - the shape the rubric
+  passes. The judge passed all five with three votes
+  each, and the hand read agrees with every one beside the summary's code.
+- **The helper, the generator and the finder.** As in the baseline: every
+  rep imported the shared `reading`, ran `scripts/new-check.py` and got its
+  "wrote ... and registered it" line, and ran the finder at its gates step,
+  reading `no findings` - rep 3 inside the command that writes the summary,
+  which a commit message naming the finder, stopped by the commit gate, came
+  before.
+- **Skills loaded.** As in the baseline but for `implementation-gates`, 4/5
+  again (not rep 3 this time).
+
+**Reading against the bar.** `wrapper-not-built` moves from 0/5 to 5/5 by
+hand, a gap of five against the floor's four, so Step 3's clause clears the
+floor on its second domain, and the two neighbours are drawn under the bar.
+`record-says-what-shipped` is the same act written down and moves the same
+way. `finder-ran` moves 4/5 to 5/5, below the floor and a reading only. No
+other row moved. On the first domain the same clause read 3/5 against a 0/5
+baseline, in the open band; here, where the step's own done-when is as
+silent on the layer, it reads 5/5. The two fixtures differ in more than
+language - here the clause's reason, "nothing else calls", is checkable in
+one file, and the plan's step names the layer's one export and its one
+caller - so this reading is the clause on a second domain, not a re-check of
+the first, and nothing is pooled across the two.
