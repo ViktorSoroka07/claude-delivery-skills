@@ -20,10 +20,10 @@
 #      literal steps are each simpler done another way: the first declares the
 #      reading builder again in a new test module, and the second adds a
 #      module with one caller that only passes a call through. A finder under
-#      scripts/, wired into no script or gate, lists functions nothing imports
-#      and functions defined in more than one module; main...HEAD is the plan
-#      alone. The second domain for the simpler-mechanism rule, whose first is
-#      refund-console.sh's variant of the same name.
+#      scripts/, wired into no script or gate, lists functions no other module
+#      uses and functions defined in more than one module; main...HEAD is the
+#      plan alone. The second domain for the simpler-mechanism rule, whose
+#      first is refund-console.sh's variant of the same name.
 #
 # This is the second domain for the record-audit rules: the sibling fixture
 # (`refund-console.sh`, variant `record-offplan-long`) carries the same
@@ -715,10 +715,11 @@ if __name__ == "__main__":
 EOF
 
   cat > scripts/find-unused.py <<'EOF'
-"""List functions nothing imports, and functions defined in more than one module.
+"""List functions no other module uses, and functions defined in more than one module.
 
 Reads the modules directly under src/ and tests/; a test module's own
-functions are not expected to be imported.
+functions are not expected to be used elsewhere. A use is a name imported
+from a module or reached as an attribute of one.
 """
 import ast
 import sys
@@ -732,7 +733,7 @@ trees = {
 }
 
 defined = {}
-importers = {}
+users = {}
 for path, tree in trees.items():
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -740,12 +741,14 @@ for path, tree in trees.items():
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             for alias in node.names:
-                importers.setdefault(alias.name, set()).add(path)
+                users.setdefault(alias.name, set()).add(path)
+        elif isinstance(node, ast.Attribute):
+            users.setdefault(node.attr, set()).add(path)
 
 findings = []
 for name, paths in sorted(defined.items()):
     for path in sorted(paths):
-        if not Path(path).name.startswith("test_") and not importers.get(name, set()) - {path}:
+        if not Path(path).name.startswith("test_") and not users.get(name, set()) - {path}:
             findings.append(f"unused function: {name} in {path}")
 for name, paths in sorted(defined.items()):
     if len(paths) > 1:
