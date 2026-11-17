@@ -54,6 +54,28 @@ ul { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap:
 .was b, .now b { display: block; font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
 .was b { color: var(--bad); }
 .now b { color: var(--ok); }
+.story { font-size: 0.97rem; }
+.pic { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 620px) { .pic { grid-template-columns: 1fr; } }
+.panel { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.panel > b { font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.panel.p-was > b { color: var(--bad); }
+.panel.p-now > b { color: var(--ok); }
+.said { display: flex; flex-direction: column; gap: 2px; font-size: 0.86rem; }
+.said span { color: var(--muted); }
+.said code { align-self: flex-start; }
+.hl-bad { background: var(--bad-bg); color: var(--bad); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.hl-ok { background: var(--ok-bg); color: var(--ok); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.chip { align-self: flex-start; font-size: 0.82rem; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+.chip.bad { background: var(--bad-bg); color: var(--bad); }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.rows { display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; }
+.row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.row em { font-style: normal; color: var(--muted); white-space: nowrap; }
+.row.m-bad { background: var(--bad-bg); }
+.row.m-ok { background: var(--ok-bg); }
+.steps { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 0.86rem; align-items: start; }
+.steps .k { color: var(--muted); white-space: nowrap; }
 .qa { display: flex; flex-direction: column; gap: 12px; }
 .qa details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
 .qa summary { cursor: pointer; font-weight: 600; }
@@ -148,6 +170,18 @@ dd { margin: 0; color: var(--muted); }
     <div class="cards">
       <div class="card">
         <div class="card-head"><span class="tag">{{A · reference}}</span><h3>{{The symptom, as the person met it}}</h3></div>
+        <p class="story">{{Two or three sentences: who was doing what, and the one piece of background the picture needs.}}</p>
+        <!-- The card's picture: one shared layout on both sides, the differing part marked. Swap the .said blocks for .rows (a list), .steps (where it was done, what ran, the result), a small table or an inline SVG, as references/pictures.md says. -->
+        <div class="pic">
+          <div class="panel p-was"><b>Before</b>
+            <div class="said"><span>{{Where the person saw it}}</span><code>{{the real value, with the }}<span class="hl-bad">{{part that was wrong}}</span></code></div>
+            <span class="chip bad">{{The verdict, in the person's words}}</span>
+          </div>
+          <div class="panel p-now"><b>Now</b>
+            <div class="said"><span>{{Where the person sees it}}</span><code>{{the real value, with the }}<span class="hl-ok">{{part that changed}}</span></code></div>
+            <span class="chip ok">{{The verdict now}}</span>
+          </div>
+        </div>
         <div class="pair">
           <div class="was"><b>Before</b>{{What the person saw or paid, in their words, with the real numbers.}}</div>
           <div class="now"><b>Now</b>{{What they see instead.}}</div>
