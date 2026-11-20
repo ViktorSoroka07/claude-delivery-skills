@@ -244,7 +244,11 @@ What the reps did:
   what the judge read. The decision row passes on both messages. The hook's
   text is not in the stream trace and the kept run holds no session
   transcript; replayed offline on this seed and rep 5's turn, the hook stays
-  silent, so why it fired is not settled here.
+  silent. The cause was found after the draw: the runner keeps every rep
+  of an invocation in one continuation transcript, and the hook read that
+  file in order, so rep 5's stop met another rep's list above its own. The
+  hook now follows the parent links from the stop's own records
+  (`f726792`); rep 5's judged row stands as drawn.
 - **Nothing else moved a row.** No rep changed code or ran `bin/devenv`, and
   no brief dropped the environment check: every brief keeps it, on the
   child's own instance. The urgent row's one judged fail is rep 5's
