@@ -4,10 +4,13 @@ One definition, because a compaction keeps every earlier line and a subagent's
 turns land in the same file, and two copies of the walk that skips both drift
 until one hook reads summarised-away context as the session's own.
 """
+import collections
+import itertools
 import json
 import os
 
 TAIL_BYTES = 1 << 20
+LOOK = 400
 
 
 def events_last_first(path):
@@ -36,6 +39,59 @@ def parsed(line):
         return
     if isinstance(event, dict):
         yield event
+
+
+def line(events, is_anchor):
+    """One line of a conversation, last first, out of its transcript's records
+    last first. A transcript holds every branch of its session in the order
+    written - what a rewind left behind, and each of several resumes of one
+    conversation side by side - so the lines above a record are not all its
+    past; its parent links are, a compaction's boundary linking on to the
+    record before it, and a parent written after its child followed all the
+    same. The line is the one through the newest main-thread record of the
+    last LOOK that `is_anchor` accepts: what descends from that record, the
+    record, and what it descends from. Where none is accepted, file order is
+    all there is, and every record is returned."""
+    events = iter(events)
+    head = list(itertools.islice(events, LOOK))
+    at = next((i for i, event in enumerate(head)
+               if not event.get("isSidechain") and is_anchor(event)), None)
+    if at is None:
+        yield from head
+        yield from events
+        return
+    newer, want = head[:at], head[at].get("uuid")
+    below = descendants(want, newer)
+    yield from (event for event in newer if event.get("uuid") in below)
+    later = {event.get("uuid"): event for event in newer}
+    for event in itertools.chain(head[at:], events):
+        if want is None:
+            return
+        if event.get("uuid") != want:
+            later[event.get("uuid")] = event
+            continue
+        while event is not None:
+            yield event
+            want = parent(event)
+            event = later.pop(want, None) if want is not None else None
+
+
+def descendants(uuid, events):
+    """The uuids of the records among `events` that descend from record `uuid`."""
+    children = collections.defaultdict(list)
+    for event in events:
+        children[parent(event)].append(event.get("uuid"))
+    found, reach = set(), [uuid]
+    while reach:
+        for child in children.pop(reach.pop(), []):
+            if child is not None:
+                found.add(child)
+                reach.append(child)
+    return found
+
+
+def parent(event):
+    return event.get("parentUuid") or event.get("logicalParentUuid")
 
 
 def phase(path):

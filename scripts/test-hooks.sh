@@ -1294,7 +1294,15 @@ DRIFT_HOOK="$ROOT/hooks/open-asks-drift.py"
 # summary, "side" a subagent's reply, "result" a tool result. $2 = the final
 # message, as Python source for a str. $3 = stop_hook_active, default False.
 # L((1, "Push?"), ...) builds a list of open items, F(...) a numbered table
-# of findings.
+# of findings. A third element on an entry, and $4 for the final message, is a
+# dict of the record's own fields: its uuid, its parent's and the id of the
+# prompt it was written under, where a case is about which line of the
+# conversation the stop is on. "boundary" is the record a compaction writes
+# ahead of its summary; "queued" is a message the requester sent while the
+# session worked, "notice" a task's notice and "peer" another session's
+# message, all three kept as a queued command's attachment. $5 = what another
+# branch wrote after the final message, as $1. $6 = the stop's prompt id,
+# default "p": a transcript with no record under it is read in file order.
 drift_run() {
   "$PY" -c 'import json, sys
 def L(*items):
@@ -1309,14 +1317,21 @@ SHAPES = {
     "side": lambda t: {"type": "assistant", "isSidechain": True,
                        "message": {"content": [{"type": "text", "text": t}]}},
     "result": lambda t: {"type": "user", "message": {"content": [{"type": "tool_result", "content": t}]}},
+    "boundary": lambda t: {"type": "system", "subtype": "compact_boundary", "content": t},
+    "queued": lambda t: {"type": "attachment", "attachment": {
+        "type": "queued_command", "prompt": t, "commandMode": "prompt", "origin": {"kind": "human"}}},
+    "notice": lambda t: {"type": "attachment", "attachment": {
+        "type": "queued_command", "prompt": t, "commandMode": "task-notification", "origin": None}},
+    "peer": lambda t: {"type": "attachment", "attachment": {
+        "type": "queued_command", "prompt": t, "commandMode": "prompt", "origin": {"kind": "peer"}}},
 }
 said, message = eval(sys.argv[1]), eval(sys.argv[2])
 with open(sys.argv[3], "w") as fh:
-    for who, text in said + [("assistant", message)]:
-        fh.write(json.dumps(SHAPES[who](text)) + "\n")
-print(json.dumps({"hook_event_name": "Stop", "stop_hook_active": eval(sys.argv[4]),
+    for who, text, *own in said + [("assistant", message, eval(sys.argv[5]))] + eval(sys.argv[6]):
+        fh.write(json.dumps({**SHAPES[who](text), **(own[0] if own else {})}) + "\n")
+print(json.dumps({"hook_event_name": "Stop", "stop_hook_active": eval(sys.argv[4]), "prompt_id": eval(sys.argv[7]),
                   "transcript_path": sys.argv[3], "last_assistant_message": message}))' \
-    "$1" "$2" "$WORK/drift.jsonl" "${3:-False}" | "$PY" "$DRIFT_HOOK"
+    "$1" "$2" "$WORK/drift.jsonl" "${3:-False}" "${4:-dict()}" "${5:-[]}" "${6:-\"p\"}" | "$PY" "$DRIFT_HOOK"
 }
 
 # 20c. Open-asks-drift hook: the requester answers the closing list by number,
@@ -1376,6 +1391,52 @@ out=$(drift_run '[("assistant", "| # | Item | Without an answer |\n|---|---|---|
 contains "drift hook reads a list by its Taken and Waits cells" "$out" "Number 1 held"
 out=$(drift_run '[("assistant", "| # | Open item | Recommendation |\n|---|---|---|\n| 1 | Push the branch? | Yes |\n"), ("user", "Carry on.")]' '"| # | Open item | Recommendation |\n|---|---|---|\n| 1 | Rename the config file? | No |\n"')
 contains "drift hook reads a list by its questions" "$out" "Number 1 held"
+
+# A transcript holds every branch of its session: what a rewind left behind,
+# and each of several resumes of one conversation running side by side.
+ROOT_LIST='("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?")), {"uuid": "l1", "parentUuid": None})'
+PROMPT='("user", "Carry on.", {"uuid": "u1", "parentUuid": "l1", "promptId": "p"})'
+LEFT='L((2, "Delete the old worktree?"))'
+out=$(drift_run '[("assistant", "Caught up.", {"uuid": "s", "parentUuid": None}), ("user", "Go on.", {"uuid": "ua", "parentUuid": "s", "promptId": "a"}), ("assistant", L((1, "Open the two sessions?"), (2, "Tag the release?")), {"uuid": "aa", "parentUuid": "ua"}), ("user", "Go on.", {"uuid": "ub", "parentUuid": "s", "promptId": "p"})]' 'L((1, "Rotate the password?"), (2, "Rename the config file?"))')
+empty "drift hook does not take another branch's list for the one this stop follows" "$out"
+out=$(drift_run "[$ROOT_LIST, $PROMPT]" 'L((1, "Push the branch?"), (2, "Rename the config file?"))' False 'dict()' '[("user", "Or this.", {"uuid": "ux", "parentUuid": "l1", "promptId": "x"}), ("assistant", L((1, "Push the branch?"), (2, "Rename the config file?"), (3, "Tag the release?")), {"uuid": "ax", "parentUuid": "ux"})]')
+contains "drift hook reads its own line's list past another branch written after it" "$out" "Number 2 held"
+lacks "drift hook reads nothing off the branch written after it" "$out" "Number 3"
+out=$(drift_run "[$ROOT_LIST, $PROMPT]" "$LEFT" False 'dict()' '[("user", "1: yes, push it.", {"uuid": "ux", "parentUuid": "l1", "promptId": "x"})]')
+contains "drift hook does not read another branch's reply as said" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, $PROMPT]" "$LEFT" False 'dict()' '[("user", "Look into it.", {"uuid": "sx", "parentUuid": None, "promptId": "p", "isSidechain": True})]')
+contains "drift hook does not take a subagent's record for the prompt's" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, $PROMPT]" "$LEFT" False '{"uuid": "m", "parentUuid": "u1"}')
+contains "drift hook leaves its own message's record alone once it is written" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, $PROMPT, "'("assistant", "Working.", {"uuid": "w", "parentUuid": "u1"}), ("queued", "1: yes, push it.", {"uuid": "q", "parentUuid": "w"})]' "$LEFT")
+empty "drift hook reads what the requester sent after the prompt's last record" "$out"
+out=$(drift_run "[$ROOT_LIST, "'("boundary", "", {"uuid": "b", "parentUuid": None, "logicalParentUuid": "l1"}), ("summary", "Earlier: item 1 was discussed.", {"uuid": "sm", "parentUuid": "b"}), ("user", "Carry on.", {"uuid": "u2", "parentUuid": "sm", "promptId": "p"})]' "$LEFT")
+contains "drift hook follows a compaction's boundary to the record before it" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, "'("user", "Carry on.", {"uuid": "u1", "parentUuid": "gone", "promptId": "p"})]' "$LEFT")
+empty "drift hook stops where a parent is not in the transcript" "$out"
+out=$(drift_run '[("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?"))), ("user", "A new conversation.", {"uuid": "r", "parentUuid": None, "promptId": "p"})]' 'L((2, "Rename the config file?"))')
+empty "drift hook stops at the first record of its own line" "$out"
+out=$(drift_run "[$ROOT_LIST, "'("user", "Carry on.", {"uuid": "u1", "parentUuid": "q", "promptId": "p"}), ("queued", "And the logs.", {"uuid": "q", "parentUuid": "l1"})]' "$LEFT")
+contains "drift hook follows a parent written after the prompt it leads to" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, "'("user", "Go.", {"uuid": "x", "parentUuid": "q", "promptId": "o"}), ("queued", "And the logs.", {"uuid": "q", "parentUuid": "l1"}), ("assistant", "Noted.", {"uuid": "n", "parentUuid": "x"}), ("user", "Carry on.", {"uuid": "u1", "parentUuid": "n", "promptId": "p"})]' "$LEFT")
+contains "drift hook follows a parent written after its child" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST, $PROMPT]" "$LEFT" False 'dict()' '[]' None)
+contains "drift hook reads in file order where the stop names no prompt" "$out" "Number 1 ("
+out=$(drift_run '[("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?")))] + [("result", "ok")] * 400 + [("user", "Carry on.")]' "$LEFT")
+contains "drift hook reads in file order past the records it looks for the prompt in" "$out" "Number 1 ("
+out=$(drift_run "[$ROOT_LIST] + "'[("result", "ok", {"uuid": "r%d" % i, "parentUuid": "r%d" % (i - 1) if i else "l1"}) for i in range(400)] + [("user", "Carry on.", {"uuid": "u1", "parentUuid": "r399", "promptId": "p"})]' "$LEFT")
+contains "drift hook follows its line past the records it looks for the prompt in" "$out" "Number 1 ("
+ASKED='("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?"))), ("user", "Carry on.")'
+out=$(drift_run "[$ASKED, "'("queued", "1: yes, push it.")]' "$LEFT")
+empty "drift hook reads a number the requester named in a message sent mid-turn" "$out"
+out=$(drift_run "[$ASKED, "'("notice", "Task 1 finished.")]' "$LEFT")
+contains "drift hook does not read a task's notice as the requester's" "$out" "Number 1 ("
+out=$(drift_run "[$ASKED, "'("peer", "1 is done on my side.")]' "$LEFT")
+contains "drift hook does not read another session's message as the requester's" "$out" "Number 1 ("
+out=$(drift_run "[$ASKED, "'("user", "Task 1 finished.", {"origin": {"kind": "task-notification"}})]' "$LEFT")
+contains "drift hook does not read a task's notice kept as a prompt as the requester's" "$out" "Number 1 ("
+out=$(drift_run "[$ASKED, "'("user", "1: yes, push it.", {"origin": {"kind": "human"}})]' "$LEFT")
+empty "drift hook reads a prompt whose origin is the requester" "$out"
 
 out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((1, "Rename the config file?"))' True)
 empty "drift hook leaves alone the stop its own hand-off caused" "$out"

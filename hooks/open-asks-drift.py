@@ -15,8 +15,13 @@ What counts as the list: the last table of a message whose every row opens
 with a number, where at least half the items are questions or half the closing
 cells open with the skill's Taken or Waits. A numbered table of findings or of
 steps is not one. The list before it is the nearest such table in an earlier
-message of the session, compactions crossed, at most PROMPTS of the requester's
-messages back.
+message on this stop's own line of the conversation, compactions crossed, at
+most PROMPTS of the requester's messages back: a transcript also holds the
+branches a rewind or a parallel resume left, and a list on one of those was
+never shown ahead of this one. The line is the one through the records the
+transcript keeps under the stop's prompt id - the prompt and its tool results;
+the final message's own record is not yet in the file when the hook runs. A
+stop that names no prompt is read in file order.
 
 Reused: a number in both lists whose two items share no word of four letters or
 more, compared by its first STEM letters, and no figure of two digits or more.
@@ -36,7 +41,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from message_tables import cells, tables  # noqa: E402
-from transcript import events_last_first  # noqa: E402
+from transcript import events_last_first, line  # noqa: E402
 
 PROMPTS = 12
 SHOWN = 3
@@ -106,6 +111,24 @@ def texts_of(content):
             if isinstance(block, dict) and block.get("type") == "text"]
 
 
+def prompt_of(event):
+    """What the requester said in the record, None where the record is not
+    theirs. A message sent while the session works is kept as a queued
+    command's attachment and not as a prompt. A task's notice and another
+    session's message are kept in both shapes too, and the record's origin
+    says whose it is: a prompt with none is the requester's, a queued command
+    with none is the harness's own."""
+    queued = event.get("attachment")
+    if isinstance(queued, dict) and queued.get("type") == "queued_command":
+        said = queued.get("prompt")
+        theirs = (queued.get("origin") or {}).get("kind") == "human"
+    else:
+        said = (event.get("message") or {}).get("content")
+        theirs = (event.get("type") == "user" and is_prompt(event, said)
+                  and (event.get("origin") or {}).get("kind", "human") == "human")
+    return "\n".join(texts_of(said)) if theirs else None
+
+
 def earlier_texts(events, message):
     """(whether the session wrote it, text) for what the main thread said
     before `message`, last first, as far back as PROMPTS of the requester's
@@ -114,25 +137,27 @@ def earlier_texts(events, message):
     for event in events:
         if event.get("isSidechain"):
             continue
-        content = (event.get("message") or {}).get("content")
-        if event.get("type") == "user" and is_prompt(event, content):
+        prompt = prompt_of(event)
+        if prompt is not None:
             prompts += 1
             if prompts > PROMPTS:
                 return
-            yield False, "\n".join(texts_of(content))
+            yield False, prompt
         elif event.get("type") == "assistant":
-            for text in reversed(texts_of(content)):
+            for text in reversed(texts_of((event.get("message") or {}).get("content"))):
                 if text.strip() and text.strip() not in message:
                     yield True, text
 
 
-def drift(message, events):
+def drift(message, events, prompt_id=None):
     """(reused, unsaid) between the message's list and the one before it:
     [(number, old item, new item)] and [(number, old item)]."""
     now = open_list(message)
     if not now:
         return [], []
     said = named(message)
+    if prompt_id is not None:
+        events = line(events, lambda event: event.get("promptId") == prompt_id)
     for own, text in earlier_texts(events, message):
         before = open_list(text) if own else None
         if before:
@@ -170,7 +195,7 @@ def main():
     path = payload.get("transcript_path") or ""
     if payload.get("stop_hook_active") or not isinstance(message, str) or not os.path.isfile(path):
         return
-    reused, unsaid = drift(message, events_last_first(path))
+    reused, unsaid = drift(message, events_last_first(path), payload.get("prompt_id"))
     if not reused and not unsaid:
         return
     sys.stdout.write(json.dumps({"hookSpecificOutput": {

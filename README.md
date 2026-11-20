@@ -484,10 +484,13 @@ instructions alone cannot:
     item gone unsaid reads as settled. The model sends the corrected list before the
     turn ends, once per prompt. The list is the last table whose every row opens with
     a number and whose items are questions or whose closing cells open with Taken or
-    Waits; the one before it is looked for across compactions, up to twelve of the
-    requester's messages back. A number counts as said when any line outside a table
-    names it, the requester's own reply included, and two items sharing a word are
-    read as one item reworded, so the hook under-reports on both counts. Backs
+    Waits; the one before it is looked for on the stop's own line of the
+    conversation, across compactions, up to twelve of the requester's messages back:
+    a transcript also holds what a rewind or a second resume of the same
+    conversation left, and a list there was never shown ahead of this one. A number
+    counts as said when any line outside a table names it, the requester's own reply
+    included, and two items sharing a word are read as one item reworded, so the
+    hook under-reports on both counts. Backs
     `tracking-open-asks`, whose rule that a number that leaves stays retired, with
     the leave said beside the list, a session keeps in a short exchange and loses
     over a long one, where each list is composed anew: replayed at every stop of the
