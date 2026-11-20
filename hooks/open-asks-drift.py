@@ -18,7 +18,8 @@ steps is not one. The list before it is the nearest such table in an earlier
 message of the session, compactions crossed, at most PROMPTS of the requester's
 messages back.
 
-Reused: a number in both lists whose two items share no word and no figure.
+Reused: a number in both lists whose two items share no word of four letters or
+more, compared by its first STEM letters, and no figure of two digits or more.
 Unsaid: a number in the earlier list and not in this one that no line outside a
 table names, in this message or in any since the earlier list, the requester's
 included: an item they answered by its number has its address on the page
