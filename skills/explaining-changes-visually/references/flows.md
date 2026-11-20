@@ -1,6 +1,6 @@
 # A flow that changes by case
 
-Read this when the same request plays out differently by case: before and after the change, or the cases the change distinguishes (one part times out, one part is missing). A paragraph per case makes the reader hold every case in mind to compare them; a flow that redraws keeps every part in place, so the only thing that moves is what changed.
+Read this when the same request plays out differently by case and the steps between the parts matter: before and after the change, or the cases the change distinguishes (one part times out, one part is missing). A paragraph per case makes the reader hold every case in mind to compare them; a flow that redraws keeps every part in place, so the only thing that moves is what changed.
 
 ## What it shows
 
