@@ -1287,6 +1287,118 @@ sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs the cell hook at the stop" 0 $?
 
 echo
+DRIFT_HOOK="$ROOT/hooks/open-asks-drift.py"
+
+# $1 = what was said before the final message, as Python source for a list of
+# (who, text): "user" a prompt, "assistant" a reply, "summary" a compaction's
+# summary, "side" a subagent's reply, "result" a tool result. $2 = the final
+# message, as Python source for a str. $3 = stop_hook_active, default False.
+# L((1, "Push?"), ...) builds a list of open items, F(...) a numbered table
+# of findings.
+drift_run() {
+  "$PY" -c 'import json, sys
+def L(*items):
+    rows = "".join("| %d | %s | the release | Yes | **Waits:** stays |\n" % item for item in items)
+    return "Done.\n\n| # | Question | Blocks | Recommendation | Without an answer |\n|---|---|---|---|---|\n" + rows
+def F(*items):
+    return "| # | Finding | Grade |\n|---|---|---|\n" + "".join("| %d | %s | major |\n" % item for item in items)
+SHAPES = {
+    "user": lambda t: {"type": "user", "message": {"role": "user", "content": t}},
+    "assistant": lambda t: {"type": "assistant", "message": {"content": [{"type": "text", "text": t}]}},
+    "summary": lambda t: {"type": "user", "isCompactSummary": True, "message": {"content": t}},
+    "side": lambda t: {"type": "assistant", "isSidechain": True,
+                       "message": {"content": [{"type": "text", "text": t}]}},
+    "result": lambda t: {"type": "user", "message": {"content": [{"type": "tool_result", "content": t}]}},
+}
+said, message = eval(sys.argv[1]), eval(sys.argv[2])
+with open(sys.argv[3], "w") as fh:
+    for who, text in said + [("assistant", message)]:
+        fh.write(json.dumps(SHAPES[who](text)) + "\n")
+print(json.dumps({"hook_event_name": "Stop", "stop_hook_active": eval(sys.argv[4]),
+                  "transcript_path": sys.argv[3], "last_assistant_message": message}))' \
+    "$1" "$2" "$WORK/drift.jsonl" "${3:-False}" | "$PY" "$DRIFT_HOOK"
+}
+
+# 20c. Open-asks-drift hook: the requester answers the closing list by number,
+#      so a number given to a new question, or an item gone with nothing said,
+#      sends a reply to the wrong place. Speaks on a number whose two items
+#      share no word, and on a number that left with no line naming it; silent
+#      on a first list, a reworded item, a leave either side named, a numbered
+#      table that is not the list, and the stop its own hand-off caused.
+printf '' | "$PY" "$DRIFT_HOOK" >/dev/null 2>&1
+check "drift hook fails open on empty stdin" 0 $?
+out=$(printf '{"hook_event_name":"Stop","last_assistant_message":"| # | Q |\\n|---|---|\\n| 1 | Push? |\\n"}' | "$PY" "$DRIFT_HOOK")
+empty "drift hook stays silent where the harness names no transcript" "$out"
+out=$(drift_run '[("user", "Start.")]' 'L((1, "Push the branch?"), (2, "Delete the old worktree?"))')
+empty "drift hook stays silent on a session's first list" "$out"
+
+BEFORE='("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?")))'
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((1, "Push the branch?"), (2, "Rename the config file?"))')
+msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
+check "drift hook hands its finding as the Stop hook's additional context" 0 $?
+contains "drift hook's context is a Stop hook's" "$msg" "Stop open-asks-drift"
+contains "drift hook quotes what a reused number held and holds" "$msg" 'Number 2 held "Delete the old worktree?" and now holds "Rename the config file?"'
+contains "drift hook names the remedy for a reused number" "$msg" "a number the list has never used"
+lacks "drift hook leaves a kept item alone" "$msg" "Number 1"
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((1, "Push the branch now?"), (2, "Delete that old worktree, or keep it?"))')
+empty "drift hook reads a reworded item as the same item" "$out"
+out=$(drift_run '[("assistant", L((1, "Run a \\| b on the worktree?"))), ("user", "Carry on.")]' 'L((1, "Delete the worktree?"))')
+empty "drift hook keeps an escaped pipe inside its item" "$out"
+out=$(drift_run '[("assistant", L((1, "Fix the 500?"))), ("user", "Carry on.")]' 'L((1, "Mend 500 now?"))')
+empty "drift hook reads a shared figure as the same item" "$out"
+
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((2, "Delete the old worktree?"))')
+contains "drift hook names an item that left with nothing said" "$out" 'Number 1 (\"Push the branch?\") is in neither this list nor a line saying how it left'
+out=$(drift_run "[$BEFORE, (\"user\", \"Push it.\")]" '"1 left: you said to push it.\n\n" + L((2, "Delete the old worktree?"))')
+empty "drift hook stays silent where the message names the number that left" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"1: yes\")]" 'L((2, "Delete the old worktree?"))')
+empty "drift hook stays silent where the requester answered by the number" "$out"
+out=$(drift_run '[("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?"), (3, "Tag the release?"))), ("user", "Yes to all."), ("assistant", "Items 1-3 are answered: pushing, deleting, tagging."), ("user", "And then?")]' 'L((4, "Close the ticket?"))')
+empty "drift hook reads a range named in an earlier message as every number in it said" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" '"Costs 1.5 hours and 21 files.\n\n" + L((2, "Delete the old worktree?"))')
+contains "drift hook does not read a decimal or a longer number as the item's" "$out" "Number 1"
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((2, "Delete the old worktree in 1 step?"))')
+contains "drift hook does not read a number inside a table cell as said" "$out" "Number 1"
+
+out=$(drift_run "[$BEFORE, (\"summary\", \"Earlier: item 1 was discussed.\"), (\"user\", \"Carry on.\")]" 'L((2, "Delete the old worktree?"))')
+contains "drift hook reads back across a compaction, whose summary says nothing for the session" "$out" "Number 1 ("
+out=$(drift_run "[$BEFORE, (\"result\", \"1 file changed\"), (\"user\", \"Carry on.\")]" 'L((2, "Delete the old worktree?"))')
+contains "drift hook does not read a tool result's numbers as said" "$out" "Number 1 ("
+out=$(drift_run "[$BEFORE, (\"side\", L((1, \"Rename the config file?\"), (2, \"Tag the release?\"))), (\"user\", \"Carry on.\")]" 'L((1, "Push the branch?"), (2, "Delete the old worktree?"))')
+empty "drift hook ignores a subagent's list" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", L((1, \"Rename the config file?\"), (2, \"Tag the release?\")))]" 'L((1, "Push the branch?"), (2, "Delete the old worktree?"))')
+empty "drift hook does not take a table the requester pasted for the session's list" "$out"
+out=$(drift_run '[("assistant", F((1, "Unescaped input"), (2, "Missing test"))), ("user", "Carry on.")]' 'L((1, "Push the branch?"))')
+empty "drift hook does not take a numbered table of findings for the earlier list" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Review it.\")]" 'F((1, "Unescaped input"), (2, "Missing test"))')
+empty "drift hook does not take a numbered table of findings for this list" "$out"
+out=$(drift_run '[("assistant", "| # | Item | Without an answer |\n|---|---|---|\n| 1 | Release kit | **Taken:** run |\n"), ("user", "Carry on.")]' '"| # | Item | Without an answer |\n|---|---|---|\n| 1 | Server rental | **Waits:** unpaid |\n"')
+contains "drift hook reads a list by its Taken and Waits cells" "$out" "Number 1 held"
+out=$(drift_run '[("assistant", "| # | Open item | Recommendation |\n|---|---|---|\n| 1 | Push the branch? | Yes |\n"), ("user", "Carry on.")]' '"| # | Open item | Recommendation |\n|---|---|---|\n| 1 | Rename the config file? | No |\n"')
+contains "drift hook reads a list by its questions" "$out" "Number 1 held"
+
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" 'L((1, "Rename the config file?"))' True)
+empty "drift hook leaves alone the stop its own hand-off caused" "$out"
+FAR=$("$PY" -c 'print(", ".join("(\"result\", \"ok\")" for _ in range(13)))')
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\"), $FAR]" 'L((1, "Rename the config file?"))')
+contains "drift hook does not count a tool result as one of the requester's messages" "$out" "Number 1 held"
+FAR=$("$PY" -c 'print(", ".join("(\"user\", \"More.\")" for _ in range(13)))')
+out=$(drift_run "[$BEFORE, $FAR]" 'L((1, "Rename the config file?"))')
+empty "drift hook stops looking thirteen of the requester's messages back" "$out"
+NEAR=$("$PY" -c 'print(", ".join("(\"user\", \"More.\")" for _ in range(12)))')
+out=$(drift_run "[$BEFORE, $NEAR]" 'L((1, "Rename the config file?"))')
+contains "drift hook still reads a list twelve messages back" "$out" "Number 1 held"
+out=$(drift_run '[("assistant", L((1, "Aa bb?"), (2, "Cc dd?"), (3, "Ee ff?"), (4, "Gg hh?"), (5, "Ii jj?"))), ("user", "Carry on.")]' 'L((1, "Push the branch?"), (2, "Delete the worktree?"), (3, "Tag the release?"), (4, "Rename the file?"), (5, "Close the ticket?"))')
+contains "drift hook quotes three and counts the rest by number" "$out" "And 2 more: 4, 5."
+
+"$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
+    if any("open-asks-drift.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs the drift hook at the stop" 0 $?
+
+echo
 GATE_HOOK="$ROOT/hooks/skill-gate.py"
 GSTATE="$WORK/gate-state"
 mkdir -p "$GSTATE"

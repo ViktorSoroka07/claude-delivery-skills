@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Stop hook: hand the model the numbers its list of open items reused or
+dropped since the last list it showed.
+
+Companion to tracking-open-asks, the list that closes a message. The requester
+answers that list by number, and a reply reaches whatever its number meant in
+the list they last read. A list composed anew for each message breaks that in
+two ways its writer does not see: a number whose item left is given to a new
+question, so "2: yes" approves something that was never asked; and an item
+drops out with nothing said, so the requester takes it for settled. The skill's
+rule is that a number that leaves stays retired and the message after says
+which numbers left and how; this hook makes the comparison that rule rests on.
+
+What counts as the list: the last table of a message whose every row opens
+with a number, where at least half the items are questions or half the closing
+cells open with the skill's Taken or Waits. A numbered table of findings or of
+steps is not one. The list before it is the nearest such table in an earlier
+message of the session, compactions crossed, at most PROMPTS of the requester's
+messages back.
+
+Reused: a number in both lists whose two items share no word and no figure.
+Unsaid: a number in the earlier list and not in this one that no line outside a
+table names, in this message or in any since the earlier list, the requester's
+included: an item they answered by its number has its address on the page
+already. A reworded question shares a word, and a number named for any reason
+counts as said, so both under-report.
+
+The hand-off reaches the model as additional context once per prompt: the stop
+that follows it is left alone. Fails open: any error emits nothing.
+"""
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from message_tables import cells, tables  # noqa: E402
+from transcript import events_last_first  # noqa: E402
+
+PROMPTS = 12
+SHOWN = 3
+QUOTED = 70
+NUMBER = re.compile(r"^\**(?:#|№)?\s*(\d{1,3})[.)]?\**$")
+DEFAULT = re.compile(r"^\W*(?:taken|waits)\b", re.I)
+WORD = re.compile(r"\w{4,}|\d{2,}")
+RANGE = re.compile(r"(?<![\w.$/])(\d{1,3})\s*(?:-|–|—|to|through)\s*(\d{1,3})(?![\w%/])")
+NAMED = re.compile(r"(?<![\w.$/])(\d{1,3})(?![\w%/]|[.,]\d)")
+STEM = 5
+WIDEST_RANGE = 50
+
+HAND_OFF = (
+    "open-asks-drift: the list of open items in the message above does not carry the last list "
+    "shown forward.%s%s The requester answers by number, and a reply reaches what its number "
+    "meant in the list they last read. A number whose item left stays retired, and a new item "
+    "takes a number the list has never used. An item that left is named beside the list by its "
+    "number with how it left, the requester's own words quoted where they answered it; an item "
+    "still open goes back as its row. Where a number's question was only reworded, say so in a "
+    "line and leave it. Send the corrected list now, as a short follow-up that restates nothing "
+    "else.")
+
+
+def open_list(message):
+    """The message's list of open items as {number: item}, or None."""
+    for table in reversed(tables(message)):
+        rows = [cells(row) for row in table[2:]]
+        numbers = [NUMBER.match(row[0]) for row in rows]
+        if not rows or not all(numbers) or any(len(row) < 2 for row in rows):
+            continue
+        asked = sum("?" in row[1] or "？" in row[1] for row in rows)
+        defaulted = sum(bool(DEFAULT.match(row[-1])) for row in rows)
+        if 2 * max(asked, defaulted) >= len(rows):
+            return {int(hit.group(1)): row[1] for hit, row in zip(numbers, rows)}
+        return None
+    return None
+
+
+def stems(item):
+    return {word[:STEM] for word in WORD.findall(item.lower())}
+
+
+def named(message):
+    """The numbers the message's lines outside its tables name, a range's two
+    ends with every number between."""
+    inside = {line for table in tables(message) for line in table}
+    text = "\n".join(line for line in message.splitlines() if line not in inside)
+    found = {int(n) for n in NAMED.findall(text)}
+    for first, last in RANGE.findall(text):
+        if 0 < int(last) - int(first) <= WIDEST_RANGE:
+            found.update(range(int(first), int(last) + 1))
+    return found
+
+
+def is_prompt(event, content):
+    if event.get("isMeta") or event.get("isCompactSummary"):
+        return False
+    if isinstance(content, list):
+        return not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+    return isinstance(content, str)
+
+
+def texts_of(content):
+    if isinstance(content, str):
+        return [content]
+    return [block.get("text") or "" for block in content or []
+            if isinstance(block, dict) and block.get("type") == "text"]
+
+
+def earlier_texts(events, message):
+    """(whether the session wrote it, text) for what the main thread said
+    before `message`, last first, as far back as PROMPTS of the requester's
+    messages."""
+    prompts = 0
+    for event in events:
+        if event.get("isSidechain"):
+            continue
+        content = (event.get("message") or {}).get("content")
+        if event.get("type") == "user" and is_prompt(event, content):
+            prompts += 1
+            if prompts > PROMPTS:
+                return
+            yield False, "\n".join(texts_of(content))
+        elif event.get("type") == "assistant":
+            for text in reversed(texts_of(content)):
+                if text.strip() and text.strip() not in message:
+                    yield True, text
+
+
+def drift(message, events):
+    """(reused, unsaid) between the message's list and the one before it:
+    [(number, old item, new item)] and [(number, old item)]."""
+    now = open_list(message)
+    if not now:
+        return [], []
+    said = named(message)
+    for own, text in earlier_texts(events, message):
+        before = open_list(text) if own else None
+        if before:
+            break
+        said |= named(text)
+    else:
+        return [], []
+    reused = [(n, before[n], now[n]) for n in sorted(now)
+              if n in before and not stems(before[n]) & stems(now[n])]
+    unsaid = [(n, before[n]) for n in sorted(before) if n not in now and n not in said]
+    return reused, unsaid
+
+
+def quoted(item):
+    item = " ".join(item.replace("*", "").split())
+    return '"%s"' % (item if len(item) <= QUOTED else item[:QUOTED].rstrip() + "...")
+
+
+def beyond(entries):
+    rest = entries[SHOWN:]
+    return " And %d more: %s." % (len(rest), ", ".join(str(e[0]) for e in rest)) if rest else ""
+
+
+def hand_off(reused, unsaid):
+    took = "".join(" Number %d held %s and now holds %s." % (n, quoted(old), quoted(new))
+                   for n, old, new in reused[:SHOWN]) + beyond(reused)
+    lost = "".join(" Number %d (%s) is in neither this list nor a line saying how it left."
+                   % (n, quoted(old)) for n, old in unsaid[:SHOWN]) + beyond(unsaid)
+    return HAND_OFF % (took, lost)
+
+
+def main():
+    payload = json.load(sys.stdin)
+    message = payload.get("last_assistant_message")
+    path = payload.get("transcript_path") or ""
+    if payload.get("stop_hook_active") or not isinstance(message, str) or not os.path.isfile(path):
+        return
+    reused, unsaid = drift(message, events_last_first(path))
+    if not reused and not unsaid:
+        return
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "Stop", "additionalContext": hand_off(reused, unsaid)}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

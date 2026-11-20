@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and sixteen hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and seventeen hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -278,17 +278,18 @@ instructions alone cannot:
   present; dispatch prompts shrink to the task itself — an axis, the draft or claims
   to refute, the test command — plus worktree, SHA, scope, and the file the report
   goes to.
-- **Sixteen hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
+- **Seventeen hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
   are warn-only backstops at the moments a skill is most often skipped: a rule the
   model can rationalize past needs a gate the harness executes; the skill still owns
   the judgment, and none of the ten blocks. The comment rules are the most-relapsed
   discipline in the corpus behind this repo, which is why two of the ten watch them.
   One stops an act once until the skill that owns it is loaded, and one refuses a
-  session start that names no model. The other four inject
+  session start that names no model. The other five inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
-  the lines elsewhere that still say what the change replaced, and, when a run is
-  polled one call at a time, what each check costs.
+  the lines elsewhere that still say what the change replaced, at the end of a turn
+  that closes with its list of open items the numbers that list reused or dropped
+  unsaid, and, when a run is polled one call at a time, what each check costs.
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
@@ -475,6 +476,26 @@ instructions alone cannot:
     searched. So its silence does not prove every copy current. Outside a git repository
     it searches the text documents under the working directory, or, for a changed file
     outside that directory, that file alone.
+  - **Open-asks drift** — at the end of a turn whose final message closes with the
+    list of open items, compares that list with the last one the session showed and
+    hands the model two things: a number that held one item and now holds another,
+    and a number that left with no line naming it. The requester answers the list by
+    number, so a reused number sends "2: yes" to a question nobody asked them, and an
+    item gone unsaid reads as settled. The model sends the corrected list before the
+    turn ends, once per prompt. The list is the last table whose every row opens with
+    a number and whose items are questions or whose closing cells open with Taken or
+    Waits; the one before it is looked for across compactions, up to twelve of the
+    requester's messages back. A number counts as said when any line outside a table
+    names it, the requester's own reply included, and two items sharing a word are
+    read as one item reworded, so the hook under-reports on both counts. Backs
+    `tracking-open-asks`, whose rule that a number that leaves stays retired, with
+    the leave said beside the list, a session keeps in a short exchange and loses
+    over a long one, where each list is composed anew: replayed at every stop of the
+    149 kept sessions that close messages with the list, it speaks at 227 of 1,483
+    such stops, in 42 sessions. Of 40 reused numbers read by hand, 38 held another
+    question and 2 the same one reworded past a shared word; of 20 unsaid leaves,
+    19 were items gone with no line saying how, 8 of them never answered, and 1 was
+    a pair of rows that were themselves the notice of a leave.
   - **Uncommitted changes** — at the end of a turn, names the tracked files left
     uncommitted, so a backlog entry lands in a commit of its own as soon as it is
     written and no stray change is left for a later session to explain or step
@@ -496,7 +517,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; sixteen hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one refuses a start of another session that names no model, and four inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; seventeen hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one refuses a start of another session that names no model, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
 
 ## What a run looks like
 
