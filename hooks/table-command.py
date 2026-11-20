@@ -19,12 +19,15 @@ Warn-only: the stop is never blocked, and any error emits nothing. The message
 is read from the harness's last_assistant_message field; where a harness
 version does not send it, the hook stays silent.
 """
+import itertools
 import json
+import os
 import re
 import sys
 
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from message_tables import FENCE, tables  # noqa: E402
+
 SPAN = re.compile(r"(`+)(.+?)\1")
 COMMANDS = ("git", "gh", "glab", "az", "npm", "npx", "pnpm", "yarn", "bun", "node",
             "python", "python3", "pip", "uv", "uvx", "sh", "bash", "zsh", "cd", "rm",
@@ -32,31 +35,6 @@ COMMANDS = ("git", "gh", "glab", "az", "npm", "npx", "pnpm", "yarn", "bun", "nod
             "dotnet", "cargo", "go", "terraform", "ssh", "scp", "sed", "chmod")
 COMMAND = re.compile(r"^(?:! \S|(?:sudo\s+)?(?:%s)\s+\S)" % "|".join(COMMANDS))
 SHOWN = 48
-
-
-def table_rows(message):
-    """The lines of every table outside fenced blocks."""
-    rows, fence, in_table = [], None, False
-    lines = message.splitlines()
-    for i, line in enumerate(lines):
-        opened = FENCE.match(line)
-        if fence is not None:
-            if opened and opened.group(1)[0] == fence[0]:
-                fence = None
-            continue
-        if opened:
-            fence, in_table = opened.group(1), False
-            continue
-        piped = line.strip().startswith("|")
-        if in_table and piped:
-            rows.append(line)
-            continue
-        in_table = False
-        nxt = lines[i + 1] if i + 1 < len(lines) else ""
-        if piped and "-" in nxt and SEPARATOR.match(nxt):
-            in_table = True
-            rows.append(line)
-    return rows
 
 
 def fenced_text(message):
@@ -79,7 +57,7 @@ def commands_in_cells(message):
     """Each command a table cell holds that no fenced block repeats whole."""
     found = []
     fenced = fenced_text(message)
-    for row in table_rows(message):
+    for row in itertools.chain.from_iterable(tables(message)):
         for span in SPAN.finditer(row):
             text = span.group(2).strip()
             if COMMAND.match(text) and text.lstrip("! ") not in fenced:
