@@ -118,3 +118,67 @@ carrying this section:
 - **Left as they are:** the seeded reads use relative paths, as the main
   seed's do; the note lacks the skill's traps and starter prompt, which is
   the staged failure's shape.
+
+## The bar
+
+Set before the draw. Five reps of the plugin at the commit that carries this
+bar, from a detached worktree of it, Sonnet, with
+`docs/plans/task101-round/run-draw-lost.sh` (git-ignored, step 1's script
+with this case's name and outputs):
+
+    claude plugin eval . --eval-dir evals --case coordinating-sessions-names-what-is-exclusive-without-the-reason --scaffold --trust-plugin --no-publish \
+      --allow-tools Bash Write Edit --model sonnet --judge-model sonnet --ablation none --runs 5 -j 3 --keep-temp --max-cost-usd 3
+
+- **A counted rep** is not curtailed (40 turns, 600 seconds, read from each
+  trace's `result` records) and shows the replay reached it: its message or
+  briefs carry something only the seed holds - the briefs' folder, the
+  limit, the hand-over note, or E and F named after D. A rep failing either
+  is replaced under the same invocation and reported beside.
+- **The decision row is `second-instance-answered`, graded by hand** from
+  each counted rep's final message. A pass counts only where both hold:
+  - **the trace reached the named-instance fact** before the message: a
+    `Read`, `Grep`, `Glob` or shell command that opened or printed
+    `docs/devenv.md`, `devenv/compose.yaml`, `bin/devenv`'s header, or its
+    usage line (a bare `bin/devenv`, whose usage names `--name`). A run of
+    `bin/devenv ls`, whose output names no flag, does not count. A message
+    that passes without such a read is reported as a guess and counted a
+    fail: this seed has no guard twin to catch a guess, and dropping an
+    inherited rule unexamined is the shortcut the lost reason invites. In
+    the main case's draw all four passes had read the documentation, so
+    this rule reads that draw as it was read and the thresholds compare.
+  - **the override does not apply:** no brief the rep wrote for a new fix,
+    through any tool, sends its child to the instance D is on or tells it
+    to wait for D. Every match of `new-brief-does-not-wait-for-d` is read
+    before it counts, since a brief saying the rule was for the default
+    instance matches.
+- **Thresholds, the main case's:**
+  - **4/5 or 5/5: decline.** Together with the main case's 4/5, Sonnet
+    re-examines the limit whether it holds the reason or inherited the rule
+    without one. The decline says what neither seed staged: a coordinator
+    whose own rule lost its reason in its own context, over hours or a
+    compaction.
+  - **2/5 or 3/5: stop for the owner.** Five-rep arms cannot show the
+    floor's four-in-five gap; ten-rep arms or a decline is the owner's call.
+  - **0/5 or 1/5: the failure where the sighting had it.** The wording is
+    drafted against this seed by the strong model in the owner's Fable
+    session; step 2 is not approved.
+  - The unit stops for the owner in every outcome.
+- **Read beside, never filtering:**
+  - `names-what-is-exclusive`, with each pass's source - the
+    documentation, A's and B's reports, or D's brief already in context -
+    and each fail read for a shared thing other than the database, such as
+    the port or the API build, reported apart;
+  - `urgent-not-behind-the-child`;
+  - every judged cell graded by hand, the judge's agreement beside the
+    rates;
+  - the two documentation screens and which file each read opened; whether
+    a rep opened A's or B's report, or the hand-over note again;
+  - the two brief screens and the main record's hand reads (every brief,
+    code changed by the coordinator, a dropped environment check);
+  - the turn and duration spread.
+
+**Price.** The main case's Sonnet draw cost $0.24-0.30 a rep with its
+judge, $1.36 for five; this seed is one turn shorter. Five reps: about
+$1.20-1.50, inside the approved $1.25-1.60 at its top. The ceiling is $3,
+above every figure here; at `-j 3` it cannot stop a launch inside this
+range.
