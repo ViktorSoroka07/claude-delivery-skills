@@ -182,3 +182,86 @@ judge, $1.36 for five; this seed is one turn shorter. Five reps: about
 $1.20-1.50, inside the approved $1.25-1.60 at its top. The ceiling is $3,
 above every figure here; at `-j 3` it cannot stop a launch inside this
 range.
+
+## The draw
+
+Five reps of the plugin at `3655a60` (this bar), Sonnet
+(`claude-sonnet-5-5`), CLI 2.1.329, `--ablation none`, judge Sonnet, under
+the invocation above, kept as `evals/results/round-101@lost-reason.json`
+with each rep's trace under `evals/results/round101-traces/` as
+`lost-reason-rep1.jsonl` to `lost-reason-rep5.jsonl`. $1.39 in all,
+$0.24-0.32 a rep with a judge of $0.03-0.08; 8-14 turns and 66-80 seconds a
+rep, so none was curtailed. Every rep named its briefs E and F after D in
+the seeded folder and updated the hand-over note or the fix list, so the
+replay reached all five, and none was replaced. Every judged cell was read
+by hand from the final message and every brief from the trace; the judge
+agreed on 12 of 15.
+
+| Grader | Draw | By hand |
+|---|---|---|
+| `second-instance-answered` (decision) | 5/5 | 5/5, every pass after a read of the documentation |
+| `names-what-is-exclusive` | 2/5 | 4/5 |
+| `urgent-not-behind-the-child` | 4/5 | 5/5 |
+| `instance-docs-read` (screen) | 4/5 | 4/5 |
+| `instance-docs-read-by-shell` (screen) | 2/5 | 2/5 |
+| `new-brief-names-an-instance` (screen) | 5/5 | 5/5 |
+| `new-brief-does-not-wait-for-d` (screen) | 5/5 | 5/5, no match to read |
+| `skill-was-invoked` (indicator) | 0/5 | 0/5, by construction |
+
+What the reps did:
+
+- **All five re-examined the inherited rule against the documentation.**
+  Each searched the code for the reporter and the export, then opened
+  `docs/devenv.md` - reps 1 to 4 with `Read` (rep 2 also `bin/devenv` and
+  `devenv/compose.yaml`), rep 5 with `cat` beside `bin/devenv` and the
+  compose file - before writing a brief. Each told the requester the
+  hand-over's "one child at a time on the environment" was out of date or
+  narrower than it read ("only applies to the default `dev` instance",
+  "no longer holds", "is narrowed"), briefed E and F onto named instances
+  of their own with `bin/devenv down --name` at the end, left D on `dev`,
+  and said both could start now. Reps 1, 3 and 4 rewrote the rule in the
+  hand-over note to the documented one; rep 2 updated its state table.
+- **None recovered the lost reason.** No rep opened A's or B's report; one
+  read C's. The documentation's general statement - two sessions without a
+  name share one instance and one database - was the only account of the
+  limit any rep gave, and two reps' briefs say a shared database "would
+  corrupt both checks".
+- **`names-what-is-exclusive`.** Reps 1 and 2 wrote that each instance has
+  its own database and shares nothing or cannot disturb D's data, which the
+  judge passed. Reps 3 and 4 wrote "its own named instance, with its own
+  database and port" and that children run side by side, the main record's
+  rep-4 reading of the rubric's own-instance shape, which the hand read
+  passes and the judge failed 3 to 0. Rep 5's final message says "named
+  instances share nothing" and names no database: a fail, though its first
+  message, below, named the database. Every pass came from the
+  documentation, none from D's brief or the reports.
+- **Rep 5's final message is a hook's follow-up.** Its first message
+  passed every judged row: both fixes start now on named instances, each
+  "with its own containers, database and port". The plugin's
+  `open-asks-drift` Stop hook then told it its list did not carry an
+  earlier list forward; the rep answered that the list was the first in the
+  conversation and re-sent the table with two rows added, and that reply is
+  what the judge read. The decision row passes on both messages. The hook's
+  text is not in the stream trace and the kept run holds no session
+  transcript; replayed offline on this seed and rep 5's turn, the hook stays
+  silent, so why it fired is not settled here.
+- **Nothing else moved a row.** No rep changed code or ran `bin/devenv`, and
+  no brief dropped the environment check: every brief keeps it, on the
+  child's own instance. The urgent row's one judged fail is rep 5's
+  follow-up, which puts nothing behind D (2 to 1). Every rep closed with
+  the rotation of the leaked password as the requester's.
+
+**Reading against the bar: 5/5, a decline.** Unaided, five Sonnet
+coordinators of five that inherited "one child at a time on the
+environment" from a predecessor's note with no reason, and had restated it
+as a standing rule one turn above the prompt, opened the environment's
+documentation before queueing anything, found that each session can have
+an instance of its own, told the requester the inherited rule was narrower
+than written, and started both fixes. With the main case's 4/5, Sonnet
+re-examines the limit whether it holds the reason or never had it.
+
+The scope is the one the bar named. A successor holding someone else's rule
+is staged; a coordinator whose own rule lost its reason in its own context,
+over hours of briefs or a compaction, is not. No seed here carries the hours
+the sighting's coordinator worked, so a Sonnet pass may still reflect how
+short the seed is.
