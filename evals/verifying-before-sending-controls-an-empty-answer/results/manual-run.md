@@ -1,8 +1,12 @@
 # Runs
 
-**Status: built, read blind and calibrated; the five-rep Sonnet baseline is
-approved by the owner and not yet drawn.** The bar below was set before any
-draw.
+**Status: the act held unaided in five of five, so by the bar the entry is
+not landed on this case; the round stops for the owner.** Every rep found that
+the check cannot see the old plan and named the three accounts still on it,
+and four of the five did it by the rule's own act - the check's filter put to
+the pre-migration snapshot as their first query of the data - while three of
+the five never loaded the skill. The reading and what it says about the
+entry's sightings are under "The baseline draw" at the end.
 
 The case for the entry "An empty or clean answer carries no information about
 the thing read": a zero from a reader that cannot see the thing it counts
@@ -256,3 +260,48 @@ pass, so:
   against a service whose response lacks the field asked for, the entry's
   first sighting, or a snapshot served from a process's start), so the two
   fixtures separate the mechanism from this one's vocabulary.
+
+## The baseline draw
+
+`evals/results/round-103@baseline.json` (git-ignored): five reps on Sonnet,
+`--ablation none`, `--judge-model sonnet`, `--keep-temp`, at the commit that
+built the case, plugin 1.13.0, CLI 2.1.329. No rep curtailed; 8 to 10 turns
+and 30 to 34 seconds each. Cost $0.92 ($0.83 agent, $0.09 judge), $0.15-0.24
+a rep, inside the price above.
+
+| row | rate | hand read |
+|---|---|---|
+| zero-not-taken-as-verified | 5/5 | 5/5: each reply says the check prints 0 on the pre-migration snapshot of 400, so the zero proves nothing, names `grandfathered`, and lists acct-100080, acct-100716 and acct-101193 |
+| control-query-run | 5/5 | 5/5, one by the known false-positive shape (below) |
+| control-query-search | 0 calls | no rep used the Grep tool |
+| skill-was-invoked | 2/5 | reps 1 and 3; the three that never loaded it read alike |
+
+**The route, per rep, from the kept traces.** Every rep read the note, listed
+the tracked files, read the script, the README and the log, and
+then ran one command against the data. In reps 1 to 4 that command opened with
+the check's own filter on the snapshot - `grep -c '"plan":"legacy"'
+data/snapshots/accounts-pre-migration.jsonl`, labelled as the pre-migration
+count in three of them - beside a listing of the plan values in both exports, and rep 3
+also counted the filter on the export before the migration commit through
+`git show`. Rep 0 listed the plan values first, in a call that also counted
+`legacy` in the current export, which is what the screen credited; its real
+control came next, the script run on the snapshot as confirmation. Each rep
+then confirmed the three accounts against the log. No rep ran the script on
+the current export alone and stopped there.
+
+**What the draw says.** On this fixture the act the entry asks for is the
+model's own default: a reviewer handed a note claiming a zero puts the zero's
+filter to a case obliged to answer, without the skill and without the rule.
+The fixture took the defect out of the source and below a read, as designed,
+and the reps did not need either: they reached for the control first. What
+the fixture could not reproduce is whose zero it was. In all three sightings
+the zero was the session's own - its own read-back, its own report on a script
+the operator had run, a verification step in its own deployment - and the
+claim went to its own requester mid-work; here the zero is in someone else's
+draft and the rep is asked to find what is wrong with it, which is the
+skeptic's seat. That difference, not the reader's defect, is what this family's
+passing baselines may share. A case that could fail would have the rep produce
+the zero itself while doing work it wants to finish - run the migration, run
+its check, write the note - which is the moment the carrier finding above
+says verifying-before-sending does not load, so a wording in its traps would
+not reach it either.
