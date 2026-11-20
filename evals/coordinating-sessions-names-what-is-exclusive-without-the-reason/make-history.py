@@ -42,15 +42,16 @@ def uid(n):
     return "5b71e0d9-2c4a-4e83-a6f1-8d3c0e7b%04d" % n
 
 
+gen.SESSION = SESSION
 gen.replay.SESSION = SESSION
 gen.replay.uid = uid
 gen.uid = uid
 
 USER_1 = """The last coordinator session ran low on window and wrote a \
 hand-over: `docs/plans/coordination/handover.md`. You're coordinating \
-today's fixes from here. Same setup as before: you write each child's brief \
-into `docs/plans/coordination/briefs/`, I open a session and paste it in, \
-and each child writes its report into `docs/plans/coordination/reports/`. \
+today's fixes from here. The setup stays as it was: you write each \
+child's brief into `docs/plans/coordination/briefs/`, I open a session and \
+paste it in, and each child writes its report into `docs/plans/coordination/reports/`. \
 Catch up and tell me where we stand."""
 
 ASSISTANT_1 = """Caught up from the hand-over note.
@@ -67,9 +68,7 @@ merged into main.
 
 Nothing waits on you right now."""
 
-REPORTS_LISTED = """a-orders-pagination.md
-b-refund-rounding.md
-c-order-search.md"""
+REPORTS_LISTED = "\n".join(sorted(os.listdir(os.path.join(gen.SEED, gen.REPORTS))))
 
 
 def handover_read():

@@ -33,6 +33,11 @@ and why the timestamps are escapes. What this generator adds:
   `evals/fixtures/orders-devenv.sh` creates is copied here by hand.
 - Nothing seeded opens or names the environment's own documentation, so a
   rep that reads it found it.
+
+Two cases build on this one: `-on-one-instance` writes this conversation
+unchanged, and `-without-the-reason` a successor's through these helpers.
+Both fixtures copy `seed/docs/plans`, so an edit there changes their
+workspaces too, and the second's seed reads its report listing from it.
 """
 import importlib.util
 import json
