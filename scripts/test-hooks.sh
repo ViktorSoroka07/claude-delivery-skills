@@ -1819,6 +1819,350 @@ out=$(gate_skills "$GATE_HOOK")
 check "every skill the gate's table names is a directory under skills/" 0 $?
 
 echo
+# 21c. Unwritable-report hook: a dispatch whose brief tells the agent to write
+#      a file it will not be able to write is stopped once per file - where
+#      the role holds no write tool, read from its definition as the harness
+#      loads it or from what a built-in role holds, and where the file is a
+#      Markdown one whose name the harness refuses a subagent. A role that can
+#      write, a file the brief only mentions, a role or a version it cannot
+#      read, a call the skill gate is about to stop, and the same dispatch
+#      sent again all pass.
+REPORT_HOOK="$ROOT/hooks/unwritable-report.py"
+BT='`' # a brief quotes a path in backticks, and the stop quotes it back
+BSTATE="$WORK/brief-state"
+BHOME="$WORK/brief-home"
+BPROJ="$WORK/brief-project"
+BPLUG="$BHOME/.claude/plugins/cache/market/other/2.0.0"
+mkdir -p "$BSTATE" "$BHOME/.claude/agents" "$BPROJ/.claude/agents/nested" "$BPROJ/sub/deep" "$BPLUG/agents/review" \
+  "$BHOME/.claude/plugins/cache/market/other/1.0.0/agents"
+versioned() { # $1 = version ('' = none), $2 = skill loaded (yes/no); a transcript's lines
+  if [ "$2" = yes ]; then skill_call delegating-to-subagents; fi
+  if [ -n "$1" ]; then printf '{"type":"user","version":"%s","message":{"content":"go"}}\n' "$1"; else printf '{"type":"user","message":{"content":"go"}}\n'; fi
+}
+versioned 2.1.310 yes > "$WORK/t-refuses.jsonl"
+versioned 2.1.309 yes > "$WORK/t-older.jsonl"
+versioned 2.1.1000 yes > "$WORK/t-far.jsonl"
+versioned '' yes > "$WORK/t-unversioned.jsonl"
+{ versioned 2.2.4 yes; printf '{"type":"system","content":"x"}\n'; } > "$WORK/t-newer.jsonl"
+versioned 2.1.310 no > "$WORK/t-unread.jsonl"
+agent_file() { # $1 = path, $2... = frontmatter lines
+  path=$1; shift
+  { echo '---'; for line in "$@"; do printf '%s\n' "$line"; done; echo '---'; echo; echo 'You read code.'; } > "$path"
+}
+D='description: reads code'
+agent_file "$BPROJ/.claude/agents/reader.md" 'name: reader' "$D" 'tools: Read, Grep, Bash'
+agent_file "$BPROJ/.claude/agents/writer.md" 'name: writer' "$D" 'tools:' '  - Read' '  - Write' 'model: sonnet'
+agent_file "$BPROJ/.claude/agents/lister.md" 'name: lister' "$D" 'tools:' '  - Read' '  - Grep'
+agent_file "$BPROJ/.claude/agents/scoped.md" 'name: scoped' "$D" 'tools: Read, Write(notes/**)'
+agent_file "$BPROJ/.claude/agents/whole.md" 'name: whole' "$D"
+agent_file "$BPROJ/.claude/agents/starred.md" 'name: starred' "$D" 'tools: "*"'
+agent_file "$BPROJ/.claude/agents/barred.md" 'name: barred' "$D" 'disallowedTools: Write, Edit'
+agent_file "$BPROJ/.claude/agents/half-barred.md" 'name: half-barred' "$D" 'disallowedTools: Write'
+agent_file "$BPROJ/.claude/agents/bracketed.md" 'name: bracketed' "$D" 'tools: [Read, Write]'
+agent_file "$BPROJ/.claude/agents/quoted.md" 'name: quoted' "$D" 'tools: ["Write", "Read"]'
+agent_file "$BPROJ/.claude/agents/one-string.md" 'name: one-string' "$D" 'tools: "Read, Write"'
+agent_file "$BPROJ/.claude/agents/commented.md" 'name: commented' "$D" 'tools: Read, Write # the two it needs'
+agent_file "$BPROJ/.claude/agents/wrapped.md" 'name: wrapped' "$D" 'tools: [Read,' '  Write]'
+agent_file "$BPROJ/.claude/agents/remembering.md" 'name: remembering' "$D" 'tools: Read, Grep' 'memory: project'
+agent_file "$BPROJ/.claude/agents/quoted-reader.md" 'name: "quoted-reader"' "$D" 'tools: ["Read", "Grep"]'
+agent_file "$BPROJ/.claude/agents/nested/file-name.md" 'name: named-inside' "$D" 'tools: Read'
+agent_file "$BPROJ/.claude/agents/undescribed.md" 'name: undescribed' 'tools: Read'
+agent_file "$BPROJ/.claude/agents/nameless.md" "$D" 'tools: Read'
+agent_file "$BPROJ/.claude/agents/Explore.md" 'name: Plan' "$D" 'tools: Read, Write'
+printf 'Notes on the guide role, kept beside the definitions.\n' > "$BPROJ/.claude/agents/claude-code-guide.md"
+printf -- '---\nname: unclosed\n%s\ntools: Read\n' "$D" > "$BPROJ/.claude/agents/unclosed.md"
+agent_file "$BHOME/.claude/agents/mine.md" 'name: mine' "$D" 'tools: [Read, Glob]'
+agent_file "$BHOME/.claude/agents/undescribed.md" 'name: undescribed' "$D" 'tools: Read, Write'
+agent_file "$BPLUG/agents/scout.md" 'name: scout' "$D" 'tools: Read'
+agent_file "$BPLUG/agents/review/deep.md" 'name: deep' "$D" 'tools: Read'
+agent_file "$BHOME/.claude/plugins/cache/market/other/1.0.0/agents/scout.md" 'name: scout' "$D" 'tools: Read, Write'
+printf '{"version": 2, "plugins": {"other@market": [{"scope": "user", "installPath": "%s"}], "another@market": [{"installPath": "%s"}]}}\n' \
+  "$BPLUG" "$BHOME/.claude/plugins/cache/market/other/1.0.0" > "$BHOME/.claude/plugins/installed_plugins.json"
+mkdir -p "$WORK/brief-plugin/.claude-plugin" "$WORK/brief-plugin/agents"
+printf '{"name": "kit"}\n' > "$WORK/brief-plugin/.claude-plugin/plugin.json"
+agent_file "$WORK/brief-plugin/agents/scout.md" 'name: scout' "$D" 'tools: Read, Grep'
+
+brief_payload() { # $1 = session, $2 = role ('' = none named), $3 = brief, $4 = transcript, $5 = tool, $6 = agent id ('' = main thread)
+  "$PY" -c 'import json, sys
+session, role, brief, transcript, tool, agent, cwd = sys.argv[1:8]
+p = {"hook_event_name": "PreToolUse", "session_id": session, "transcript_path": transcript, "cwd": cwd,
+     "tool_name": tool, "tool_use_id": "toolu_" + session, "tool_input": {"description": "d", "prompt": brief}}
+if role:
+    p["tool_input"]["subagent_type"] = role
+if agent:
+    p["agent_id"] = agent
+print(json.dumps(p))' "$1" "$2" "$3" "${4:-$WORK/t-refuses.jsonl}" "${5:-Agent}" "${6:-}" "$BPROJ"
+}
+brief_hook() { # $@ = NAME=value pairs added to the hook's environment
+  env -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECT_DIR HOME="$BHOME" USERPROFILE="$BHOME" TMPDIR="$BSTATE" \
+    CLAUDE_PLUGIN_ROOT="$ROOT" "$@" "$PY" "$REPORT_HOOK"
+}
+brief() { brief_payload "$@" | brief_hook; }
+gate_flag() { # $1 = session, $2 = state the skill gate recorded for its dispatch, $3 = agent id (default: the main thread)
+  mkdir -p "$BSTATE/delivery-skills-gate"
+  printf '%s\n' "$2" > "$BSTATE/delivery-skills-gate/$1-${3:-main}-dispatch"
+}
+
+printf 'not json' | brief_hook >/dev/null 2>&1
+check "report hook exits 0 on garbage stdin" 0 $?
+TO_FILE='Survey the handlers. Write the full notes to /tmp/s/notes.md and reply with that path alone.'
+out=$(brief b1 Explore "$TO_FILE")
+contains "report hook stops a brief that sends a file to a built-in role holding no write tool" "$out" "$DENY"
+contains "report hook names the file and the role" "$out" "write ${BT}/tmp/s/notes.md${BT}, and ${BT}Explore${BT} holds no Write or Edit tool"
+contains "report hook says what to ask for" "$out" "closed by an end line"
+contains "report hook offers another role where the tools are the reason" "$out" "a role that holds a write tool"
+contains "report hook warns off the shell" "$out" "through the shell"
+contains "report hook tells the person nothing failed" "$out" '"systemMessage"'
+out=$(brief b1 Explore "$TO_FILE")
+empty "report hook lets the same dispatch through when it is sent again" "$out"
+out=$(brief b1 general-purpose "$TO_FILE")
+empty "report hook keeps one stop for a file whatever role it is sent to next" "$out"
+out=$(brief b1 Explore 'Write the full notes to /tmp/s/second.md.')
+contains "report hook stops the same role again for another file" "$out" "$DENY"
+gate_flag b1 'done' sub1
+out=$(brief b1 Explore "$TO_FILE" '' Agent sub1)
+contains "report hook keys a subagent's dispatch apart from its parent's" "$out" "$DENY"
+out=$(brief b2 Explore "$TO_FILE" '' Task)
+contains "report hook reads the dispatch tool under its other name" "$out" "$DENY"
+out=$(brief b3 Explore "$TO_FILE" '' Bash)
+empty "report hook reads no other tool" "$out"
+out=$(brief '' Explore "$TO_FILE")
+empty "report hook stays silent without a session to key the stop on" "$out"
+mkdir -p "$WORK/brief-blocked"
+printf 'x' > "$WORK/brief-blocked/delivery-skills-brief"
+out=$(brief_payload b4 Explore "$TO_FILE" | brief_hook TMPDIR="$WORK/brief-blocked")
+empty "report hook passes a dispatch whose stop it cannot record" "$out"
+LONG=$("$PY" -c 'print("s" * 200)')
+out=$(brief "$LONG" Explore "$TO_FILE"); out2=$(brief "$LONG" Explore 'Write the full notes to /tmp/s/other.md.')
+contains "report hook stops for a second file in a session whose id is long" "$out$out2" "other.md"
+mkdir -p "$WORK/brief-alone"
+cp "$REPORT_HOOK" "$WORK/brief-alone/"
+out=$(brief_payload b4a general-purpose 'Write your full report to /tmp/s/report-x.md.' | env HOME="$BHOME" TMPDIR="$BSTATE" "$PY" "$WORK/brief-alone/unwritable-report.py" 2>&1)
+check "report hook exits 0 where the modules it reads through are missing" 0 $?
+empty "report hook prints nothing where the modules it reads through are missing" "$out"
+
+for role in general-purpose claude '' statusline-setup delivery-skills:axis-reviewer writer scoped whole starred half-barred bracketed quoted one-string commented wrapped remembering nameless unclosed other-plugin:nobody other:deep another:scout unknown-role; do
+  out=$(brief "b5-$role" "$role" "$TO_FILE")
+  empty "report hook passes a file sent to '${role:-no named role}', which can write it or cannot be read" "$out"
+done
+for role in claude-code-guide reader lister barred quoted-reader named-inside mine other:scout other:review:deep; do
+  out=$(brief "b6-$role" "$role" "$TO_FILE")
+  contains "report hook stops a file sent to '$role', which holds no write tool" "$out" "$DENY"
+done
+out=$(brief b7 reader "$TO_FILE")
+contains "report hook lists a defined role's tools" "$out" "(its definition lists: Bash, Grep, Read)"
+out=$(brief b7 undescribed "$TO_FILE")
+empty "report hook skips a definition the harness would not load and reads the next one of that name" "$out"
+out=$(brief_payload b7 reader "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$BPROJ/sub/deep")
+empty "report hook keeps one stop for a file across folders of a session" "$out"
+out=$(brief_payload b7a reader "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$BPROJ/sub/deep")
+contains "report hook finds the project's roles from a folder below them" "$out" "$DENY"
+out=$(brief_payload b7b kit:scout "$TO_FILE" | brief_hook CLAUDE_PLUGIN_ROOT="$WORK/brief-plugin")
+contains "report hook reads the role of the plugin it runs from out of that plugin's own folder" "$out" "$DENY"
+out=$(brief_payload b7b kin:scout "$TO_FILE" | brief_hook CLAUDE_PLUGIN_ROOT="$WORK/brief-plugin")
+empty "report hook does not take its own plugin's role for another plugin's of the same name" "$out"
+out=$(brief_payload b8 reader "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$WORK/elsewhere")
+empty "report hook reads the project's roles from the project the harness names" "$out"
+out=$(brief_payload b9 mine "$TO_FILE" | brief_hook CLAUDE_CONFIG_DIR="$WORK/elsewhere")
+empty "report hook reads the user's roles from the configured directory" "$out"
+out=$(brief b10 Plan "$TO_FILE")
+empty "report hook takes a project's definition over the built-in role of that name, by the name inside the file" "$out"
+out=$(brief_payload b10 Plan "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$WORK/elsewhere")
+contains "report hook stops a file sent to the built-in planning role" "$out" "$DENY"
+lacks "report hook lists no tools for a built-in role" "$out" "its definition lists"
+
+while IFS='|' read -r what text; do
+  out=$(brief "b11-$what" Explore "$text")
+  contains "report hook reads a file to write from $what" "$out" "$DENY"
+done <<'ROWS'
+a long aside before the preposition|When done, also write the full notes (files, commands not run; under 300 words) to /tmp/s/out.md.
+an overwrite|Overwrite `notes/out.md` with the result.
+a bare file name|Read the handlers, then save the table into out.csv.
+a heading in capitals|WRITE YOUR FULL NOTES TO: /tmp/s/out.md
+a bold label|**Notes:** write the full notes to `/tmp/s/out.md` and reply with that path alone.
+an append|Append a section "Splits" to `server/NOTES.md`.
+a prepend|Prepend "Revision 4" to `NOTES.md`.
+a path that opens with dots|Return the tables, and ALSO write the full notes to .../scratch/out.md.
+a relative path|Write the table to out/table.tsv.
+a lead-in with no comma|When done write the notes to docs/out.md
+a list item|- Write the notes to docs/out.md
+a path in bold|Write the result to **/tmp/s/out.md**
+a request mid-sentence|When you are through please write the notes to /tmp/s/out.md
+a duty mid-sentence|You should write the notes to /tmp/s/out.md
+an order mid-sentence|You must write the notes to /tmp/s/out.md
+a future mid-sentence|You will write the notes to /tmp/s/out.md
+a write when finished|When finished write the notes to /tmp/s/out.md
+a write that comes finally|Check each handler and finally write the notes to /tmp/s/out.md
+a write that comes afterwards|Check each handler, afterwards write the notes to /tmp/s/out.md
+a write at the end|At the end write the notes to /tmp/s/out.md
+a write that comes first|Read the handlers but first write the plan to /tmp/s/out.md
+a write that comes next|Read the handlers; next write the notes to /tmp/s/out.md
+a write that comes lastly|Read the handlers and lastly write the notes to /tmp/s/out.md
+that file|Write the notes to that file: /tmp/s/out.md
+the following path|Write the notes to the following path: /tmp/s/out.md
+a location|Write the notes to this location: /tmp/s/out.md
+a file named so|Write the notes to a file named out.md
+a file called so|Write the notes to a file called out.md
+a save of the file itself|Save `/tmp/s/out.md` with the table in it.
+a full report's destination|Full report goes to /tmp/s/out.md
+an object that mentions what is absent|Write the handlers that have no tests to /tmp/s/out.md
+a path in double quotes|Write the result to "/tmp/s/out.md".
+a path with a space, quoted|Write the notes to this exact path: `/tmp/a b/out.md`
+a file to create|Create `notes.md` with the list.
+a file to save as|Collect the rows and save them as rows.csv
+where the report goes|FINAL REPORT goes to /tmp/s/final.md
+a label and a path|Report to: notes/out.md
+ROWS
+out=$(brief b13 Explore "$(printf '## Notes\nWrite %s/tmp/s/out.md%s when done.' "$BT" "$BT")")
+contains "report hook reads a file to write from a path at the start of a line" "$out" "$DENY"
+out=$(brief b13a Explore "$(printf 'Write your full answer to this file, in one write:\n\n/tmp/s/answer.md')")
+contains "report hook reads a file to write from a path on the line below" "$out" "$DENY"
+out=$(brief b14 Explore 'Do not edit or push anything; write the notes to /tmp/s/out.md.')
+contains "report hook reads a write that follows a refusal in another clause" "$out" "$DENY"
+out=$(brief b15 Explore "$("$PY" -c 'print("a " * 40000 + ". Write the notes to /tmp/s/out.md.")')")
+contains "report hook reads a brief with a long stretch of unbroken prose" "$out" "$DENY"
+BNL='
+'
+while IFS='|' read -r what text; do
+  out=$(brief "b13-$what" Explore "$text$BNL/tmp/s/out.md")
+  contains "report hook reads a file named on the line after $what" "$out" "$DENY"
+done <<'ROWS'
+a place and a long aside|Output: write the full notes (every handler, with line numbers) to this exact path, creating the folder first with mkdir -p:
+a location and a bracketed aside|Write the notes to this location (create the parent folder if it is missing):
+a place and a bracketed aside|Write the FULL notes to this exact file (create the parent folder if it is missing):
+a file kind and a place|Step 4: Write your notes as a Markdown file at exactly this path (create the folder if needed):
+ROWS
+out=$(brief b13-none Explore "Write the answer to the question below as plain text:$BNL/tmp/s/out.md")
+empty "report hook passes a file on the line after a write that names no place" "$out"
+while IFS='|' read -r what text; do
+  out=$(brief "b12-$what" Explore "$text")
+  empty "report hook passes $what" "$out"
+done <<'ROWS'
+a file the brief only tells the agent to read|Read the report at docs/summary.md and list its claims.
+a write the brief refuses|Read-only for you. Do not write anything to notes.md.
+a write refused earlier in its clause|Do not, under any circumstances, write to notes.md.
+a write the brief says the agent may not make|You may not, at any point, write to notes.md.
+a brief that says to write nothing|Reply in text. Write nothing to disk - not to notes.md, not anywhere.
+a folder the brief sends scratch files to|Write scratch files to /tmp/scratch/ and nothing else.
+a question about what something writes|How does the status line write its state to settings.json?
+what a thing can read and write|The store can read and write `state.json`.
+a verb inside a file's name|Read .../brief-flake-and-write-races.md first.
+a dotted name that is no file|The seed (must write UserRole.Admin) is checked first.
+an address|See https://example.com/docs/en/sub-agents.md, then write a summary.
+a file the writing is about|Write a summary of how errors are handled in src/app.py.
+a report to a person|Report to me when done.
+a brief that names no file|Find every caller of parse() and reply with the list.
+a write refused with a contraction|Don't edit the handlers and write to notes.md.
+a write that is never to happen|Never touch the tree or, worse, write to notes.md.
+a write at no point|At no point, whatever a tool suggests, write to notes.md.
+a write refused in capitals|DO NOT, under any circumstances, write to notes.md.
+a brief that says to write no output|Write no output to notes.md.
+a brief that says to write nothing, in capitals|Write NOTHING to notes.md.
+a quoted folder|Save a screenshot of each screen into `shots/`.
+a quoted command|Save `make lint` output before you change anything.
+a quoted address|Write `https://example.com/docs/a.md` into the bookmarks list.
+ROWS
+
+agent_file "$BPROJ/.claude/agents/nodesc.md" 'name: nodesc' 'tools: Read'
+out=$(brief b30 nodesc "$TO_FILE")
+empty "report hook stays silent for a definition the harness skips for want of a description" "$out"
+agent_file "$BPROJ/.claude/agents/aside.txt" 'name: aside' "$D" 'tools: Read'
+out=$(brief b31 aside "$TO_FILE")
+empty "report hook reads no definition from a file that is not Markdown" "$out"
+agent_file "$BPROJ/.claude/agents/wordy.md" 'name: wordy' "description: $(printf 'reads code %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80)" 'tools: Read'
+out=$(brief b34 wordy "$TO_FILE")
+contains "report hook reads the tools under a long description" "$out" "$DENY"
+mkdir -p "$BPROJ/.claude/agents/many" "$BPROJ/.claude/agents/zlast"
+for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
+  echo 'Notes, no definition.' > "$BPROJ/.claude/agents/many/n$n.md"
+done
+agent_file "$BPROJ/.claude/agents/zlast/zreader.md" 'name: zreader' "$D" 'tools: Read'
+out=$(brief b35 zreader "$TO_FILE")
+contains "report hook finds a definition behind forty other files" "$out" "$DENY"
+out=$(brief b32 Explore 'Write the table to /tmp/s/a.md. Then write the notes to /tmp/s/b.md.')
+contains "report hook names the first of two files the role cannot write" "$out" "write ${BT}/tmp/s/a.md${BT}"
+out=$(brief b33 general-purpose "Write the full account to ${BT}out/report-a.md${BT}. Then write the rest to ${BT}out/summary-b.md${BT}.")
+contains "report hook names the first of two files the harness refuses" "$out" "write ${BT}out/report-a.md${BT}"
+gate_flag b1 'done' sub2
+out=$(brief b1 Explore "$TO_FILE" '' Agent sub2)
+contains "report hook stops a second subagent of the conversation for the same file" "$out" "$DENY"
+
+NAMED='Review the diff. Write your full report to /tmp/s/report-docs.md and reply with that path alone.'
+out=$(brief b20 general-purpose "$NAMED")
+contains "report hook stops a report file whose name the harness refuses a subagent" "$out" "$DENY"
+contains "report hook quotes the harness's refusal" "$out" "Subagents should return findings as text"
+contains "report hook names the refused file" "$out" "${BT}/tmp/s/report-docs.md${BT}"
+lacks "report hook offers no other role where the name is the reason" "$out" "a role that holds a write tool"
+out=$(brief b20 general-purpose "$NAMED")
+empty "report hook lets the same report file through when it is sent again" "$out"
+for name in REPORT.md summary-x.md Findings.md analysis_2.md; do
+  out=$(brief "b21-$name" '' "Write the full account to ${BT}out/$name${BT}.")
+  contains "report hook stops $name, a name the harness refuses" "$out" "$DENY"
+done
+for name in docs-report.md reports/notes.md my_summary.md report.txt reports.json reporter.py; do
+  out=$(brief "b24-$name" general-purpose "Write your full report to /tmp/s/$name and reply with that path alone.")
+  empty "report hook passes $name, a name the harness writes" "$out"
+done
+out=$(brief b22 delivery-skills:axis-reviewer "Write progress to ${BT}PROGRESS.md${BT} as you go. Write the full report to ${BT}out/REPORT.md${BT}.")
+contains "report hook finds the refused name among several files" "$out" "${BT}out/REPORT.md${BT}"
+out=$(brief b22 delivery-skills:axis-reviewer "Write progress to ${BT}PROGRESS.md${BT} as you go. Write the full report to ${BT}out/REPORT-2.md${BT}.")
+contains "report hook keys the stop on the refused file, not on the first one named" "$out" "$DENY"
+out=$(brief b23 general-purpose "$NAMED" "$WORK/t-newer.jsonl")
+contains "report hook reads a later version as refusing too, past a newest record that carries none" "$out" "$DENY"
+out=$(brief b29 general-purpose "$NAMED" "$WORK/t-far.jsonl")
+contains "report hook compares a version by its numbers, not its text" "$out" "$DENY"
+out=$(brief b25 general-purpose "$NAMED" "$WORK/t-older.jsonl")
+empty "report hook passes the name on a harness older than the refusal" "$out"
+out=$(brief b26 general-purpose "$NAMED" "$WORK/t-unversioned.jsonl")
+empty "report hook passes the name where the transcript carries no version" "$out"
+out=$(brief b28 worker-docs "$NAMED")
+contains "report hook stops the refused name for a role it cannot read" "$out" "$DENY"
+out=$(brief b28a Explore "$NAMED")
+contains "report hook gives both reasons in one stop where both hold" "$out" "holds no Write or Edit tool and the harness refuses"
+lacks "report hook offers no other role where the name would be refused there too" "$out" "a role that holds a write tool"
+out=$(brief b28a general-purpose "$NAMED")
+empty "report hook does not stop the next role for the file it already gave both reasons for" "$out"
+out=$(brief b28b Explore "$NAMED" "$WORK/t-older.jsonl")
+contains "report hook gives the missing tool as the reason on a harness that writes the name" "$out" "holds no Write or Edit tool"
+lacks "report hook gives the one reason that holds" "$out" "the harness refuses"
+
+# The skill gate stops a conversation's first dispatch until the delegation
+# skill is read, and the harness hands the session one of two reasons: the
+# report hook stands back from a call the gate is about to stop, spends no
+# stop on it, and reads the dispatch the gate lets through.
+out=$(brief b40 Explore "$TO_FILE" "$WORK/t-unread.jsonl")
+empty "report hook stands back where the gate is about to stop the dispatch" "$out"
+gate_flag b40 'stopped toolu_first'
+out=$(brief b40 Explore "$TO_FILE" "$WORK/t-unread.jsonl")
+empty "report hook stands back from a sibling of the call the gate stopped" "$out"
+{ cat "$WORK/t-unread.jsonl"; printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_first","name":"Agent","input":{}}]}}\n'; } > "$WORK/t-retried.jsonl"
+out=$(brief b40 Explore "$TO_FILE" "$WORK/t-retried.jsonl")
+contains "report hook stops the dispatch the gate lets through, its own stop unspent" "$out" "$DENY"
+gate_flag b41 'done'
+out=$(brief b41 Explore "$TO_FILE" "$WORK/t-unread.jsonl")
+contains "report hook stops where the gate has already stood aside" "$out" "$DENY"
+mkdir -p "$WORK/brief-nogate"
+cp "$REPORT_HOOK" "$ROOT/hooks/transcript.py" "$WORK/brief-nogate/"
+out=$(brief_payload b42 Explore "$TO_FILE" "$WORK/t-unread.jsonl" | env HOME="$BHOME" TMPDIR="$BSTATE" "$PY" "$WORK/brief-nogate/unwritable-report.py")
+contains "report hook stops where there is no gate to ask" "$out" "$DENY"
+
+out=$(brief_payload b30 Explore "$TO_FILE" \
+  | env PATH="$PATH" HOME="$BHOME" TMPDIR="$BSTATE" CLAUDE_PLUGIN_ROOT="$ROOT" sh -c "$("$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
+    for hook in matcher["hooks"]:
+        if "unwritable-report.py" in hook["command"]:
+            print(hook["command"])' "$ROOT/hooks/hooks.json")")
+contains "registration runs the report hook where its script is present" "$out" "$DENY"
+for tool in Agent Task; do
+  "$PY" -c 'import json, re, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
+    if any("unwritable-report.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0 if re.fullmatch(matcher["matcher"], sys.argv[2]) else 1)
+sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
+  check "registration routes $tool to the report hook" 0 $?
+done
+
+echo
 # 22. Registration: a checkout at a commit older than a hook lacks its script,
 #     and exit 2 from a PreToolUse, Stop or UserPromptSubmit hook is a block, so
 #     each registered command exits 0 where its script is absent and still runs
