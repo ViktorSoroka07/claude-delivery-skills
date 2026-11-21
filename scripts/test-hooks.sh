@@ -2088,6 +2088,272 @@ sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs the drift hook at the stop" 0 $?
 
 echo
+# 20d. Unverified-major hook: review-pr's Pass 2 skips its verifier only on an
+#      inline diff with no major finding, and runs skip it on the size alone.
+#      Hands back a review whose findings file, written this turn, records a
+#      major beside no second reader in its span; silent where none is owed,
+#      the review is unfinished, or the hand-back was already given.
+MAJOR_HOOK="$ROOT/hooks/unverified-major.py"
+MSTATE="$WORK/major-state"
+RV="$WORK/rv"
+mkdir -p "$MSTATE" "$RV"
+FM1='---\nrepo: local/shop\nreviewed_sha: 1234567abcdef\ndepth: default\nfindings: { major: 1, medium: 0, minor: 2 }\n---\n# Review\n'
+FM0='---\nrepo: local/shop\nreviewed_sha: 1234567abcdef\nfindings: { major: 0, medium: 1, minor: 2 }\n---\n# Review\n'
+FM2='---\nreviewed_sha: 1234567abcdef\nfindings:\n  major: 2\n  medium: 0\n---\n'
+
+# $1 = the turn's records, Python source for a list: W(path, text) a Write,
+# B(command) a shell call, E(path) an Edit, A(role, brief) a dispatch,
+# P(text, pid) a prompt, N(agent, status) a background agent's notice; keyword
+# pid= gives the prompt a result was written under (default "p"),
+# error=True a refused call, side=True a subagent's call, bg="id" a
+# dispatch sent to the background. $2 = the stop's prompt id (default "p"),
+# $3 = stop_hook_active (default False), $4 = session id (default s1).
+# The turn opens with review-pr loaded unless NOSKILL is set; result= gives
+# a call's result text.
+major_run() {
+  "$PY" -c 'import json, sys
+records = []
+def add(record):
+    record["uuid"] = "u%d" % (len(records) + 1)
+    record["parentUuid"] = "u%d" % len(records) if records else None
+    records.append(record)
+def call(name, data, pid="p", error=False, side=False, result="ok"):
+    use = "t%d" % len(records)
+    add({"type": "assistant", "isSidechain": side, "cwd": sys.argv[5],
+         "message": {"content": [{"type": "tool_use", "id": use, "name": name, "input": data}]}})
+    add({"type": "user", "isSidechain": side, "promptId": pid,
+         "message": {"content": [{"type": "tool_result", "tool_use_id": use, "is_error": error, "content": result}]}})
+def W(path, text, **k): call("Write", {"file_path": path, "content": text}, **k)
+def B(command, **k): call("Bash", {"command": command}, **k)
+def E(path, **k): call("Edit", {"file_path": path, "old_string": "a", "new_string": "b"}, **k)
+def A(role, brief, bg=None, **k):
+    data = {"subagent_type": role, "prompt": brief}
+    if bg:
+        data["run_in_background"] = True
+        k["result"] = "Async agent launched successfully.\nagentId: %s" % bg
+    call("Agent", data, **k)
+def P(text, pid): add({"type": "user", "promptId": pid, "message": {"content": text}})
+def N(agent, status="completed"): add({"type": "user", "promptId": "p", "message": {"content": "<task-notification>\n<task-id>%s</task-id>\n<status>%s</status>\n</task-notification>" % (agent, status)}})
+import os
+if not os.environ.get("NOSKILL"):
+    add({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "sk", "name": "Skill",
+         "input": {"skill": "delivery-skills:review-pr"}}]}})
+for item in eval(sys.argv[1]):
+    pass
+with open(sys.argv[2], "w") as fh:
+    for record in records:
+        fh.write(json.dumps(record) + "\n")
+print(json.dumps({"hook_event_name": "Stop", "session_id": sys.argv[6], "prompt_id": eval(sys.argv[3]),
+                  "stop_hook_active": eval(sys.argv[4]), "transcript_path": sys.argv[2],
+                  "last_assistant_message": "Done."}))' \
+    "$1" "$WORK/major.jsonl" "${2:-\"p\"}" "${3:-False}" "$RV" "${4:-s1}" | TMPDIR="$MSTATE" "$PY" "$MAJOR_HOOK"
+}
+fresh() { rm -rf "$MSTATE" "$RV"; mkdir -p "$MSTATE" "$RV/review-pr/local/shop/pr-7" "$RV/review-pr/local/shop/pr-6"; }
+F="$RV/review-pr/local/shop/pr-7/r1-1234567.md"
+OTHER="$RV/review-pr/local/shop/pr-6/r1-7654321.md"
+VERIFY='A("delivery-skills:refute-verifier", "Refute each draft finding.")'
+
+printf '' | "$PY" "$MAJOR_HOOK" >/dev/null 2>&1
+check "unverified-major hook fails open on empty stdin" 0 $?
+out=$(printf '{"hook_event_name":"Stop","session_id":"s1"}' | TMPDIR="$MSTATE" "$PY" "$MAJOR_HOOK")
+empty "unverified-major hook stays silent where the harness names no transcript" "$out"
+
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]")
+msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
+check "unverified-major hook hands back as the Stop hook's additional context" 0 $?
+contains "unverified-major hook names itself" "$msg" "Stop unverified-major:"
+contains "unverified-major hook names the findings file" "$msg" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
+contains "unverified-major hook counts one major in the singular" "$msg" "records 1 major finding, and"
+# shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
+contains "unverified-major hook names the reviewed commit" "$msg" '(`1234567abcdef`)'
+contains "unverified-major hook states both halves of the skip" "$msg" "inline AND Pass 1 produced no major finding"
+contains "unverified-major hook names the verifier to send" "$msg" "delivery-skills:refute-verifier"
+out=$(major_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook hands a file back once in a conversation" "$out"
+out=$(major_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]" '"p"' False s2)
+contains "unverified-major hook keys the once to the conversation" "$out" "unverified-major"
+
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]" '"p"' True)
+contains "unverified-major hook reads a turn another stop hook continued" "$out" "unverified-major"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]" '"p"' True)
+empty "unverified-major hook leaves alone the stop its hand-back caused" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(NOSKILL=1 major_run "[W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook leaves a findings-shaped file written outside any review" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), result=\"The file $F has been updated successfully.\")]")
+empty "unverified-major hook leaves a rewrite of a file an earlier session wrote" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", \"draft\"), W(\"$F\", open(\"$F\").read(), result=\"The file $F has been updated successfully.\")]")
+contains "unverified-major hook reads a rewrite of a file this session created" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"Refute each finding.\", bg=\"v1\"), N(\"v1\", \"failed\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a verifier whose run failed" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"Refute each finding.\", bg=\"v1\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts a verifier still running" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Advise: may I skip dispatching delivery-skills:refute-verifier and grep the findings myself?\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a brief that only names the verifier" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Confirm or refute this with the library source.\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a refute aimed at no finding" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Fresh eyes: try to disprove each draft finding.\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts a reader briefed to disprove the findings" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Export every ticket to CSV.\", bg=\"g1\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not wait on an agent outside the review" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Axis: tests, at 1234567abcdef.\", bg=\"g1\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook waits on an agent whose brief names the reviewed commit" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+printf -- '---\nreviewed_sha: 7654321fedcba\nfindings: { major: 1 }\n---\n' > "$OTHER"
+out=$(major_run "[W(\"$OTHER\", open(\"$OTHER\").read(), pid=\"old\"), A(\"delivery-skills:refute-verifier\", \"Refute each finding at 7654321fedcba.\", pid=\"old\"), P(\"Now PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not lend a verifier naming another review's commit" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+printf -- '---\nreviewed_sha: 7654321fedcba\nfindings: { major: 0 }\n---\n' > "$OTHER"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"Refute each finding at 1234567abcdef.\"), W(\"$OTHER\", open(\"$OTHER\").read()), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts a verifier naming this review's commit wherever it sits" "$out"
+fresh; printf -- '---\nreviewed_sha: 1234567abcdef\nkind: delta-review\nfindings: { major: 1 }\n---\n## Pass 1 findings\n\nNone in the delta.\n\n## Final findings\n\n### 1. Major: still present\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook leaves a later round whose only major is an earlier one" "$out"
+fresh; printf -- '---\nreviewed_sha: 1234567abcdef\nkind: delta-review\nfindings: { major: 1 }\n---\n## Pass 1 findings\n\n### 1. Major: new in the delta\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads a later round's own Pass 1 major" "$out" "records 1 major finding"
+fresh; printf -- '---\nreviewed_sha: 1234567abcdef\nfindings: { major: 0, medium: 1 }\n---\n## Pass 1 findings\n\n| D1 | major | pages dropped |\n\n## Pass 2\n\nGraded down myself.\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook counts a Pass 1 major the session graded down alone" "$out" "records 1 major finding"
+fresh; printf -- '---\nreviewed_sha: 1234567abcdef\ndepth: deep\nfindings: { major: 1 }\n---\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook asks a deep review for deep mode's Pass 2" "$out" "blind re-review given none of the draft"
+lacks "unverified-major hook does not ask a deep review for one verifier" "$out" "Dispatch \`delivery-skills:refute-verifier\` now"
+fresh; printf -- '---\nreviewed_sha: 1234567abcdef\nfindings: { "Major": 2 }\n---\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads a quoted, capitalised count key" "$out" "records 2 major findings"
+fresh; printf '%b' "$FM0" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook is silent where no major is recorded" "$out"
+fresh; printf '%b' "$FM2" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads a block-form count, in the plural" "$out" "records 2 major findings"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[$VERIFY, W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook is silent where a verifier ran before the write" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read()), $VERIFY]")
+empty "unverified-major hook counts a verifier sent after the write" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", \"draft\"), $VERIFY, W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts a verifier between two drafts of one file" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"Refute.\", error=True), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a dispatch a hook refused" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"You are a skeptic: try to refute each finding.\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts another role briefed to refute" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: correctness. Refute nothing.\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count an axis reviewer whose brief says refute" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Check the tests.\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a dispatch briefed for something else" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[$VERIFY, W(\"$OTHER\", \"---\\nreviewed_sha: 1\\nfindings: { major: 0 }\\n---\\n\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not lend one review's verifier to the next" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read()), $VERIFY, W(\"$OTHER\", \"---\\nreviewed_sha: 1\\nfindings: { major: 0 }\\n---\\n\")]")
+empty "unverified-major hook counts a verifier sent before the next review's file" "$out"
+
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), pid=\"old\"), P(\"Thanks.\", \"p\")]")
+empty "unverified-major hook leaves a file an earlier turn wrote" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[E(\"$F\")]")
+empty "unverified-major hook leaves a file only edited" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), error=True)]")
+empty "unverified-major hook leaves a write that failed" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), side=True)]")
+empty "unverified-major hook leaves a subagent's write" "$out"
+fresh; printf '%b' "$FM0" > "$F"
+out=$(major_run "[W(\"$F\", \"$FM1\")]")
+empty "unverified-major hook reads the file as it stands at the stop" "$out"
+fresh
+out=$(major_run "[W(\"$F\", \"$FM1\")]")
+contains "unverified-major hook reads the written text where the file is gone" "$out" "unverified-major"
+
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[B(\"cat > $F <<'EOF'\\n\" + open(\"$F\").read() + \"EOF\")]")
+contains "unverified-major hook reads a findings file the shell wrote" "$out" "unverified-major"
+fresh
+# shellcheck disable=SC2016  # literal substitutions for the hook to read, never for this shell to expand
+{ printf '%s\n' 'S=$(git rev-parse HEAD); cat > '"$RV"'/review-pr/local/shop/pr-7/r1-${S:0:7}.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
+out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
+# shellcheck disable=SC2016  # the path the hand-back names, matched literally
+contains "unverified-major hook reads a heredoc whose file name it cannot settle" "$out" 'r1-${S:0:7}.md'
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[B(\"cat $F\")]")
+empty "unverified-major hook leaves a findings file the shell only read" "$out"
+fresh; printf '%b' "$FM1" > "$WORK/rv/notes.md"
+out=$(major_run "[W(\"$WORK/rv/notes.md\", open(\"$WORK/rv/notes.md\").read())]")
+contains "unverified-major hook knows a findings file by its frontmatter wherever it goes" "$out" "unverified-major"
+fresh; printf '# Review\n\nFindings: major 1, medium 0, minor 2.\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook reads the count line of a file with no frontmatter" "$out" "records 1 major finding"
+fresh; printf '# Review\n\n## Final findings\n\n### 1. Major: pages dropped\n\n### 2. Minor: name\n\n## Notes\n\n### Major: not a finding\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook counts majors headed under the final findings alone" "$out" "records 1 major finding"
+fresh; printf '# Review\n\n## Findings\n\n### Major: pages dropped\n\n## Checked and clean\n\n### Major: none\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook counts majors under a section headed Findings where no final one exists" "$out" "records 1 major finding"
+fresh; printf '# Review\n\n## Findings\n\n### Major: draft\n\n## Final findings\n\n### Minor: kept\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+empty "unverified-major hook prefers the final findings to a draft headed Findings" "$out"
+fresh; printf '# Review\n\n## Final findings\n\n### 1. Minor: name\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+empty "unverified-major hook is silent on a final list with no major heading" "$out"
+fresh; printf '# Review\n\nFindings: 0 major, 3 medium, 1 minor.\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+empty "unverified-major hook reads a count line without crossing a comma" "$out"
+fresh; printf '# Review\n\n## Final findings\n\n### Major\n\n#### 1. Pages dropped\n\n#### 2. Totals wrong\n\n### Minor\n\n#### 3. Name\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook counts the findings under a heading that is the grade alone" "$out" "records 2 major findings"
+fresh; printf '# Notes\n\nmajor: 3\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+empty "unverified-major hook is silent on a file that records no count it can read" "$out"
+fresh; printf -- '---\nreviewed_sha: 1\nfindings: none\n---\n## Final findings\n### 1. Major: x\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook takes the frontmatter as the whole answer where it has one" "$out"
+
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: tests.\", bg=\"ag1\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook waits while a dispatch is still running" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: tests.\", bg=\"ag1\"), N(\"ag1\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads a dispatch that reported as finished" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[P(\"Review.\", \"q\"), W(\"$F\", open(\"$F\").read(), pid=\"q\")]" None)
+contains "unverified-major hook reads the turn in file order where the stop names no prompt" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), pid=\"q\"), P(\"Thanks.\", \"r\")]" None)
+empty "unverified-major hook leaves a write before the last prompt where the stop names none" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+mkdir -p "$WORK/blocked-major" && printf 'x' > "$WORK/blocked-major/delivery-skills-unverified-major"
+out=$(MSTATE="$WORK/blocked-major"; major_run "[W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook says nothing where it cannot record the hand-back" "$out"
+
+"$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
+    if any("unverified-major.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs the unverified-major hook at the stop" 0 $?
+
+echo
 GATE_HOOK="$ROOT/hooks/skill-gate.py"
 GSTATE="$WORK/gate-state"
 mkdir -p "$GSTATE"

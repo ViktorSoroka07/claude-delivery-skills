@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-one hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-two hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -279,7 +279,7 @@ instructions alone cannot:
   present; dispatch prompts shrink to the task itself — an axis, the draft or claims
   to refute, the test command — plus worktree, SHA, scope, and the file the report
   goes to.
-- **Twenty-one hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
+- **Twenty-two hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
   are warn-only backstops at the moments a skill is most often skipped: a rule the
   model can rationalize past needs a gate the harness executes; the skill still owns
   the judgment, and none of the ten blocks. The comment rules are the most-relapsed
@@ -290,12 +290,14 @@ instructions alone cannot:
   an agent back once to write the report file its brief asked for and it never
   tried to write, one refuses a session start that names no model, and one stops
   a typed prompt once when it would wake a large session whose prompt cache has
-  expired, with the price. The other five inject
+  expired, with the price. The other six inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
   that closes with its list of open items the numbers that list reused or dropped
-  unsaid, and, when a run is polled one call at a time, what each check costs.
+  unsaid, at the end of a review that holds a major finding and sent no second
+  reader the rule it skipped, and, when a run is polled one call at a time, what
+  each check costs.
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
@@ -616,6 +618,22 @@ instructions alone cannot:
     question and 2 the same one reworded past a shared word; of 20 unsaid leaves,
     19 were items gone with no line saying how, 8 of them never answered, and 1 was
     a pair of rows that were themselves the notice of a leave.
+  - **Unverified major** — at the end of a turn that wrote a review's findings
+    file holding a major finding, hands the review back once when no second
+    reader ran: review-pr's Pass 2 skips its verifier only on an inline diff
+    with no major finding, and runs take the skip on the diff's size alone, so
+    the finding most worth a second read reaches the author on one reader's
+    word. The major is read from the file's frontmatter, or its Pass 1 section
+    where the session graded one down on its own; the second reader is a
+    `refute-verifier` dispatch, or another role briefed to refute the findings,
+    bound to the review by the commit or path its brief names or by where it
+    sits between findings files. Replayed over the kept review runs it speaks on
+    eight of 131, each a major with no reader, and on none of the real sessions'
+    review turns; it reproduces a measured skip of four runs in five on the
+    suite's model and one in five on a weaker one. It stays silent while a
+    review agent still runs, where review-pr was never loaded, on a later round
+    whose only major an earlier round verified, and on a rewrite of a file an
+    earlier session wrote, as posting does. Backs `review-pr`.
   - **Uncommitted changes** — at the end of a turn, names the tracked files left
     uncommitted, so a backlog entry lands in a commit of its own as soon as it is
     written and no stray change is left for a later session to explain or step
@@ -637,7 +655,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-one hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-two hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, and six inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, a review closing with a major finding and no second reader, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
 
 ## What a run looks like
 
