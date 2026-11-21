@@ -290,6 +290,13 @@ out=$(land_payload 'gh pr comment 42 --body-file - <<EOF\nReady once gh pr merge
 check "landing hook does not read a heredoc body naming a forge merge as one" 0 $?
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 42"},"tool_response":{"is_error":true}}' | "$PY" "$LAND_HOOK" 2>&1)
 check "landing hook stays quiet when the command failed" 0 $?
+"$PY" -c 'import json, sys; h = json.load(open(sys.argv[1]))["hooks"]; sys.exit(0 if any("landed-branch.py" in c["command"] for g in h.get("PostToolUseFailure", []) if g["matcher"] == "Bash" for c in g["hooks"]) else 1)' "$ROOT/hooks/hooks.json"
+check "landing hook is registered on the failure event a command ending in a failing step raises" 0 $?
+out=$(printf '%s' '{"tool_name":"Bash","hook_event_name":"PostToolUseFailure","tool_input":{"command":"gh pr merge 42"},"error":"Exit code 1"}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook stays quiet on a forge merge reported through the failure event" 0 $?
+land_fresh "$WORK/t15"
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git merge feature/x && ls .githooks/pre-push"},"tool_response":{"is_error":true},"duration_ms":5000}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook fires on a local landing whose command failed at a later step" 2 $?
 out=$(printf '%s' '{"tool_name":"Edit","tool_input":{"command":"gh pr merge 42"}}' | "$PY" "$LAND_HOOK" 2>&1)
 check "landing hook ignores non-Bash tools" 0 $?
 

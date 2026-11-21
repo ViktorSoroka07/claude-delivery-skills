@@ -9,8 +9,9 @@ still open, and the landing usually happens in a later session.
 
 A local merge is judged by what the repository recorded, not by the command's
 text or exit status: an exit status is the last command's of a pipe or list, so
-a merge that stopped on a conflict or a fatal error reads as success, and a
-checkout after the merge leaves HEAD off the branch that moved. The default branch's reflog says whether
+a merge that stopped on a conflict or a fatal error reads as success, a landing
+followed by a failing step reads as failure, and a checkout after the merge
+leaves HEAD off the branch that moved. The default branch's reflog says whether
 a merge moved it while the command ran, and the commits it brought in; where
 each of those was already in the branch's upstream when the command began, the
 merge is a sync, not a landing. A squash stages a landing without recording
@@ -332,14 +333,19 @@ def lands_locally(command, stripped, payload):
 
 
 def failed(payload):
+    if payload.get("hook_event_name") == "PostToolUseFailure" or payload.get("is_interrupt"):
+        return True
     response = payload.get("tool_response")
     if not isinstance(response, dict):
         return False
     return bool(response.get("is_error") or response.get("interrupted"))
 
 
-def lands_on_forge(stripped):
-    """A forge CLI merged a request; only its text says so."""
+def lands_on_forge(stripped, payload):
+    """A forge CLI merged a request. Only its text says so, and a call that
+    failed merged nothing."""
+    if failed(payload):
+        return False
     for match in FORGE_MERGE.finditer(stripped):
         end = SIMPLE_END.search(stripped, match.end())
         own = stripped[match.start(): end.start() if end else len(stripped)]
@@ -353,18 +359,18 @@ def main():
         payload = json.load(sys.stdin)
     except Exception:
         return 0
-    if payload.get("tool_name") != "Bash" or failed(payload):
+    if payload.get("tool_name") != "Bash":
         return 0
     command = (payload.get("tool_input", {}) or {}).get("command", "") or ""
     _, stripped = blank(command)
     try:
-        landed = lands_on_forge(stripped) or lands_locally(command, stripped, payload)
+        landed = lands_on_forge(stripped, payload) or lands_locally(command, stripped, payload)
     except Exception:
         return 0
     if not landed:
         return 0
     sys.stderr.write(ADVICE)
-    return 2  # PostToolUse: exit 2 surfaces stderr to the model, non-blocking
+    return 2  # PostToolUse and PostToolUseFailure: exit 2 surfaces stderr to the model, non-blocking
 
 
 if __name__ == "__main__":
