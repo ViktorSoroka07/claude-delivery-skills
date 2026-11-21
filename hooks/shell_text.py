@@ -17,6 +17,9 @@ HEREDOC = re.compile(
 ARG = re.compile(r"""\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s;&|()<>]+))""")
 CD_ANCHOR = re.compile(r"(?:^|&&|;|\||\n)\s*cd(?=\s|$)")
 C_ANCHOR = re.compile(r"\s-C(?=\s|$)")
+ASSIGN = re.compile(r"(?:^|&&|\|\||;|\n)\s*(?:export\s+)?([A-Za-z_]\w*)=(?=\S)")
+VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+ENDS_COMMAND = re.compile(r"[ \t]*(?:[;&|\n)]|$)")
 PR_CREATE = re.compile(
     r"\bgh\b.*\bpr\s+create(?![-\w])"
     r"|\baz\b.*\brepos\s+pr\s+create(?![-\w])"
@@ -53,6 +56,30 @@ def argument_at(command, pos):
     return next((g for g in a.groups() if g is not None), None)
 
 
+def expanded(command, stripped, word, pos):
+    """`word` with each $NAME the command assigned before `pos` replaced by
+    the last such value. A name it never assigned stays as written, which no
+    directory matches, so a value the command does not show is never guessed."""
+    def value(var):
+        name = var.group(1) or var.group(2)
+        last = None
+        for a in ASSIGN.finditer(stripped, 0, pos):
+            if a.group(1) == name and assigned(command, a) is not None:
+                last = a
+        v = assigned(command, last) if last else None
+        return expanded(command, stripped, v, last.start()) if v else var.group(0)
+    return VAR.sub(value, word)
+
+
+def assigned(command, assignment):
+    """The value an assignment gives the shell, None for one that prefixes a
+    command, which sets it for that command alone."""
+    a = ARG.match(command, assignment.end())
+    if not a or not ENDS_COMMAND.match(command, a.end()):
+        return None
+    return next(g for g in a.groups() if g is not None)
+
+
 def target_dir(command, stripped, match):
     """The directory the matched act runs in, None for the CWD, or '' where a
     directory the command names cannot be resolved here, which means nothing
@@ -65,13 +92,13 @@ def target_dir(command, stripped, match):
         d = argument_at(command, cd.end())
         if not d or stripped[cd.start()] == "|":
             return ""
-        d = os.path.expanduser(d)
+        d = os.path.expanduser(expanded(command, stripped, d, cd.start()))
         cwd = os.path.normpath(os.path.join(cwd, d) if cwd else d)
     for c in C_ANCHOR.finditer(stripped, match.start(), match.end()):
         d = argument_at(command, c.end())
         if not d:
             return ""
-        d = os.path.expanduser(d)
+        d = os.path.expanduser(expanded(command, stripped, d, match.start()))
         cwd = os.path.normpath(os.path.join(cwd, d) if cwd else d)
     if cwd is not None and not os.path.isdir(cwd):
         return ""

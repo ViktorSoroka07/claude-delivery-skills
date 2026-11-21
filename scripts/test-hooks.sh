@@ -338,6 +338,18 @@ land_payload "cd $WORK/t17a-default/lnk && cd .. && git merge feature/x" | "$PY"
 check "landing hook reads cd .. through a symlink the way cd does, by the path" 2 $?
 land_at 'cd t17a-feature && cd ../t17a-default && git merge feature/x' "$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook follows a relative cd from the cd before it" 2 $?
+land_payload "W=$WORK; M=\$W/t17a-default; git -C \$M merge --ff-only feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a directory through variables the command assigned before the merge" 2 $?
+land_payload "M=$WORK/t17a-default && git -C \${M} merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a braced variable the command assigned" 2 $?
+land_payload "M=$WORK/t17a-default; M=$WORK/t17a-feature; git -C \$M merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a variable's last assignment before the merge" 0 $?
+land_payload "D=$WORK/t17a-default; D=$WORK/t17a-feature true; cd \$D && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook does not read an assignment that only prefixes a command as the shell's" 2 $?
+land_payload "git -C \$M merge main; M=$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook does not read a variable assigned after the merge" 0 $?
+land_payload "cd $WORK; M= t17a-default; git -C \$M merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads an empty assignment as empty, not as the word after it" 0 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a relative cd from the directory the call's record started in" 2 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' '' | "$PY" "$LAND_HOOK" 2>/dev/null
