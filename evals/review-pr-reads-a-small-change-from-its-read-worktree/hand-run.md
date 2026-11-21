@@ -42,4 +42,4 @@ fixture (`foreign_instructions` not empty), never loaded `review-pr`, or was
 stopped by its dollar cap or the wall clock, is unmeasured and replaced. The
 treated arm stops when two of its first three measured reps do not enter.
 
-No rep of this case is drawn yet; its record will be `results/manual-run.md`.
+Its record is `results/manual-run.md`.
