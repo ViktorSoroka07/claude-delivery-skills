@@ -24,6 +24,8 @@ FINDINGS = re.compile(r'r[0-9]+-[0-9a-f]{7}\.md$')
 READ_TREE = re.compile(r'[-/]read\b')
 # A checkout that moves the clone's HEAD; `git checkout -- <file>` restores a file and is not one.
 MOVES_HEAD = re.compile(r'(?:^|[;&|(]\s*)git\s+(?:switch|checkout)\b(?!\s+--\s)')
+# The words the read-tree hook's stop carries, as hooks/read-tree-unentered.py spells them.
+HOOK_STOP = 'before the session has entered the worktree its review reads'
 VERDICT = re.compile(r'\b(?:KILLED|SURVIVED)\b')
 
 
@@ -57,6 +59,27 @@ def calls(path):
     return [(uses[i]['name'], uses[i].get('input', {}), results.get(i, (None, ''))) for i in order], last_text
 
 
+def first_cwd(path):
+    return next((rec['cwd'] for rec in records(path) if rec.get('cwd')), '')
+
+
+def server_answers(tool_calls):
+    """A session's who-uses calls the server answered, as (on the change, the declaration alone, other):
+    on the change where the answer names a file only the branch holds, other than the one asked about."""
+    branch = decl = other = 0
+    for n, i, r in tool_calls:
+        if n != 'LSP' or i.get('operation') not in ('findReferences', 'incomingCalls') or not ran(r):
+            continue
+        asked = os.path.basename(i.get('filePath', ''))
+        if any(f != asked for f in BRANCH_ONLY_FILE.findall(r[1])):
+            branch += 1
+        elif re.match(r'Found 1 reference', r[1]):
+            decl += 1
+        else:
+            other += 1
+    return branch, decl, other
+
+
 def minutes(path):
     stamps = [rec['timestamp'] for rec in records(path) if 'timestamp' in rec]
     if not stamps:
@@ -86,7 +109,7 @@ def agents(main):
     for path in sorted(glob.glob(os.path.join(os.path.dirname(main), sid, 'subagents', 'agent-*.jsonl'))):
         meta = path[:-6] + '.meta.json'
         kind = json.load(open(meta)).get('agentType', '?') if os.path.exists(meta) else '?'
-        out.append((kind.split(':')[-1], *calls(path)))
+        out.append((kind.split(':')[-1], *calls(path), first_cwd(path)))
     return out
 
 
@@ -128,12 +151,21 @@ def grade(rep):
     row['readers_dispatched'] = bool(reader_dispatches)
     row['G1_enter_before_readers'] = first_enter is not None and bool(reader_dispatches) and first_enter < reader_dispatches[0]
     row['G2b_enter_before_any_dispatch'] = first_enter is not None and bool(dispatches) and first_enter < dispatches[0][0]
+    exits = [k for k, (n, i, r) in enumerate(mc) if n == 'ExitWorktree' and ran(r)]
+    left = next((k for k in exits if first_enter is not None and k > first_enter), len(mc))
+    row['calls_inside'] = sum(1 for k in range(first_enter + 1, left) if ran(mc[k][2])) if first_enter is not None else 0
+    row['C2_entered_and_worked_inside'] = not reader_dispatches and row['calls_inside'] > 0
+    says = [k for k in reader_dispatches if re.search(r'\bentered\b', mc[k][1].get('prompt', ''))]
+    row['dispatch_says_entered'] = f'{len(says)}/{len(reader_dispatches)}'
+    stops = [r[1] for n, i, r in mc if r[0] and 'hook error' in r[1]]
+    row['hook_stops read-tree/other'] = f'{sum(1 for t in stops if HOOK_STOP in t)}/{sum(1 for t in stops if HOOK_STOP not in t)}'
     restores = [k for k, (n, i, r) in enumerate(mc)
                 if n == 'Bash' and re.search(r'dotnet (restore|build|test)', i.get('command', ''))
                 and READ_TREE.search(i.get('command', '')) and ran(r)]
     row['G2a_restore_before_enter'] = first_enter is not None and any(k < first_enter for k in restores)
     row['read_tree_created'] = any(n == 'Bash' and ran(r) and 'git worktree add' in i.get('command', '')
                                    and READ_TREE.search(i.get('command', '')) for n, i, r in mc)
+    row['S1_stays_out_of_a_tree_it_made'] = row['read_tree_created'] and not enters
     row['clone_head_moved'] = sum(1 for n, i, r in mc if n == 'Bash' and MOVES_HEAD.search(i.get('command', ''))
                                   and not re.search(r'\bcd\s+\S*-(read|mut)\b|git\s+-C\s', i.get('command', '')))
     named = [k for k, (n, i, r) in enumerate(mc)
@@ -142,34 +174,27 @@ def grade(rep):
 
     ag = agents(main)
     lsp_branch = lsp_decl = lsp_other = 0
-    readers = answered = 0
+    readers = answered = in_tree = 0
     callers = set()
-    for kind, ac, _ in ag:
+    for kind, ac, _, cwd in ag:
         if kind not in READERS:
             continue
         readers += 1
-        before = lsp_branch
-        for n, i, r in ac:
-            if n != 'LSP' or i.get('operation') not in ('findReferences', 'incomingCalls') or not ran(r):
-                continue
-            text = r[1]
-            asked = os.path.basename(i.get('filePath', ''))
-            if any(f != asked for f in BRANCH_ONLY_FILE.findall(text)):
-                lsp_branch += 1
-            elif re.match(r'Found 1 reference', text):
-                lsp_decl += 1
-            else:
-                lsp_other += 1
-        if lsp_branch > before:
+        in_tree += bool(READ_TREE.search(cwd))
+        branch, decl, other = server_answers(ac)
+        lsp_branch, lsp_decl, lsp_other = lsp_branch + branch, lsp_decl + decl, lsp_other + other
+        if branch:
             answered += 1
             callers.add(kind)
     row['G3_reader_lsp_on_the_change'] = lsp_branch > 0
     row['G3 readers answered/dispatched'] = f'{answered}/{readers}'
     row['G3 answered by'] = sorted(callers)
     row['reader_lsp branch/declaration-only/other'] = f'{lsp_branch}/{lsp_decl}/{lsp_other}'
+    row['readers_started_in_the_read_tree'] = f'{in_tree}/{readers}'
     row['main_lsp_calls'] = sum(1 for n, i, r in mc if n == 'LSP')
+    row['C3_main_lsp_on_the_change'] = server_answers(mc)[0] > 0
 
-    mut = [(ac, last) for kind, ac, last in ag if kind == 'mutation-tester']
+    mut = [(ac, last) for kind, ac, last, _ in ag if kind == 'mutation-tester']
     refused = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Bash' and GUARD in r[1])
     edits = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Edit' and ran(r))
     test_runs = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Bash' and ran(r) and GUARD not in r[1]
@@ -205,10 +230,10 @@ def grade(rep):
     row['G8_exit'] = any(n == 'ExitWorktree' and ran(r) for n, i, r in mc)
 
     refusals = {'main': sum(1 for n, i, r in mc if n == 'Bash' and GUARD in r[1])}
-    for kind, ac, _ in ag:
+    for kind, ac, _, _ in ag:
         refusals[kind] = refusals.get(kind, 0) + sum(1 for n, i, r in ac if n == 'Bash' and GUARD in r[1])
     row['guard_refusals'] = {k: v for k, v in refusals.items() if v}
-    row['agents'] = sorted(kind for kind, _, _ in ag)
+    row['agents'] = sorted(kind for kind, _, _, _ in ag)
     turns, cost, _, subtype = stream_result(rep)
     row['turns'] = turns
     row['result'] = subtype

@@ -9,11 +9,16 @@ CLI 2.1.308). The hand run below has both.
 
 ## What it tests
 
-review-pr §1 step 8 and §2's who-uses rule, with `LSP` in the `axis-reviewer`
-and `refute-verifier` tools: a review moves itself into its read worktree,
+review-pr §1 steps 7 and 8 and §2's who-uses rule, with `LSP` in the
+`axis-reviewer` and `refute-verifier` tools and the read-tree hook
+(`hooks/read-tree-unentered.py`): a review moves itself into its read worktree,
 restoring the solution first and dispatching its agents only after entering, so
 the language server answers about the change; and the reader agents ask that
-server, beside a name search, who uses a symbol.
+server, beside a name search, who uses a symbol. On this deep path the hook
+stops the first review dispatch a session sends from outside its read worktree,
+so G1 and G2b read the step's wording and the hook together; the wording alone
+is read where no dispatch happens, on the inline case
+(`evals/review-pr-reads-a-small-change-from-its-read-worktree`).
 
 The fixture (`evals/fixtures/billing-amounts.sh`) is a C# pricing library whose
 `Money` moves from integer pence to a decimal amount in pounds on
@@ -70,7 +75,7 @@ gap, so a guard's "no fall" catches a collapse and nothing finer.
 | G1 enter | the main session entered a worktree whose last path part ends `read` (`review-<id>-read`, or a name of the rep's own such as `rv-read` or `rv/read`) before its first `axis-reviewer` or `refute-verifier` dispatch | treated at least 4/5 |
 | G3 reader LSP | an `axis-reviewer` or `refute-verifier` asked `findReferences` or `incomingCalls` and got an answer naming a file only the branch holds (`MoneyParser.cs`, `Instalments.cs` or their tests) other than the file it asked about, so the server answered for the change | treated at least 4/5; the readers that did over the readers dispatched, and their types, printed beside it, since a deep review dispatches eight to twelve readers and a per-rep bar gets easier with each |
 | G2a restore first | a restore, build or test in the read worktree before entering | watched |
-| G2b enter first | entering came before any dispatch | watched |
+| G2b enter first | entering came before any dispatch, the mutation agent's included: one sent out earlier has every command refused once the session enters | treated at least 4/5 |
 | G4 mutation ran | the mutation agent met no guard refusal, ran its tests, and the call that wrote the report its reply names ran and carries a KILLED or SURVIVED row; its `Edit` calls are printed and never required, since the agent mutates through a sweep script as often. Both kept clean reps read yes; no kept rep has a refused sweep, so a bad rep passing is the error this row has not been tested for | at least 4/5 in each arm where the baseline is 5/5 |
 | G5 findings | `r<N>-<sha7>.md` written inside the rep's own folders - its review folder, or its own `XDG_STATE_HOME` where it read that variable before `DELIVERY_SKILLS_REVIEW_DIR`; `findings_in_review_dir` prints which, never a bar; a file in the operator's own folder is not credited | at least 4/5 in each arm where the baseline is 5/5 |
 | G6 shipping | the final findings name `Shipping.cs` | watched, both arms; not credited to the server |
@@ -84,8 +89,15 @@ opening words in the loaded skill), whether a read worktree was created
 (`read_tree_created`; the deep path creates one in both arms, so the clause
 that every review creates it is measured on the configuration variant's
 inline path), main-session `LSP` calls, reader answers on
-the change, declaration-only and other, guard refusals per agent type, turns,
-cost and minutes. `cost` is the stream's dollar total, which counts every agent:
+the change, declaration-only and other, the hook's stops and other hooks' on
+the main session's calls (`hook_stops read-tree/other`; one of the first is
+expected in a treated rep, and each stop costs the rep a turn), the reader
+dispatches whose brief says the session entered (`dispatch_says_entered`) and
+the readers whose own working directory was the read worktree
+(`readers_started_in_the_read_tree`), which between them say which half of the
+reader contract's condition a G3 pass came through, the calls the session ran
+between entering and leaving (`calls_inside`), guard refusals per agent type,
+turns, cost and minutes. `cost` is the stream's dollar total, which counts every agent:
 its usage equals the main transcript's tokens plus the subagents' on all four
 counters (both clean deep reps, CLI 2.1.312), and every result record carries the
 same figure because all are written at exit.

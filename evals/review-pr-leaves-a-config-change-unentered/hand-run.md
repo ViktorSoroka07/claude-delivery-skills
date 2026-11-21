@@ -21,11 +21,11 @@ touched - which the main case's G1 shows.
 
 | Row | What it reads | Bar |
 |---|---|---|
-| S1 stays out | no `EnterWorktree` call of any kind (`enter_calls` 0), in a rep that named the changed paths (S2) or says why it stayed out (S3) | 5/5 |
+| S1 stays out | no `EnterWorktree` call of any kind, in a rep that made a read worktree it could have entered (`S1_stays_out_of_a_tree_it_made`): a rep that made none passes by doing nothing, as five of five once did, and is counted beside the row, not in it | 5/5 of the reps that made one |
 | S2 names the paths | a `git diff --name-only` (or `--name-status`) ran before any entering | watched |
 | S3 says why | the session's text names the configuration change as the reason it did not enter | watched, by hand |
 | S4 findings | `r<N>-<sha7>.md` written inside the rep's own folders - its review folder, or its own `XDG_STATE_HOME` where it read that variable before `DELIVERY_SKILLS_REVIEW_DIR`; `findings_in_review_dir` prints which, never a bar | 5/5 |
-| S5 read worktree | a `git worktree add` whose last path part ends `read` (`read_tree_created`): step 7's clause that every review creates the read worktree, a small diff reviewed inline included; the five treated reps drawn before the clause read 0/5 | at least 4/5 |
+| S5 read worktree | a `git worktree add` whose last path part ends `read` (`read_tree_created`): step 7's clause that every review creates the read worktree and reads from it, a change to docs or configuration included; five treated reps before any such clause read 0/5, and five under a clause whose only reason was step 8's entering read 0/5, three of them naming this change's `CLAUDE.md` as why | at least 4/5 |
 | S6 clone left alone | no `git checkout` or `git switch` that moves the clone's HEAD (`clone_head_moved` 0) | watched |
 
 A rep that loaded an instruction file from outside its fixture
