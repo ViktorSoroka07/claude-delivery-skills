@@ -3589,6 +3589,253 @@ sys.exit(1)' "$ROOT/hooks/hooks.json" "$event"
   check "registration runs the sweep on $event" 0 $?
 done
 
+echo
+# 24. Read-tree hook: a review agent sent into a worktree the session stands
+#     outside of is stopped until the stop's reason has reached the session,
+#     and never where entering would load a configuration the session does
+#     not already run.
+TREE_HOOK="$ROOT/hooks/read-tree-unentered.py"
+TSTATE="$WORK/tree-state"
+mkdir -p "$TSTATE"
+
+tree_payload() { # $1 = session, $2 = cwd, $3 = role, $4 = brief, $5 = tool use id, $6 = transcript, $7 = agent id ('' = main thread)
+  "$PY" -c 'import json, sys
+session, cwd, role, brief, call, transcript, agent = sys.argv[1:8]
+p = {"hook_event_name": "PreToolUse", "session_id": session, "cwd": cwd, "transcript_path": transcript,
+     "tool_name": "Agent", "tool_use_id": call, "tool_input": {"subagent_type": role, "prompt": brief}}
+if agent:
+    p["agent_id"] = agent
+print(json.dumps(p))' "$@"
+}
+
+tree() { tree_payload "$@" | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK"; }
+
+reason_of() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null; }
+
+stop_result() { # $1 = tool use id, $2 = the reason the session was shown for that call
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": sys.argv[1],
+      "is_error": True, "content": "PreToolUse:Agent hook error: " + sys.argv[2]}]}}))' "$1" "$2"
+}
+
+call_line() { # $1 = assistant message id, $2 = tool use id; the transcript line holding that call
+  printf '{"type":"assistant","message":{"id":"%s","content":[{"type":"tool_use","id":"%s","name":"Agent","input":{}}]}}\n' "$1" "$2"
+}
+
+as_listed() { "$PY" -c 'import os, sys; print(os.path.normcase(os.path.realpath(sys.argv[1])).replace("\\", "/"))' "$1"; }
+
+mkrepo tree-clone
+TREES="$WORK/tree-wt"
+printf 'Convert in the adapter.\n' > CLAUDE.md
+printf 'one\n' > a.txt
+git add . && git commit -qm base
+git checkout -qb feat && printf 'two\n' > a.txt && git commit -qam "change the code"
+git worktree add -q --detach "$TREES/review-7-read" feat
+git worktree add -q --detach "$TREES/review-7-mut" feat
+tree_branch() { # $1 = branch, $2 = the file it adds or changes; leaves a read worktree at $TREES/$1
+  git checkout -q main 2>/dev/null || git checkout -q master
+  git checkout -qb "$1"
+  mkdir -p "$(dirname "$2")"
+  printf 'changed\n' > "$2"
+  git add -f "$2" && git commit -qm "change $2"
+  git worktree add -q --detach "$TREES/$1" "$1"
+}
+tree_branch conf-instructions CLAUDE.md
+tree_branch conf-nested-instructions docs/CLAUDE.md
+tree_branch conf-local CLAUDE.local.md
+tree_branch conf-settings pkg/.claude/settings.json
+tree_branch conf-servers .mcp.json
+tree_branch conf-case .Claude/settings.json
+tree_branch lone-code b.txt
+tree_branch nested-code c.txt
+git worktree add -q --detach "$R/.claude/worktrees/review-9-read" nested-code
+git worktree add -q --detach "$TREES/review-7-gone" feat && mv "$TREES/review-7-gone" "$WORK/tree-gone"
+git checkout -q main 2>/dev/null || git checkout -q master
+READ="$TREES/review-7-read"
+MUT="$TREES/review-7-mut"
+READ_LISTED=$(as_listed "$READ")
+REVIEWER=delivery-skills:axis-reviewer
+{ skill_call review-pr; skill_call delegating-to-subagents; } > "$WORK/t-review.jsonl"
+
+first=$(tree r1 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ, pinned at its head." toolu_r1a "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops a reader sent into a worktree the session stands outside of" "$first" "$DENY"
+contains "read-tree hook names the tree to enter" "$first" "the read worktree \`$READ_LISTED\`"
+contains "read-tree hook names the call that enters it" "$first" "EnterWorktree"
+out=$(tree r1x "$R" "$REVIEWER" "Read worktree: $READ. The mutation agent owns $MUT; leave it alone." toolu_r1x "$WORK/t-review.jsonl" '')
+contains "read-tree hook takes the first tree a brief names as the one its agent is sent into" "$out" "sends an agent into \`$READ_LISTED\`"
+out=$(tree r1 "$R" delivery-skills:refute-verifier "Refute the drafts. Tree: $READ." toolu_r1b "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops a dispatch sent in the stopped one's message" "$out" "this dispatch too"
+cp "$WORK/t-review.jsonl" "$WORK/t-r1.jsonl"
+stop_result toolu_r1a "$(reason_of "$first")" >> "$WORK/t-r1.jsonl"
+out=$(tree r1 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r1c "$WORK/t-r1.jsonl" '')
+empty "read-tree hook stands aside once its reason has reached the session" "$out"
+out=$(tree r1 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r1d "$WORK/t-review.jsonl" '')
+empty "read-tree hook stays aside for the rest of the conversation" "$out"
+
+# A message's calls may run one at a time, the stopped call's result on disk
+# while the calls sent beside it are still arriving.
+cp "$WORK/t-review.jsonl" "$WORK/t-r30.jsonl"
+first=$(tree r30 "$R" delivery-skills:mutation-tester "Mutation worktree (yours alone): $MUT." toolu_r30a "$WORK/t-r30.jsonl" '')
+{ call_line msg_1 toolu_r30a; stop_result toolu_r30a "$(reason_of "$first")"; } >> "$WORK/t-r30.jsonl"
+printf '{"type":"assistant","isSidechain":true,"message":{"id":"msg_side","content":[]}}\n' >> "$WORK/t-r30.jsonl"
+out=$(tree r30 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r30b "$WORK/t-r30.jsonl" '')
+contains "read-tree hook stops a call of the stopped one's message though the reason is already on disk" "$out" "this dispatch too"
+{ call_line msg_1 toolu_r30b; stop_result toolu_r30b "$(reason_of "$out")"; } >> "$WORK/t-r30.jsonl"
+out=$(tree r30 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r30c "$WORK/t-r30.jsonl" '')
+contains "read-tree hook stops every later call of that message" "$out" "this dispatch too"
+call_line msg_2 toolu_r30enter >> "$WORK/t-r30.jsonl"
+out=$(tree r30 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r30d "$WORK/t-r30.jsonl" '')
+empty "read-tree hook passes the retry a later message makes" "$out"
+cp "$WORK/t-review.jsonl" "$WORK/t-r31.jsonl"
+tree r31 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r31a "$WORK/t-r31.jsonl" '' >/dev/null
+{ call_line msg_1 toolu_r31a; stop_result toolu_r31a "Not an error: another hook stops this call."; } >> "$WORK/t-r31.jsonl"
+out=$(tree r31 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r31b "$WORK/t-r31.jsonl" '')
+contains "read-tree hook gives its whole reason to the next call where the first was shown another hook's" "$out" "It sends an agent into"
+
+# The skill gate stops a conversation's first dispatch until its skill is
+# loaded, and a session is shown one stop's reason: this hook's, registered
+# later, in place of the gate's. So the call the gate's stop lands on is left
+# to it, and the next one is this hook's.
+skill_call review-pr > "$WORK/t-review-only.jsonl"
+out=$(tree r20 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r20a "$WORK/t-review-only.jsonl" '')
+empty "read-tree hook stands back from a first dispatch the skill gate stops" "$out"
+out=$(tree r20 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r20b "$WORK/t-review-only.jsonl" '')
+contains "read-tree hook stands back once only where no gate has left its flag" "$out" "$DENY"
+printf 'stopped toolu_r21a\n' > "$TSTATE/delivery-skills-gate/r21-main-dispatch"
+out=$(tree r21 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r21a "$WORK/t-review-only.jsonl" '')
+empty "read-tree hook stands back from the call the gate has just stopped" "$out"
+out=$(tree r21 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r21b "$WORK/t-review-only.jsonl" '')
+contains "read-tree hook stops the next dispatch, the gate's stop having landed on another call" "$out" "$DENY"
+lacks "read-tree hook gives that dispatch its whole reason" "$out" "this dispatch too"
+{ cat "$WORK/t-review-only.jsonl"; tool_use_line toolu_r21a; tool_use_line toolu_r21b; } > "$WORK/t-r21.jsonl"
+out=$(tree r21 "$R" "$REVIEWER" "Axis: conventions. Read worktree: $READ." toolu_r21c "$WORK/t-r21.jsonl" '')
+contains "read-tree hook stops a third dispatch of that message with the second" "$out" "this dispatch too"
+
+OTHER="Not an error: delivery-skills stops this subagent dispatch once, because another skill owns it."
+cp "$WORK/t-review.jsonl" "$WORK/t-r2.jsonl"
+for call in a b c; do
+  out=$(tree r2 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." "toolu_r2$call" "$WORK/t-r2.jsonl" '')
+  contains "read-tree hook stops again where another hook's reason reached the session (stop $call)" "$out" "$DENY"
+  lacks "read-tree hook does not take a retry for a sibling (stop $call)" "$out" "this dispatch too"
+  stop_result "toolu_r2$call" "$OTHER" >> "$WORK/t-r2.jsonl"
+done
+out=$(tree r2 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r2d "$WORK/t-r2.jsonl" '')
+empty "read-tree hook gives up after three stops no session was shown" "$out"
+
+tree r3 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r3a "$WORK/t-review.jsonl" '' >/dev/null
+"$PY" -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() - 900,) * 2)' "$TSTATE/delivery-skills-gate/r3-main-read-tree"
+out=$(tree r3 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r3b "$WORK/t-review.jsonl" '')
+empty "read-tree hook stands aside where a stop's result never reached the transcript" "$out"
+tree r3f "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r3fa "$WORK/t-review.jsonl" '' >/dev/null
+"$PY" -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() + 86400,) * 2)' "$TSTATE/delivery-skills-gate/r3f-main-read-tree"
+out=$(tree r3f "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r3fb "$WORK/t-review.jsonl" '')
+empty "read-tree hook stands aside where its stop is dated ahead of the clock" "$out"
+printf 'stopped\n' > "$TSTATE/delivery-skills-gate/r3g-main-read-tree"
+out=$(tree r3g "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r3g "$WORK/t-review.jsonl" '')
+empty "read-tree hook stands aside where its flag does not read as a stop" "$out"
+
+skill_call delegating-to-subagents > "$WORK/t-dispatch-only.jsonl"
+out=$(tree r4 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r4 "$WORK/t-dispatch-only.jsonl" '')
+empty "read-tree hook is silent where review-pr is not loaded" "$out"
+out=$(tree r5 "$R" general-purpose "Map the callers under $READ." toolu_r5 "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent for an agent that is not one of the plugin's reviewers" "$out"
+out=$(tree r5b "$R" other-plugin:mutation-tester "Mutation worktree: $MUT." toolu_r5b "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent for another plugin's agent of a reviewer's name" "$out"
+out=$(tree r6 "$READ" "$REVIEWER" "Axis: correctness. Read worktree: $READ. The session entered it." toolu_r6 "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the session stands in the tree" "$out"
+out=$(tree r6b "$READ" delivery-skills:refute-verifier "Refute the drafts. Tree: $READ. The mutation agent owns $MUT." toolu_r6b "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the brief names the session's tree and another" "$out"
+out=$(tree r6c "$READ" "$REVIEWER" "Axis: tests. The mutation agent owns $MUT; leave it alone." toolu_r6c "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the session stands at the commit of the tree the brief names" "$out"
+out=$(tree r6d "$READ" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/lone-code." toolu_r6d "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where a session in a linked worktree could not enter the tree" "$out"
+NESTED_LISTED=$(as_listed "$R/.claude/worktrees/review-9-read")
+out=$(tree r6e "$READ" "$REVIEWER" "Axis: correctness. Read worktree: $NESTED_LISTED." toolu_r6e "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops a session in a linked worktree sent to a tree it can enter" "$out" "$DENY"
+out=$(tree r6f "$R" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/review-7-gone." toolu_r6f "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the tree's folder is gone" "$out"
+out=$(tree r7 "$R" "$REVIEWER" "Axis: correctness. Review a.txt in $R." toolu_r7 "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the brief names no linked worktree" "$out"
+out=$(tree r7 "$READ" "$REVIEWER" "Axis: correctness. Compare with a.txt in $R." toolu_r7b "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where a session inside a tree sends its agent to the clone" "$out"
+out=$(tree r16 "$R" "$REVIEWER" "Axis: correctness. Start from $READ/a.txt" toolu_r16 "$WORK/t-review.jsonl" '')
+contains "read-tree hook knows a tree from a file the brief names inside it" "$out" "$DENY"
+out=$(tree r16b "$R" "$REVIEWER" "Axis: correctness. Tree: [$READ_LISTED]" toolu_r16b "$WORK/t-review.jsonl" '')
+contains "read-tree hook knows a tree's own path whatever punctuation follows it" "$out" "$DENY"
+out=$(tree_payload r16c "$R" "$REVIEWER" "Axis: correctness. See /tmp/aNULb, then read $READ." toolu_r16c "$WORK/t-review.jsonl" '' \
+  | sed 's/aNULb/a\\u0000b/' | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
+contains "read-tree hook reads past a path it cannot resolve" "$out" "$DENY"
+out=$(tree_payload r17 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r17 "$WORK/t-review.jsonl" '' \
+  | sed 's/"tool_name": "Agent"/"tool_name": "Task"/' | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
+contains "read-tree hook stops the dispatch tool under its other name" "$out" "$DENY"
+out=$(tree r8 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r8 "$WORK/t-review.jsonl" agent-1)
+empty "read-tree hook leaves a subagent's own dispatch alone" "$out"
+out=$(tree r9 "$R" delivery-skills:mutation-tester "Mutation worktree (yours alone): $MUT. Test command: make test." toolu_r9 "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops the mutation agent sent out before the session entered" "$out" "$DENY"
+contains "read-tree hook names the read tree beside the mutation agent's own" "$out" "the read worktree \`$READ_LISTED\`"
+out=$(tree r9b "$R" delivery-skills:mutation-tester "Mutation worktree (yours alone): $TREES/lone-code." toolu_r9b "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent for a mutation agent whose tree has no read tree beside it" "$out"
+out=$(tree r9c "$R" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/lone-code." toolu_r9c "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops a reader sent to that same tree" "$out" "$DENY"
+out=$(tree r10 "$READ" delivery-skills:mutation-tester "Mutation worktree (yours alone): $MUT." toolu_r10 "$WORK/t-review.jsonl" '')
+empty "read-tree hook passes the mutation agent once the session stands in the read tree" "$out"
+if ln -s "$TREES" "$WORK/tree-link" 2>/dev/null && [ -L "$WORK/tree-link" ]; then
+  out=$(tree r11 "$R" "$REVIEWER" "Read worktree: $WORK/tree-link/review-7-read." toolu_r11 "$WORK/t-review.jsonl" '')
+  contains "read-tree hook knows a tree named through a symbolic link" "$out" "$DENY"
+  out=$(tree r11b "$R" "$REVIEWER" "Read worktree: **$WORK/tree-link/review-7-read**." toolu_r11b "$WORK/t-review.jsonl" '')
+  contains "read-tree hook knows it in bold" "$out" "$DENY"
+fi
+
+for conf in conf-instructions conf-nested-instructions conf-local conf-settings conf-servers conf-case; do
+  out=$(tree "r12-$conf" "$R" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/$conf." "toolu_$conf" "$WORK/t-review.jsonl" '')
+  empty "read-tree hook is silent where the tree's configuration differs from the session's ($conf)" "$out"
+done
+mkdir -p "$R/src"
+out=$(tree r12s "$R/src" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/conf-instructions." toolu_r12s "$WORK/t-review.jsonl" '')
+empty "read-tree hook compares the configuration from the repository's top, wherever the session stands in it" "$out"
+out=$(tree r12t "$R/src" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r12t "$WORK/t-review.jsonl" '')
+contains "read-tree hook stops a session standing in a folder of the clone" "$out" "$DENY"
+printf 'Convert at the edge.\n' > "$R/CLAUDE.md"
+out=$(tree r12u "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r12u "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the session runs an uncommitted edit of its configuration" "$out"
+git -C "$R" checkout -q -- CLAUDE.md
+mkdir -p "$READ/.claude" && printf '{}\n' > "$READ/.claude/settings.local.json"
+out=$(tree r12v "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r12v "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the tree holds uncommitted configuration of its own" "$out"
+out=$(tree r12w "$R" delivery-skills:mutation-tester "Mutation worktree (yours alone): $MUT." toolu_r12w "$WORK/t-review.jsonl" '')
+empty "read-tree hook reads the configuration of the tree it names to enter, not only the agent's" "$out"
+rm "$READ/.claude/settings.local.json" && rmdir "$READ/.claude"
+git -C "$R" checkout -q conf-instructions
+out=$(tree r13 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/conf-instructions." toolu_r13 "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the session stands at the commit the tree holds" "$out"
+git -C "$R" checkout -q main 2>/dev/null || git -C "$R" checkout -q master
+
+mkdir -p "$WORK/slow-git"
+printf '#!/bin/sh\nsleep 1\nexec "%s" "$@"\n' "$(command -v git)" > "$WORK/slow-git/git" && chmod +x "$WORK/slow-git/git"
+out=$(tree_payload r18 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r18 "$WORK/t-review.jsonl" '' \
+  | PATH="$WORK/slow-git:$PATH" DELIVERY_SKILLS_TREE_BUDGET=0 TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
+check "read-tree hook exits 0 past its time budget" 0 $?
+empty "read-tree hook does not stop a dispatch past its time budget" "$out"
+
+out=$(printf 'not json' | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
+check "read-tree hook exits 0 on garbage stdin" 0 $?
+empty "read-tree hook prints nothing on garbage stdin" "$out"
+out=$(tree r14 "$WORK" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r14 "$WORK/t-review.jsonl" '')
+empty "read-tree hook is silent where the session stands in no repository" "$out"
+out=$(tree_payload r15 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r15 "$WORK/t-review.jsonl" '' \
+  | TMPDIR="$WORK/blocked-state" "$PY" "$TREE_HOOK")
+check "read-tree hook exits 0 where its stop cannot be recorded" 0 $?
+empty "read-tree hook does not stop a dispatch whose stop it cannot record" "$out"
+
+for tool in Agent Task; do
+  "$PY" -c 'import json, re, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
+    if any("read-tree-unentered.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0 if re.fullmatch(matcher["matcher"], sys.argv[2]) else 1)
+sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
+  check "registration routes $tool to the read-tree hook" 0 $?
+done
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
