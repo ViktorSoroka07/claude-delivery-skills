@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and nineteen hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -279,15 +279,17 @@ instructions alone cannot:
   present; dispatch prompts shrink to the task itself — an axis, the draft or claims
   to refute, the test command — plus worktree, SHA, scope, and the file the report
   goes to.
-- **Nineteen hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
+- **Twenty hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
   are warn-only backstops at the moments a skill is most often skipped: a rule the
   model can rationalize past needs a gate the harness executes; the skill still owns
   the judgment, and none of the ten blocks. The comment rules are the most-relapsed
   discipline in the corpus behind this repo, which is why two of the ten watch them.
   One stops an act once until the skill that owns it is loaded, one stops a
   dispatch whose brief asks its agent for a file the agent cannot write, one stops
-  a review's dispatch until the session stands in the tree it reads, and one
-  refuses a session start that names no model. The other five inject
+  a review's dispatch until the session stands in the tree it reads, one
+  refuses a session start that names no model, and one stops a typed prompt once
+  when it would wake a large session whose prompt cache has expired, with the
+  price. The other five inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
@@ -444,6 +446,24 @@ instructions alone cannot:
     with the plugin. It also makes a fresh conversation's first tool call a load of
     `tracking-open-asks`, since how a message ends is work no request names. The
     text is [`hooks/session-brief.md`](hooks/session-brief.md).
+  - **Cold return** — stops a prompt the person typed, once, when it would wake a
+    session of 150k tokens or more whose prompt cache has expired, and says the
+    price: the whole context written back at the cache-write rate, about twenty
+    times a warm turn for the hour-long cache and twelve for the five-minute one,
+    with every later turn carrying it again, where a fresh session started from the
+    work's hand-over carries a fraction. Anything sent after the stop goes through,
+    so going on costs one more send: the prompt stays in the input box. The last
+    touch of the cache and its lifetime come from the transcript: the last
+    main-thread answer, or request the API did not refuse, since the last
+    compaction, and the lifetime the request asked for. A prompt nobody typed (one
+    opening on a tag or a bracket after the app's reminders, as a background task's
+    notice or another session's note does, or another session's message), a slash
+    command (a path the person typed is not one), a headless or other SDK run and a
+    subagent pass. The stop is remembered per session and pause
+    in the temp folder; where that cannot be written it does not stop, since the
+    prompt sent again would be stopped too. A cache the server drops before its
+    lifetime is out cannot be seen ahead. `DELIVERY_SKILLS_COLD_RETURN_TOKENS` sets
+    the size, and `0` turns it off.
   - **Context meter** — on each prompt past 70% of the context window, injects one
     line naming how far into the window the session has run, so it reaches a seam and
     hands over rather than starting another task. A session has no view of its own
@@ -587,7 +607,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; nineteen hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one refuses a start of another session that names no model, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
 
 ## What a run looks like
 

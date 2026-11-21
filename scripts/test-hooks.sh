@@ -1297,6 +1297,207 @@ contains "context meter gives the start-up line beside the wind-down line" "$ctx
 contains "context meter keeps the wind-down line beside the start-up line" "$ctx" "75% of its context window"
 
 echo
+COLD_HOOK="$ROOT/hooks/cold-return.py"
+CSTATE="$WORK/cold-state"
+mkdir -p "$CSTATE"
+
+# Records stamped relative to now, last line newest: req:AGO[:1h] a request,
+# ans:AGO:TOKENS[:5m] a main-thread answer, side:AGO:TOKENS a subagent's,
+# user:AGO a typed prompt, err:AGO an API error, limit:AGO a usage-limit
+# notice, bare:AGO:TOKENS an answer that wrote nothing, summary a compaction,
+# entry:NAME the entrypoint every later record carries.
+cold_transcript() { # $1 = file, then records oldest first
+  "$PY" -c 'import datetime, json, sys
+now = datetime.datetime.now(datetime.timezone.utc)
+entry = "cli"
+with open(sys.argv[1], "w") as fh:
+    for spec in sys.argv[2:]:
+        kind, *rest = spec.split(":")
+        if kind == "entry":
+            entry = rest[0]
+            continue
+        if kind == "summary":
+            fh.write(json.dumps({"type": "user", "isCompactSummary": True, "entrypoint": entry,
+                                 "message": {"role": "user", "content": "This session is being continued."}}) + "\n")
+            continue
+        stamp = (now - datetime.timedelta(seconds=int(rest[0]))).isoformat().replace("+00:00", "Z")
+        if kind == "err":
+            fh.write(json.dumps({"type": "system", "subtype": "api_error", "timestamp": stamp}) + "\n")
+        elif kind == "limit":
+            fh.write(json.dumps({"type": "assistant", "timestamp": stamp, "isApiErrorMessage": True,
+                                 "error": "rate_limit", "message": {"usage": {"input_tokens": 0}}}) + "\n")
+        elif kind == "bare":
+            fh.write(json.dumps({"type": "assistant", "timestamp": stamp, "entrypoint": entry,
+                                 "message": {"usage": {"input_tokens": int(rest[1])}}}) + "\n")
+        elif kind == "user":
+            fh.write(json.dumps({"type": "user", "timestamp": stamp, "entrypoint": entry,
+                                 "message": {"role": "user", "content": "go on"}}) + "\n")
+        elif kind == "req":
+            ttl = {"ttl": "1h"} if rest[1:] == ["1h"] else {}
+            fh.write(json.dumps({"type": "api-request", "timestamp": stamp, "cacheControl": [
+                {"path": ["system", 1], "value": dict(type="ephemeral", **ttl)},
+                {"path": ["messages", 3], "value": dict(type="ephemeral", **ttl)}]}) + "\n")
+        else:
+            part = "ephemeral_5m_input_tokens" if rest[2:] == ["5m"] else "ephemeral_1h_input_tokens"
+            fh.write(json.dumps({"type": "assistant", "timestamp": stamp, "entrypoint": entry,
+                                 "isSidechain": kind == "side", "message": {"usage": {
+                "input_tokens": 2, "cache_read_input_tokens": int(rest[1]) - 1002,
+                "cache_creation_input_tokens": 1000, "cache_creation": {part: 1000}}}}) + "\n")' "$@"
+}
+
+cold() { # $1 = session, $2 = transcript, $3 = prompt; extra environment through the caller
+  "$PY" -c 'import json, sys
+print(json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": sys.argv[1],
+                  "transcript_path": sys.argv[2], "prompt": sys.argv[3]}))' "$1" "$2" "$3" \
+    | env -u DELIVERY_SKILLS_COLD_RETURN_TOKENS -u CLAUDE_CODE_ENTRYPOINT TMPDIR="$CSTATE" "$PY" "$COLD_HOOK" 2>/dev/null
+}
+
+reason_of() { printf '%s' "$1" | "$PY" -c 'import json, sys; d = json.load(sys.stdin); assert d["decision"] == "block"; print(d["reason"])' 2>/dev/null; }
+
+# 21g. Cold-return hook: the person's prompt to a session of 150k tokens or
+#      more whose prompt cache has expired is stopped once with the price;
+#      anything sent after the stop passes, so going on costs one more send.
+#      Every silent path is a prompt the person sent at full price unwarned,
+#      or one nobody can send again, so each is asserted as tightly as the stop.
+printf '' | "$PY" "$COLD_HOOK" >/dev/null 2>&1
+check "cold-return hook fails open on empty stdin" 0 $?
+
+cold_transcript "$WORK/cold-hour.jsonl" req:10230:1h ans:10220:200000
+out=$(cold c1 "$WORK/cold-hour.jsonl" "Proceed")
+why=$(reason_of "$out")
+check "cold-return hook stops a typed prompt to a large session past its cache" 0 $?
+contains "cold-return hook names the context it would write back" "$why" "200k tokens"
+contains "cold-return hook names how long the session has been idle" "$why" "idle for 2h 50m"
+contains "cold-return hook names the cache's lifetime" "$why" "past the hour its prompt cache lasts"
+contains "cold-return hook prices the write against a warm turn" "$why" "about 20 times"
+contains "cold-return hook offers the fresh session from the hand-over" "$why" "hand-over on disk"
+contains "cold-return hook says the prompt sent again goes through" "$why" "send the prompt again"
+contains "cold-return hook names its off switch" "$why" "DELIVERY_SKILLS_COLD_RETURN_TOKENS"
+out=$(cold c1 "$WORK/cold-hour.jsonl" "Proceed")
+empty "cold-return hook lets the same prompt through when sent again" "$out"
+out=$(cold c1 "$WORK/cold-hour.jsonl" "Something else")
+empty "cold-return hook stops a pause once, whatever is sent after" "$out"
+out=$(cold c2 "$WORK/cold-hour.jsonl" "Proceed")
+contains "cold-return hook keeps each session's pause apart" "$out" '"block"'
+
+cold_transcript "$WORK/cold-warm.jsonl" req:1800:1h ans:1790:200000
+out=$(cold c3 "$WORK/cold-warm.jsonl" "Proceed")
+empty "cold-return hook is silent while the hour-long cache is warm" "$out"
+
+cold_transcript "$WORK/cold-five.jsonl" req:610 ans:600:200000:5m
+why=$(reason_of "$(cold c4 "$WORK/cold-five.jsonl" "Proceed")")
+contains "cold-return hook reads a request with no lifetime as five minutes" "$why" "past the five minutes"
+contains "cold-return hook prices the five-minute write" "$why" "about 12 times"
+contains "cold-return hook names an idle span under the hour in minutes" "$why" "idle for 10m"
+cold_transcript "$WORK/cold-days.jsonl" req:180010:1h ans:180000:200000
+why=$(reason_of "$(cold c22 "$WORK/cold-days.jsonl" "Proceed")")
+contains "cold-return hook names an idle span past a day in days" "$why" "idle for 2d 2h"
+
+# A request that left no answer still read the cache, and an answer read on
+# its own carries the lifetime it was written with.
+cold_transcript "$WORK/cold-refreshed.jsonl" ans:7300:200000 req:900:1h
+out=$(cold c5 "$WORK/cold-refreshed.jsonl" "Proceed")
+empty "cold-return hook counts a request with no answer as a touch of the cache" "$out"
+cold_transcript "$WORK/cold-answers.jsonl" ans:7300:200000
+why=$(reason_of "$(cold c6 "$WORK/cold-answers.jsonl" "Proceed")")
+contains "cold-return hook reads the lifetime off the answer where no request was kept" "$why" "past the hour"
+
+cold_transcript "$WORK/cold-five-answers.jsonl" ans:600:200000:5m
+why=$(reason_of "$(cold c18 "$WORK/cold-five-answers.jsonl" "Proceed")")
+contains "cold-return hook reads a five-minute write off the answer" "$why" "past the five minutes"
+# Overage drops a session to the five-minute cache mid-way: the newest
+# request's lifetime holds, not the one an older answer was written with.
+cold_transcript "$WORK/cold-dropped.jsonl" req:7300:1h ans:7290:200000 req:600
+why=$(reason_of "$(cold c19 "$WORK/cold-dropped.jsonl" "Proceed")")
+contains "cold-return hook reads the newest request's lifetime over an older answer's" "$why" "past the five minutes"
+
+# A prompt whose request left no answer sits between the last answer and the
+# newest touch, and its record names the entrypoint before any usage is read.
+cold_transcript "$WORK/cold-unanswered.jsonl" ans:7300:200000 user:7295 req:7290:1h
+out=$(cold c21 "$WORK/cold-unanswered.jsonl" "Proceed")
+contains "cold-return hook reads the context past a prompt whose request left no answer" "$out" "200k tokens"
+
+# A request the API refused, with an error or a usage-limit notice, read nothing.
+cold_transcript "$WORK/cold-refused.jsonl" req:7300:1h ans:7290:200000 req:600:1h err:590
+out=$(cold c27 "$WORK/cold-refused.jsonl" "Proceed")
+contains "cold-return hook does not count a request refused with an error" "$out" '"block"'
+cold_transcript "$WORK/cold-limited.jsonl" req:7300:1h ans:7290:200000 req:600:1h limit:590
+out=$(cold c28 "$WORK/cold-limited.jsonl" "Proceed")
+contains "cold-return hook does not count a request refused at the usage limit" "$out" '"block"'
+cold_transcript "$WORK/cold-retried.jsonl" req:7300:1h ans:7290:200000 req:1000:1h req:600:1h err:590
+out=$(cold c30 "$WORK/cold-retried.jsonl" "Proceed")
+empty "cold-return hook still counts the request before a refused one" "$out"
+cold_transcript "$WORK/cold-bare.jsonl" bare:600:200000
+why=$(reason_of "$(cold c29 "$WORK/cold-bare.jsonl" "Proceed")")
+contains "cold-return hook takes five minutes where no record names a lifetime" "$why" "past the five minutes"
+
+cold_transcript "$WORK/cold-edge.jsonl" req:7300:1h ans:7290:150000
+out=$(cold c20 "$WORK/cold-edge.jsonl" "Proceed")
+contains "cold-return hook stops at exactly its size" "$out" '"block"'
+cold_transcript "$WORK/cold-small.jsonl" req:7300:1h ans:7290:100000
+out=$(cold c7 "$WORK/cold-small.jsonl" "Proceed")
+empty "cold-return hook is silent below its size" "$out"
+out=$(printf '{"session_id":"c8","transcript_path":"%s","prompt":"Proceed"}' "$WORK/cold-small.jsonl" \
+  | TMPDIR="$CSTATE" DELIVERY_SKILLS_COLD_RETURN_TOKENS=90000 "$PY" "$COLD_HOOK" 2>/dev/null)
+contains "cold-return hook follows its size from the environment" "$out" '"block"'
+out=$(printf '{"session_id":"c9","transcript_path":"%s","prompt":"Proceed"}' "$WORK/cold-hour.jsonl" \
+  | TMPDIR="$CSTATE" DELIVERY_SKILLS_COLD_RETURN_TOKENS=0 "$PY" "$COLD_HOOK" 2>/dev/null)
+empty "cold-return hook is off at size 0" "$out"
+
+for notice in '<task-notification> <task-id>b1</task-id>' '[SYSTEM NOTIFICATION - NOT USER INPUT] done' \
+    'Another Claude session sent a message: go' '<side-sessions-event>None of the sessions' \
+    '<ci-monitor-event>checks failed' 'I hit my usage limit while you were working' '/clear' \
+    '/model haiku' '[Cross-session delivery notice] delivered' '<run> task: x' '[tool] A pull request was created' \
+    '' '<system-reminder> only a reminder </system-reminder>' \
+    '<system-reminder> noted </system-reminder> <task-notification> done'; do
+  out=$(cold c10 "$WORK/cold-hour.jsonl" "$notice")
+  empty "cold-return hook lets through a prompt nobody typed: ${notice%% *}" "$out"
+done
+out=$(cold c23 "$WORK/cold-hour.jsonl" '/Users/me/notes.md what is in here?')
+contains "cold-return hook stops a typed prompt that opens on a path" "$out" '"block"'
+out=$(cold c11 "$WORK/cold-hour.jsonl" '<system-reminder> A session you started finished. </system-reminder> Yes, open both')
+contains "cold-return hook reads past the reminders the app puts ahead of a typed prompt" "$out" '"block"'
+
+cold_transcript "$WORK/cold-headless.jsonl" entry:sdk-cli req:7300:1h ans:7290:200000
+out=$(cold c12 "$WORK/cold-headless.jsonl" "Proceed")
+empty "cold-return hook lets a headless run through" "$out"
+cold_transcript "$WORK/cold-sdk.jsonl" entry:sdk-ts req:7300:1h ans:7290:200000
+out=$(cold c24 "$WORK/cold-sdk.jsonl" "Proceed")
+empty "cold-return hook lets any SDK run through" "$out"
+out=$(printf '{"session_id":"c25","transcript_path":"%s","prompt":"Proceed"}' "$WORK/cold-hour.jsonl" \
+  | TMPDIR="$CSTATE" CLAUDE_CODE_ENTRYPOINT=sdk-cli "$PY" "$COLD_HOOK" 2>/dev/null)
+empty "cold-return hook lets a headless resume of an interactive session through" "$out"
+out=$(printf '{"session_id":"c13","agent_id":"a1","transcript_path":"%s","prompt":"Proceed"}' "$WORK/cold-hour.jsonl" \
+  | TMPDIR="$CSTATE" "$PY" "$COLD_HOOK" 2>/dev/null)
+empty "cold-return hook leaves a subagent's prompt alone" "$out"
+
+# A compaction leaves the context its summary replaced above it, and a
+# subagent's turns land in the same file without touching this session's cache.
+cold_transcript "$WORK/cold-compacted.jsonl" req:7300:1h ans:7290:200000 summary
+out=$(cold c14 "$WORK/cold-compacted.jsonl" "Proceed")
+empty "cold-return hook reads no context from before a compaction" "$out"
+cold_transcript "$WORK/cold-after.jsonl" req:7300:1h ans:7290:200000 summary ans:7000:160000
+out=$(cold c26 "$WORK/cold-after.jsonl" "Proceed")
+contains "cold-return hook reads the context written after a compaction" "$out" "160k tokens"
+cold_transcript "$WORK/cold-side.jsonl" req:7300:1h ans:7290:200000 side:60:30000
+out=$(cold c15 "$WORK/cold-side.jsonl" "Proceed")
+contains "cold-return hook reads past a subagent's turns" "$out" "200k tokens"
+
+out=$(cold c16 "$WORK/no-such.jsonl" "Proceed")
+empty "cold-return hook is silent without a transcript" "$out"
+mkdir -p "$WORK/cold-blocked"
+printf 'x' > "$WORK/cold-blocked/delivery-skills-cold"
+out=$(printf '{"session_id":"c17","transcript_path":"%s","prompt":"Proceed"}' "$WORK/cold-hour.jsonl" \
+  | TMPDIR="$WORK/cold-blocked" "$PY" "$COLD_HOOK" 2>/dev/null)
+check "cold-return hook exits 0 where its stop cannot be recorded" 0 $?
+empty "cold-return hook does not stop a prompt whose stop it cannot record" "$out"
+
+"$PY" -c 'import json, sys
+hooks = json.load(open(sys.argv[1]))["hooks"]["UserPromptSubmit"][0]["hooks"]
+sys.exit(0 if "cold-return.py" in hooks[0]["command"] else 1)' "$ROOT/hooks/hooks.json"
+check "registration runs the cold-return hook first at each prompt" 0 $?
+
+echo
 POLL_HOOK="$ROOT/hooks/poll-watch.py"
 poll_mark="each check costs a whole-context turn"
 
