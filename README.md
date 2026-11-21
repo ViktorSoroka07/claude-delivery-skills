@@ -437,7 +437,23 @@ instructions alone cannot:
     tokens, it speaks once per compaction phase on the prompt after a turn that
     pushed, handed a push over as a `! git push` line or opened a pull request:
     every turn re-reads the whole context, so that durable point is where to write
-    the next phase's brief and compact.
+    the next phase's brief and compact. At the prompt after the first turn
+    that made a call it also reports what loaded before the first message, when the
+    part this setup adds on top of Claude Code's own exceeds 20k tokens (a tenth of
+    the default window, kept as a fixed size because every turn re-reads it whatever
+    the window), naming the three largest parts: an instruction file by its path,
+    the skill list (counted whole, the few skills Claude Code bundles among it,
+    which its record does not tell apart), an MCP server (its tool schemas, its
+    instructions and the names of its deferred tools as one part), a SessionStart
+    hook's text. It waits for that turn because none of that is in the transcript
+    before the first call writes it - a local command, or a prompt interrupted
+    before its call, is no turn - and the figures come from that call: its exact
+    token count, each part's share of the text it sent. A load that stays over budget is not reported
+    in every session: the line comes back once the load grows by a tenth, or
+    after a week, from a record in the plugin's data folder (or
+    `~/.local/state/delivery-skills/`). It says nothing where the first call's
+    usage or request shape was not kept. `DELIVERY_SKILLS_STARTUP_BUDGET` sets the
+    budget in tokens, and `0` turns the line off.
   - **Poll watch** — after a forge query (`gh`, `az` or `glab`) answers with a pending
     state - `in_progress`, `queued`, `pending` - for the third time running, injects
     one line beside the result, once per compaction phase: every turn re-reads the

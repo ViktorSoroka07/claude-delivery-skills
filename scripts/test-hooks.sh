@@ -912,7 +912,13 @@ meter_payload() { # $1 = transcript path
 # Every percentage below is a percentage of a window, and the hook takes that
 # window from the environment: run with the operator's own value set, these
 # cases assert one number and measure another. Each run pins its own.
-meter() { env DELIVERY_SKILLS_CONTEXT_WINDOW="${1:-200000}" "$PY" "$METER_HOOK"; }
+# The start-up line keeps a record of when it last spoke, and reads its budget
+# from the environment too: each run pins both, so no case writes the
+# operator's record or reads the operator's budget.
+meter() {
+  env -u DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_CONTEXT_WINDOW="${1:-200000}" \
+    CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK"
+}
 
 usage_line() { # $1 = input tokens, $2 = cache-read tokens
   printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s}}}\n' "$1" "$2"
@@ -1074,6 +1080,221 @@ lacks "context meter gives no cost line inside the wind-down band" "$ctx" "$cost
 
 ctx=$(context_of "$(meter_payload "$WORK/seam.jsonl" | meter 2>/dev/null)")
 lacks "context meter gives no cost line past a window it assumed too small" "$ctx" "$cost_mark"
+
+# 21e. Context meter's start-up line: at the prompt after the first turn that
+#      made a call - nothing of the start-up load is in the transcript before
+#      it - when what the setup loads on top of Claude Code's own is over a
+#      budget, naming the three largest parts. It comes back only on a tenth's
+#      growth or after a week, from a record kept outside the repository, and
+#      stays silent wherever the first call's shape or usage is missing.
+cat > "$WORK/startup.py" <<'EOF'
+import json, os, sys
+out, opts = sys.argv[1], json.loads(sys.argv[2] if len(sys.argv) > 2 else "{}")
+cwd, home = opts.get("cwd", "/work/app"), os.path.expanduser("~")
+files = opts.get("files", {"/work/app/CLAUDE.md": 9000, home + "/.claude/CLAUDE.md": 6000})
+system = [{"type": "text", "text": "s" * 3000}]
+mcp_name = opts.get("mcp_name", "shop")
+tools = [{"name": "Bash", "description": "b" * 4000},
+         {"name": "mcp__%s__search" % mcp_name.replace(".", "_"), "description": "m" * opts.get("mcp", 1000)}]
+def att(kind, shown, **rest):
+    return {"type": "attachment", "isSidechain": False, "cwd": cwd,
+            "attachment": dict(type=kind, **rest), "rendered": [{"content": shown}]}
+said = "go " * 700
+content = said
+if opts.get("image"):
+    content = [{"type": "text", "text": said}, {"type": "image", "source": {"type": "base64", "data": "A" * 600000}}]
+prompt = {"type": "user", "promptId": "p1", "cwd": cwd, "message": {"role": "user", "content": content}}
+records = [att("hook_additional_context", "x" * 1500, hookEvent="SessionStart", content=["You have superpowers " + "h" * 1479])]
+if opts.get("plain_hook"):
+    records.append(att("hook_success", "y" * 9000, hookEvent="SessionStart", stdout=opts.get("plain_text", "Plain hook says hello ") + "y" * 9478))
+    records.append(att("hook_success", "", hookEvent="SessionStart", stdout=json.dumps({"hookSpecificOutput": {"additionalContext": "z" * 30000}})))
+if opts.get("first_local"):
+    records.append({"type": "user", "promptId": "p0", "message": {"role": "user", "content": "<command-name>/model</command-name>"}})
+records.append(prompt)
+if opts.get("pad"):
+    records.insert(0, {"type": "user", "isMeta": True, "pad": "p" * opts["pad"]})
+if opts.get("sidechain"):
+    records.append({"type": "assistant", "isSidechain": True, "message": {"usage": {"input_tokens": 900}}})
+entries = [{"path": p, "type": "AutoMem" if p.endswith("MEMORY.md") else "Project", "content": "c" * n} for p, n in files.items()]
+records.append(att("instructions", "i" * sum(files.values()), files=entries))
+records.append(att("skill_listing", "k" * 5000, skillCount=12))
+records.append(att("mcp_instructions_delta", "d" * 2000, addedNames=[mcp_name], addedBlocks=["d" * 2000]))
+if opts.get("deferred"):
+    records.append(att("deferred_tools_delta", "n" * 7000, addedNames=["Read", "mcp__%s__fetch" % mcp_name], addedLines=["n" * 1000, "n" * 6000]))
+records.append(att("agent_listing_delta", "a" * 900, addedTypes=["Explore", "mine"], builtInTypes=["Explore"], addedLines=["a" * 600, "a" * 300]))
+records.append(att("output_style_instructions", "o" * 450, style={"name": "Terse", "prompt": "o" * 400}))
+records.append(att("environment", "e" * 700))
+if opts.get("error_first"):
+    records.append({"type": "api-request-shape", "shape": {"system": [], "tools": []}})
+if not opts.get("no_shape"):
+    records.append({"type": "api-request-shape", "shape": {"system": system, "tools": tools}})
+sent = len(json.dumps(system)) + sum(len(json.dumps(t)) for t in tools) + sum(len(r["rendered"][0]["content"]) for r in records if "rendered" in r)
+if opts.get("error_first"):
+    records.append({"type": "assistant", "isApiErrorMessage": True, "message": {"model": "<synthetic>", "usage": {"input_tokens": 0, "cache_read_input_tokens": 0}, "content": [{"type": "text", "text": "Login expired"}]}})
+if not opts.get("no_usage"):
+    spoken = len(said) + sum(len(r["message"]["content"]) for r in records if r.get("promptId") == "p0")
+    cached = (sent + spoken) // 2 if opts.get("cached") else 0
+    records.append({"type": "assistant", "uuid": "a1", "message": {"usage": {"input_tokens": sent + spoken - 2 * cached, "cache_read_input_tokens": cached, "cache_creation_input_tokens": cached}}})
+    records.append({"type": "user", "promptId": "p1", "message": {"content": [{"type": "tool_result", "content": "ok"}]}})
+for later in range(opts.get("later", 0)):
+    records.append({"type": "user", "promptId": "p%d" % (later + 2), "message": {"role": "user", "content": "more"}})
+    if opts.get("later_calls"):
+        records.append({"type": "assistant", "message": {"usage": {"input_tokens": 50000, "cache_read_input_tokens": 0}}})
+if opts.get("usage_after"):
+    records.append({"type": "assistant", "message": {"usage": {"input_tokens": opts["usage_after"], "cache_read_input_tokens": 0}}})
+with open(out, "w") as fh:
+    for r in records:
+        fh.write(json.dumps(r) + "\n")
+EOF
+startup() { "$PY" "$WORK/startup.py" "$@"; }
+fresh_record() { rm -f "$WORK/meter-data/startup-load.json"; }
+start_mark="before its first message"
+
+startup "$WORK/start.jsonl"
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)")
+contains "context meter's start-up line speaks at the prompt after the first turn" "$ctx" "$start_mark"
+contains "context meter's start-up line names the load before the first message, the message left out" "$ctx" "loaded 33.7k tokens"
+contains "context meter's start-up line names what the setup adds, the output style among it" "$ctx" "25.2k of them are what this setup adds"
+contains "context meter's start-up line names the budget" "$ctx" "the 20.0k the meter budgets"
+contains "context meter's start-up line names the largest part first, relative to the session's folder" "$ctx" "The largest parts: ./CLAUDE.md 9.0k, ~/.claude/CLAUDE.md 6.0k, the skill list (12 skills) 5.0k."
+contains "context meter's start-up line names the off switch" "$ctx" "0 turns this line off"
+lacks "context meter's start-up line reports no growth on its first report" "$ctx" "up from"
+kept=0; test -f "$WORK/meter-data/startup-load.json" || kept=1
+check "context meter's start-up line keeps its record in the plugin's data folder" 0 "$kept"
+
+out=$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)
+empty "context meter gives the start-up line once" "$out"
+
+printf '{"tokens": 24000, "at": %s}' "$(date +%s)" > "$WORK/meter-data/startup-load.json"
+out=$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)
+empty "context meter stays silent on a start-up load grown less than a tenth" "$out"
+
+printf '{"tokens": 20000, "at": %s}' "$(date +%s)" > "$WORK/meter-data/startup-load.json"
+ctx=$(context_of "$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)")
+contains "context meter gives the start-up line again on a tenth's growth, naming the last figure" "$ctx" "up from 20.0k when it was last reported"
+
+printf '{"tokens": 26000, "at": %s}' "$(( $(date +%s) - 8 * 24 * 3600 ))" > "$WORK/meter-data/startup-load.json"
+ctx=$(context_of "$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)")
+contains "context meter gives the start-up line again after a week" "$ctx" "$start_mark"
+lacks "context meter's weekly start-up line claims no growth" "$ctx" "up from"
+
+printf '{"tokens": 26000, "at": %s}' "$(( $(date +%s) - 6 * 24 * 3600 ))" > "$WORK/meter-data/startup-load.json"
+out=$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)
+empty "context meter stays silent within the week" "$out"
+
+startup "$WORK/start-mcp.jsonl" '{"mcp": 20000}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-mcp.jsonl" | meter 2>/dev/null)")
+contains "context meter counts an MCP server's tools and instructions as one part" "$ctx" "The largest parts: MCP server shop 22.0k"
+
+startup "$WORK/start-memory.jsonl" '{"files": {"/work/app/CLAUDE.md": 9000, "/keep/memory/MEMORY.md": 12000}}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-memory.jsonl" | meter 2>/dev/null)")
+contains "context meter names the memory index as such" "$ctx" "The largest parts: the memory index (MEMORY.md) 12.0k, ./CLAUDE.md 9.0k"
+
+startup "$WORK/start-side.jsonl" '{"sidechain": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-side.jsonl" | meter 2>/dev/null)")
+contains "context meter takes the first call from the session's own thread, not a subagent's" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-cached.jsonl" '{"cached": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-cached.jsonl" | meter 2>/dev/null)")
+contains "context meter counts what the first call read from and wrote to the cache" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-heavy.jsonl" '{"pad": 5000000}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-heavy.jsonl" | meter 2>/dev/null)")
+contains "context meter reaches a first call that megabytes of records precede" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-padded.jsonl" '{"pad": 16800000}'
+fresh_record
+out=$(meter_payload "$WORK/start-padded.jsonl" | meter 2>/dev/null)
+empty "context meter reads no further than the head for the first call" "$out"
+
+startup "$WORK/start-small.jsonl" '{"files": {"/work/app/CLAUDE.md": 500}}'
+fresh_record
+out=$(meter_payload "$WORK/start-small.jsonl" | meter 2>/dev/null)
+empty "context meter stays silent on a start-up load under the budget" "$out"
+kept=0; test -f "$WORK/meter-data/startup-load.json" || kept=1
+check "context meter keeps no record where it said nothing" 1 "$kept"
+
+out=$(meter_payload "$WORK/start.jsonl" | env DELIVERY_SKILLS_STARTUP_BUDGET=0 CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK" 2>/dev/null)
+empty "context meter's start-up line is off at a budget of 0" "$out"
+out=$(meter_payload "$WORK/start.jsonl" | env DELIVERY_SKILLS_STARTUP_BUDGET=-1 CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK" 2>/dev/null)
+empty "context meter's start-up line is off at a negative budget" "$out"
+
+ctx=$(context_of "$(meter_payload "$WORK/start.jsonl" | env DELIVERY_SKILLS_STARTUP_BUDGET=5000 CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK" 2>/dev/null)")
+contains "context meter's start-up line follows the budget override" "$ctx" "the 5.0k the meter budgets"
+
+startup "$WORK/start-later.jsonl" '{"later": 1, "later_calls": true}'
+fresh_record
+out=$(meter_payload "$WORK/start-later.jsonl" | meter 2>/dev/null)
+empty "context meter gives no start-up line once a later turn has made a call" "$out"
+
+startup "$WORK/start-local.jsonl" '{"later": 1}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-local.jsonl" | meter 2>/dev/null)")
+contains "context meter gives the start-up line past a later prompt that made no call" "$ctx" "$start_mark"
+
+startup "$WORK/start-first-local.jsonl" '{"first_local": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-first-local.jsonl" | meter 2>/dev/null)")
+contains "context meter measures the first call where the first prompt made none" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-error.jsonl" '{"error_first": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-error.jsonl" | meter 2>/dev/null)")
+contains "context meter skips the placeholder an API error leaves, and takes the shape of the call that ran" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-image.jsonl" '{"image": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-image.jsonl" | meter 2>/dev/null)")
+contains "context meter does not count an image's encoded bytes in the first message" "$ctx" "loaded 33.7k tokens"
+
+startup "$WORK/start-mcp-name.jsonl" '{"mcp_name": "shop.example", "mcp": 20000, "deferred": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-mcp-name.jsonl" | meter 2>/dev/null)")
+contains "context meter takes an MCP server's tools, instructions and deferred names as one part" "$ctx" "The largest parts: MCP server shop_example 28.1k"
+
+startup "$WORK/start-plain-hook.jsonl" '{"plain_hook": true}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-plain-hook.jsonl" | meter 2>/dev/null)")
+contains "context meter counts a SessionStart hook's plain output, not its JSON" "$ctx" "The largest parts: SessionStart hook text \"Plain hook says hello...\" 9.5k, ./CLAUDE.md 9.0k, ~/.claude/CLAUDE.md 6.0k"
+
+startup "$WORK/start-unbroken.jsonl" '{"plain_hook": true, "plain_text": ""}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-unbroken.jsonl" | meter 2>/dev/null)")
+contains "context meter cuts short the opening of a hook text that runs on unbroken" "$ctx" "The largest parts: SessionStart hook text \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy...\" 9.5k, ./CLAUDE.md 9.0k"
+
+startup "$WORK/start-root.jsonl" '{"cwd": "/", "files": {"/srv/app/CLAUDE.md": 22000}}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-root.jsonl" | meter 2>/dev/null)")
+contains "context meter names a file by its whole path when the session's folder is the root" "$ctx" "The largest parts: /srv/app/CLAUDE.md 22.0k"
+
+startup "$WORK/start-nousage.jsonl" '{"no_usage": true}'
+out=$(meter_payload "$WORK/start-nousage.jsonl" | meter 2>/dev/null)
+empty "context meter gives no start-up line before the first call writes usage" "$out"
+
+startup "$WORK/start-noshape.jsonl" '{"no_shape": true}'
+out=$(meter_payload "$WORK/start-noshape.jsonl" | meter 2>/dev/null)
+empty "context meter gives no start-up line where the first call's shape was not kept" "$out"
+
+: > "$WORK/meter-data-file"
+out=$(meter_payload "$WORK/start.jsonl" | env -u DELIVERY_SKILLS_STARTUP_BUDGET CLAUDE_PLUGIN_DATA="$WORK/meter-data-file" "$PY" "$METER_HOOK" 2>/dev/null)
+empty "context meter gives no start-up line whose record it cannot keep" "$out"
+
+mkdir -p "$WORK/meter-home"
+out=$(meter_payload "$WORK/start.jsonl" | env -u DELIVERY_SKILLS_STARTUP_BUDGET -u CLAUDE_PLUGIN_DATA HOME="$WORK/meter-home" "$PY" "$METER_HOOK" 2>/dev/null)
+kept=0; test -f "$WORK/meter-home/.local/state/delivery-skills/startup-load.json" || kept=1
+check "context meter keeps the record under the home's state folder outside a plugin" 0 "$kept"
+
+startup "$WORK/start-band.jsonl" '{"usage_after": 150000}'
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start-band.jsonl" | meter 2>/dev/null)")
+contains "context meter gives the start-up line beside the wind-down line" "$ctx" "$start_mark"
+contains "context meter keeps the wind-down line beside the start-up line" "$ctx" "75% of its context window"
 
 echo
 POLL_HOOK="$ROOT/hooks/poll-watch.py"

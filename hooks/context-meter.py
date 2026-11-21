@@ -21,6 +21,10 @@ Below the wind-down band, a session past a fixed size whose last turn pushed,
 handed a push over or opened a request is told once per phase what each turn
 now costs: every turn re-reads the whole context, and that turn is the point
 where the work is durable enough to write a brief and compact.
+
+At the prompt after the first turn that made a call, the hook also says how
+much the setup loaded before that turn, when it is over a budget
+(`startup_load` has the measure and the rule for when it comes back).
 """
 import json
 import os
@@ -30,6 +34,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
 from transcript import phase, told  # noqa: E402
+import startup_load  # noqa: E402
 
 DEFAULT_WINDOW = 200000
 THRESHOLD = 0.70
@@ -141,11 +146,18 @@ def main():
     elif tokens >= COST_TOKENS and last_turn_is_a_seam(path) and not told(path, COST_MARK):
         context = COST % thousands(tokens)
     else:
+        context = None
+    try:
+        start = startup_load.report(path)
+    except Exception:
+        start = None
+    said = [text for text in (start, context) if text]
+    if not said:
         return
     sys.stdout.write(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",
-            "additionalContext": context,
+            "additionalContext": "\n\n".join(said),
         }
     }))
 
