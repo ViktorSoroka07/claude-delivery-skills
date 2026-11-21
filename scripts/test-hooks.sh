@@ -81,8 +81,16 @@ commit_payload() { # $1 = command (no quotes/backslashes)
   printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"
 }
 
-land_payload() { # $1 = command (no quotes/backslashes)
-  printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"
+land_payload() { # $1 = command (no quotes/backslashes); the run is said to have taken five seconds
+  printf '{"tool_name":"Bash","tool_input":{"command":"%s"},"duration_ms":5000}' "$1"
+}
+
+land_fresh() { # $1 = repository, $2 = the branch the merge records (default feature/x): a new commit of it lands on the repository's main (master where no main exists) now, through the reflog entry a fast-forward merge writes, the work tree untouched
+  d=main
+  git -C "$1" rev-parse -q --verify refs/heads/main >/dev/null || d=master
+  c=$(git -C "$1" commit-tree -p "refs/heads/$d" -m next "refs/heads/$d^{tree}") || exit 9
+  git -C "$1" update-ref "refs/heads/${2:-feature/x}" "$c"
+  git -C "$1" update-ref -m "merge ${2:-feature/x}: Fast-forward" "refs/heads/$d" "$c"
 }
 
 # 1. Both hooks survive garbage stdin - the fail-open path. A broken import
@@ -225,15 +233,18 @@ check "landing hook fires on the second forge CLI" 2 $?
 land_payload 'az repos pr update --id 5 --status completed' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires on the third forge CLI" 2 $?
 
-# 15. Landing hook: a local merge fires from the default branch and stays quiet
-#     from a feature branch - the same command there syncs the target in.
+# 15. Landing hook: a local merge fires where it moved the default branch and
+#     stays quiet from a feature branch - the same command there syncs the
+#     target in. Each firing row first lands the branch the way the command
+#     would have (land_fresh); the hook reads only what the repository recorded.
 mkrepo t15
 printf 'x = 1\n' > f.py
 git add f.py
 git commit -qm init
+land_fresh "$WORK/t15"
 land_payload 'git merge feature/x' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires on a local merge from the default branch" 2 $?
-git checkout -q -b feature/x
+git checkout -q feature/x
 land_payload 'git merge origin/main' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet syncing the target into a feature branch" 0 $?
 
@@ -247,6 +258,7 @@ land_payload 'git merge --abort' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook ignores an aborted merge" 0 $?
 land_payload 'test -d .git/rebase-merge && echo rebasing' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook does not read a path through .git as a merge" 0 $?
+land_fresh "$WORK/t15"
 land_payload 'git --no-pager -C . merge feature/x' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a merge behind git's own options" 2 $?
 
@@ -273,7 +285,7 @@ land_at() { # $1 = command, $2 = the directory its record says it started in (''
   "$PY" - "$1" "$2" "${3:-}" "$WORK/t17a-session" "${4:-}" <<'EOF'
 import json, os, sys
 command, start, agent, base, earlier = sys.argv[1:]
-payload = {"tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": "toolu_land"}
+payload = {"tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": "toolu_land", "duration_ms": 5000}
 if start:
     call = {"type": "assistant", "cwd": start, "message": {"content": [
         {"type": "tool_use", "id": "toolu_land", "name": "Bash", "input": {"command": command}}]}}
@@ -302,71 +314,347 @@ mkrepo t17a-feature
 git commit -q --allow-empty -m init
 git checkout -q -b feature/y
 cd "$WORK/t17a-default" || exit 9
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-feature && git merge -q --no-edit main" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a merge cd'd into a repository on a feature branch" 0 $?
+land_fresh "$WORK/t17a-default"
 land_payload "git -C $WORK/t17a-feature merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a merge -C'd into a repository on a feature branch" 0 $?
+land_fresh "$WORK/t17a-default"
+(cd "$WORK/t17a-default" && land_payload "git -C $WORK/t17a-feature merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null)
+check "landing hook reads a merge -C'd elsewhere there alone, not where the command started" 0 $?
+land_fresh "$WORK/t17a-default"
 # shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
 land_payload 'cd $TMPDIR/scratch && git merge main' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet where the merge's directory cannot be told" 0 $?
+land_fresh "$WORK/t17a-default"
 land_at '(cd ../t17a-feature && git merge main)' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a merge behind a directory change it cannot follow" 0 $?
+land_fresh "$WORK/t17a-default"
 land_at 'pushd ../t17a-feature && git merge main' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a merge after a pushd" 0 $?
+land_fresh "$WORK/t17a-default"
 # shellcheck disable=SC2016  # as above
 land_at 'cd $TMPDIR/scratch && git merge main' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a directory it cannot tell, even knowing where the command started" 0 $?
 cd "$WORK/t17a-feature" || exit 9
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-default && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires on a merge cd'd into a repository on its default branch" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires on a merge -C'd into a repository on its default branch" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "git merge origin/main; git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires when a later merge in the command lands" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-default; git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a cd's directory without the semicolon that ends it" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-default&&git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a cd's directory up to the operator that ends it" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "git -C $WORK -C t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook applies every -C of the merge in order" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-feature || cd $WORK/t17a-default; git merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet behind a cd that may not have run" 0 $?
+land_fresh "$WORK/t17a-default"
 land_payload "true | cd $WORK/t17a-default; git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook does not follow a cd run inside a pipeline" 0 $?
 ln -s "$WORK/t17a-feature/.git" "$WORK/t17a-default/lnk" 2>/dev/null
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK/t17a-default/lnk && cd .. && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads cd .. through a symlink the way cd does, by the path" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at 'cd t17a-feature && cd ../t17a-default && git merge feature/x' "$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook follows a relative cd from the cd before it" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "W=$WORK; M=\$W/t17a-default; git -C \$M merge --ff-only feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a directory through variables the command assigned before the merge" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "M=$WORK/t17a-default && git -C \${M} merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a braced variable the command assigned" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "M=$WORK/t17a-default; M=$WORK/t17a-feature; git -C \$M merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a variable's last assignment before the merge" 0 $?
+land_fresh "$WORK/t17a-default"
 land_payload "D=$WORK/t17a-default; D=$WORK/t17a-feature true; cd \$D && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook does not read an assignment that only prefixes a command as the shell's" 2 $?
+land_fresh "$WORK/t17a-default"
 land_payload "git -C \$M merge main; M=$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook does not read a variable assigned after the merge" 0 $?
+land_fresh "$WORK/t17a-default"
 land_payload "cd $WORK; M= t17a-default; git -C \$M merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads an empty assignment as empty, not as the word after it" 0 $?
+land_fresh "$WORK/t17a-default"
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a relative cd from the directory the call's record started in" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' '' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook stays quiet on a relative cd with no record of where it started" 0 $?
+land_fresh "$WORK/t17a-default"
 land_at 'git merge feature/x; cd ../t17a-feature' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a merge in the directory it started in when a cd follows it" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at 'git merge feature/x; cd ../t17a-feature' "$WORK/t17a-default" agent1 | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook finds a subagent's call in the subagent's own transcript" 2 $?
 cd "$WORK/t17a-default" || exit 9
+land_fresh "$WORK/t17a-default"
 land_at 'cd t17a-default && git merge feature/x' "$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a relative cd once, not again from where it left the shell" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at 'git merge feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a command that changes no directory where it ran, whatever its record says" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at 'cd t17a-default && git merge feature/x' "$WORK/t17a-feature" '' "$WORK/t17a-feature|$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook starts a call where an earlier call of its message left the shell" 2 $?
+land_fresh "$WORK/t17a-default"
 land_at "cd $WORK/t17a-default && git merge feature/x" "$WORK/t17a-gone" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook still reads an absolute cd when the directory the call started in is gone" 2 $?
+
+# 17c. Landing hook: a merge lands only where the repository recorded one while
+#      the command ran - not a merge that stopped on a conflict or a refused
+#      fast-forward while the pipe exited zero, not a merge of the default
+#      branch's own upstream, not another session's landing in the same
+#      seconds - and does land where a checkout took HEAD off the branch
+#      afterwards, or where a commit finished a stopped merge. Each merge here
+#      is run for real before the hook reads it.
+lrun() { # $1 = command (no quotes/backslashes): runs it here, then hands the hook its payload
+  sh -c "$1" >/dev/null 2>&1
+  land_payload "$1" | "$PY" "$LAND_HOOK" 2>/dev/null
+}
+git init -q --bare "$WORK/t17c-origin.git"
+mkrepo t17c
+git symbolic-ref HEAD refs/heads/main
+printf 'a\n' > f.txt
+git add f.txt
+git commit -qm init
+git remote add origin "$WORK/t17c-origin.git"
+git push -q -u origin main 2>/dev/null
+git clone -q "$WORK/t17c-origin.git" "$WORK/t17c-other" 2>/dev/null
+git -C "$WORK/t17c-other" config user.name Test
+git -C "$WORK/t17c-other" config user.email test@example.com
+upstream_moves() { # the remote's main gains a commit another clone pushed
+  git -C "$WORK/t17c-other" checkout -q main
+  git -C "$WORK/t17c-other" pull -q --ff-only 2>/dev/null
+  git -C "$WORK/t17c-other" commit -q --allow-empty -m upstream
+  git -C "$WORK/t17c-other" push -q origin main 2>/dev/null
+}
+git checkout -q -b feature/c
+printf 'b\n' > f.txt
+git commit -qam c
+git checkout -q main
+printf 'c\n' > f.txt
+git commit -qam m
+lrun 'git merge --no-edit feature/c 2>&1 | tail -1'
+check "landing hook stays quiet on a merge that stopped on a conflict though its pipe exited zero" 0 $?
+printf 'd\n' > f.txt
+git add f.txt
+lrun 'git commit -q --no-edit'
+check "landing hook fires on the commit that finishes a stopped merge" 2 $?
+lrun 'git commit -q --allow-empty -m more'
+check "landing hook stays quiet on an ordinary commit on the default branch" 0 $?
+lrun 'git merge feature/c 2>&1 | tail -1'
+check "landing hook stays quiet on a merge with nothing left to land" 0 $?
+git checkout -q -b feature/d HEAD~1
+git commit -q --allow-empty -m d
+git checkout -q main
+lrun 'git merge --ff-only feature/d 2>&1 | tail -1'
+check "landing hook stays quiet on a refused fast-forward though its pipe exited zero" 0 $?
+git push -q origin main 2>/dev/null
+upstream_moves
+git fetch -q origin
+lrun 'git merge --ff-only origin/main'
+check "landing hook stays quiet on a merge of the default branch's own upstream" 0 $?
+upstream_moves
+lrun 'git fetch -q origin main && git merge --ff-only FETCH_HEAD'
+check "landing hook stays quiet on a merge of the upstream a fetch left in FETCH_HEAD" 0 $?
+upstream_moves
+lrun 'git fetch -q && git merge --ff-only @{u}'
+check "landing hook stays quiet on a merge of the branch's @{u}" 0 $?
+git -C "$WORK/t17c-other" checkout -q -b feature/f
+git -C "$WORK/t17c-other" commit -q --allow-empty -m f
+git -C "$WORK/t17c-other" push -q origin feature/f 2>/dev/null
+lrun 'git fetch -q origin feature/f && git merge -q --no-edit FETCH_HEAD'
+check "landing hook fires on a merge of another branch a fetch left in FETCH_HEAD" 2 $?
+git checkout -q -b feature/g
+git commit -q --allow-empty -m g
+git checkout -q main
+lrun 'git merge -q --no-edit feature/g && git checkout -q feature/g'
+check "landing hook fires on a landing followed by a checkout off the default branch" 2 $?
+git checkout -q main
+land_fresh "$WORK/t17c" feature/z
+lrun 'git merge --ff-only feature/d 2>&1 | tail -1'
+check "landing hook stays quiet on a failed merge when another session lands in the same seconds" 0 $?
+git checkout -q -b feature/h
+git commit -q --allow-empty -m h
+git checkout -q main
+B=feature/h
+export B
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+lrun 'git merge -q --no-edit $B'
+check "landing hook fires on a merge of a branch the command names through a variable it never assigned" 2 $?
+git checkout -q -b feature/i
+printf 'i\n' > f.txt
+git commit -qam i
+git checkout -q main
+printf 'j\n' > f.txt
+git commit -qam j
+git merge -q --no-edit feature/i >/dev/null 2>&1
+printf 'k\n' > f.txt
+git add f.txt
+lrun 'GIT_EDITOR=true git merge --continue'
+check "landing hook fires on the merge --continue that finishes a stopped merge" 2 $?
+(GIT_COMMITTER_DATE="$(($(date +%s) - 3600)) +0000" && export GIT_COMMITTER_DATE && land_fresh "$WORK/t17c" feature/old)
+land_payload 'git merge feature/old' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a landing recorded before the command began" 0 $?
+land_record() { # $1 = command, $2 = seconds before now the call's record was stamped ('' = no transcript): a payload with no run duration
+  "$PY" - "$1" "$2" "$WORK/t17c-session.jsonl" <<'EOF'
+import datetime, json, sys
+command, ago, path = sys.argv[1:]
+payload = {"tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": "toolu_rec"}
+if ago:
+    stamp = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=int(ago))
+    with open(path, "w") as f:
+        f.write(json.dumps({"type": "assistant", "timestamp": stamp.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "message": {"content": [
+            {"type": "tool_use", "id": "toolu_rec", "name": "Bash", "input": {"command": command}}]}}) + "\n")
+    payload["transcript_path"] = path
+print(json.dumps(payload))
+EOF
+}
+land_fresh "$WORK/t17c" feature/r
+land_record 'git merge feature/r' 3 | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook times a run with no duration from its call's record" 2 $?
+land_record 'git merge feature/r' 60 | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a call's record stamped a minute before the landing" 2 $?
+land_record 'git merge feature/r' '' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet where nothing says when the command began" 0 $?
+# A landing is not hidden by a flag of another command in the same line, by
+# git's own spelling of `-`, by a subshell the reader cannot follow into, or by
+# a run duration of zero; a squash fires once, at the step that stages it; a
+# sync spelled as a commit, or finished with a message of the author's own, is
+# still a sync, and a push after a landing does not make it one; a commit or a
+# merge of an unread name in another worktree is not another session's move.
+land_fresh "$WORK/t17c" feature/x3
+land_payload 'git merge -q --no-edit feature/x3 || git merge --abort' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires on a landing whose command also names a merge --abort" 2 $?
+land_fresh "$WORK/t17c" feature/x4
+land_payload 'git merge --ff-only feature/x4 && grep -h x f.txt' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires on a landing beside another command's -h" 2 $?
+c=$(git commit-tree -p main -m next 'main^{tree}')
+git update-ref -m 'merge @{-1}: Fast-forward' refs/heads/main "$c"
+land_payload 'git merge --ff-only -' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires on a merge of the previous branch typed as -" 2 $?
+land_fresh "$WORK/t17c" feature/x6
+land_payload "(cd $WORK/t17c && git merge -q feature/x6)" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a merge in a subshell from the repository the command started in" 2 $?
+(GIT_COMMITTER_DATE="$(($(date +%s) - 10)) +0000" && export GIT_COMMITTER_DATE && land_fresh "$WORK/t17c" feature/x8)
+land_record 'git merge feature/x8' 20 | "$PY" -c 'import json, sys; p = json.load(sys.stdin); p["duration_ms"] = 0; print(json.dumps(p))' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a run duration of zero as unknown and times the run from its record" 2 $?
+git checkout -q -b feature/s
+printf 's\n' > s.txt
+git add s.txt
+git commit -qm s
+git checkout -q -b feature/s2
+printf 't\n' > t.txt
+git add t.txt
+git commit -qm t
+git checkout -q main
+lrun 'git merge --squash -q feature/s && git commit -qm squashed'
+check "landing hook fires on a squash and the commit that finishes it in one command" 2 $?
+lrun 'git merge --squash feature/s2'
+check "landing hook fires on a squash that staged a landing on the default branch" 2 $?
+lrun 'git commit -qm squashed-too'
+check "landing hook stays quiet on the commit after a squash it already fired on" 0 $?
+lrun 'git merge --squash feature/s2'
+check "landing hook stays quiet on a squash with nothing left to stage" 0 $?
+git commit -q --allow-empty -m earlier
+land_fresh "$WORK/t17c" feature/y1
+land_fresh "$WORK/t17c" feature/y2
+lrun 'git merge --squash feature/s2 && git commit -qm nothing-staged'
+check "landing hook stays quiet on a commit after a squash when only an older commit sits in the window" 0 $?
+rm .git/SQUASH_MSG
+git push -q origin main 2>/dev/null
+git -C "$WORK/t17c-other" checkout -q main
+git -C "$WORK/t17c-other" pull -q --ff-only 2>/dev/null
+printf 'u\n' > "$WORK/t17c-other/f.txt"
+git -C "$WORK/t17c-other" commit -qam theirs
+git -C "$WORK/t17c-other" push -q origin main 2>/dev/null
+printf 'l\n' > f.txt
+git commit -qam ours
+git fetch -q origin
+git merge --no-edit origin/main >/dev/null 2>&1
+printf 'r\n' > f.txt
+git add f.txt
+lrun 'git commit -qm resolved'
+check "landing hook stays quiet on a commit with its own message finishing a sync of the upstream" 0 $?
+upstream_moves
+git fetch -q origin
+# shellcheck disable=SC2016  # the command under test spells the upstream as a commit for the hook to read
+lrun 'git merge -q --no-edit $(git rev-parse --short origin/main)'
+check "landing hook stays quiet on a sync of the upstream spelled as a short commit" 0 $?
+git checkout -q -b feature/p
+git commit -q --allow-empty -m p
+git checkout -q main
+lrun 'git merge -q --no-edit feature/p && git push -q origin main'
+check "landing hook fires on a landing pushed in the same command" 2 $?
+git checkout -q -b feature/p2
+git commit -q --allow-empty -m p2
+git checkout -q main
+lrun 'git merge -q --no-edit feature/p2 && git push -q origin main && git fetch -q origin'
+check "landing hook fires on a landing pushed and fetched back in the same command" 2 $?
+upstream_moves
+GIT_COMMITTER_DATE="$(($(date +%s) - 60)) +0000" git fetch -q origin
+lrun 'git merge -q --no-edit origin/main'
+check "landing hook stays quiet on a sync of an upstream fetched before the command began" 0 $?
+git worktree add -q -b feature/w "$WORK/t17c-w" main 2>/dev/null
+git checkout -q -b feature/k
+printf 'k1\n' > f.txt
+git commit -qam k
+git checkout -q main
+printf 'k2\n' > f.txt
+git commit -qam k2
+git merge --no-edit feature/k >/dev/null 2>&1
+printf 'k3\n' > f.txt
+git add f.txt
+git commit -q --no-edit
+(cd "$WORK/t17c-w" && lrun 'git commit -q --allow-empty -m wip')
+check "landing hook stays quiet on a commit in another worktree while a merge is finished on main" 0 $?
+land_fresh "$WORK/t17c" feature/x7
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read
+(cd "$WORK/t17c-w" && land_payload 'git merge -q $V' | "$PY" "$LAND_HOOK" 2>/dev/null)
+check "landing hook stays quiet on a merge of an unread name in another worktree while main moves" 0 $?
+mkrepo t17c-renamed
+git symbolic-ref HEAD refs/heads/main
+git commit -q --allow-empty -m init
+git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+land_fresh "$WORK/t17c-renamed"
+land_payload 'git merge feature/x' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook falls back from an origin HEAD naming a branch that no longer exists" 2 $?
+mkrepo t17c-signed
+git symbolic-ref HEAD refs/heads/main
+ssh-keygen -q -t ed25519 -f "$WORK/sigkey" -N "" -C test >/dev/null 2>&1
+printf 'test@example.com %s\n' "$(cat "$WORK/sigkey.pub")" > "$WORK/allowed-signers"
+git config gpg.format ssh
+git config user.signingkey "$WORK/sigkey"
+git config commit.gpgsign true
+git config gpg.ssh.allowedSignersFile "$WORK/allowed-signers"
+git config log.showSignature true
+printf 'a\n' > f.txt
+git add f.txt
+git commit -qm init
+git checkout -q -b feature/q
+printf 'q\n' > f.txt
+git commit -qam q
+git checkout -q main
+printf 'm\n' > f.txt
+git commit -qam m
+git merge --no-edit feature/q >/dev/null 2>&1
+printf 'r\n' > f.txt
+git add f.txt
+lrun 'git commit -q --no-edit'
+check "landing hook reads a signed history where the configuration shows signatures in the log" 2 $?
 
 echo
 # 17b. Body hook: a pull request or issue body, a comment on either, a review
