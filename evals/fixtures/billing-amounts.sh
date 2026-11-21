@@ -83,7 +83,11 @@ cat > tests/Billing.Tests/Billing.Tests.csproj <<'EOF'
 </Project>
 EOF
 "$dotnet" new sln -n Billing --format sln >/dev/null
-"$dotnet" sln Billing.sln add src/Billing/Billing.csproj tests/Billing.Tests/Billing.Tests.csproj >/dev/null
+# An SDK that adds a project's references itself refuses the pair, the first
+# being the second's reference; one without that option refuses the option.
+"$dotnet" sln Billing.sln add --include-references false \
+  src/Billing/Billing.csproj tests/Billing.Tests/Billing.Tests.csproj >/dev/null 2>&1 \
+  || "$dotnet" sln Billing.sln add src/Billing/Billing.csproj tests/Billing.Tests/Billing.Tests.csproj >/dev/null
 
 cat > src/Billing/Money.cs <<'EOF'
 namespace Billing;
