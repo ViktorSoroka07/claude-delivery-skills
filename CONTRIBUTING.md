@@ -1050,9 +1050,28 @@ Rules that held in practice, each answering a failure seen here:
   on, and any rule there that bears on the behaviour under test - a command the
   settings deny, an action an instruction reserves for the operator - binds
   every rep in both arms and reads back as the plugin's result. Move those files
-  aside for the batch and restore them from a trap that verifies checksums; a
-  case whose correct behaviour the machine forbids is otherwise unmeasurable in
-  either arm.
+  aside for the batch and restore them from a trap that verifies checksums, or
+  start each rep under a fresh `CLAUDE_CONFIG_DIR` with
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` set empty, which keeps the login, leaves the
+  operator's files where they are and loads, beside the CLI's own bundled
+  plugins, only those `CLAUDE_CODE_PLUGIN_DIRS` names. The fresh directory does
+  not reach the instruction files above the rep's working directory: a
+  `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` in any folder above it
+  loads as project instructions, and the operator's home holds
+  `.claude/CLAUDE.md`, so the round directory sits outside it, and the rep's
+  transcript, whose `instructions` attachments name every file loaded, is read
+  for any from outside the fixture. A case whose correct behaviour the machine
+  forbids is otherwise unmeasurable in either arm.
+- **A hand run started from inside a session starts from an emptied
+  environment.** A shell a session opens carries that session's own variables -
+  in the one measured, its effort level, its session and messaging ids, the
+  plugin's context-window override, and a terminal wrapper's shim ahead of the
+  real binary on the PATH - and a rep launched from it inherits every one unless
+  the environment is emptied. Start each rep with `env -i` and the few variables
+  it needs, by the binary's absolute path, as the language-server case's
+  `run-arm.sh` does. That empties the CLI's environment and its hooks', not the
+  shell a rep's commands run in, which still reads the user's profile: what the
+  profile exports reaches every rep in both arms, so read it once before the draw.
 
 **Runs are read across releases, not one at a time.** `python3
 scripts/eval-trend.py` folds every run JSON at the top of `evals/results/` -
