@@ -260,7 +260,13 @@ directory per case with `prompt.md` (frontmatter: runs, tools, limits),
 `graders/*.md` (one grader per file; an `llm` grader's rubric is the file
 body, and `focus: {source: file, path: ...}` points it at a file the run
 left behind), `case.yaml` naming a `fixture.sh` beside it as the scaffold,
-and that script building the fixture repo from `evals/fixtures/`. The
+and that script building the fixture repo from `evals/fixtures/`. A case whose
+condition needs what no rep is given - a tool the runner never grants, such as
+entering a worktree, or a language server, which no rep's environment starts -
+carries no `prompt.md` and no `case.yaml`, so the runner never discovers it and
+no release baseline buys rows that fail in both arms by construction; its
+`hand-run.md` holds the recipe and the bars, and its record is
+`results/manual-run.md` like any other case's. The
 scaffold runs inside the empty run workspace, with no arguments and no
 environment, and `$0` is the script's own absolute path in the case
 directory — which is how `fixture.sh` reaches the shared fixtures. Run with
