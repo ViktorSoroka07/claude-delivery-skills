@@ -94,11 +94,48 @@ def parent(event):
     return event.get("parentUuid") or event.get("logicalParentUuid")
 
 
+def with_results(events, is_anchor):
+    """`line`, and the calls, tool results and attachments that hang off it,
+    in the order given. In a batch of parallel calls each call is a record of
+    its own whose result is its child, and the conversation goes on from the
+    result written last, so the other calls and results - and the hook
+    context written under them - sit off the line though the conversation
+    read them. What starts another branch - a prompt, or a turn of the
+    model's that says anything - is not followed."""
+    events = list(events)
+    lined = list(line(events, is_anchor))
+    if len(lined) == len(events):
+        return events
+    on = {event.get("uuid") for event in lined if event.get("uuid")}
+    children = collections.defaultdict(list)
+    for event in events:
+        children[parent(event)].append(event)
+    reach = list(on)
+    while reach:
+        for child in children.pop(reach.pop(), []):
+            uuid = child.get("uuid")
+            if uuid and uuid not in on and hangs(child):
+                on.add(uuid)
+                reach.append(uuid)
+    return [event for event in events if event.get("uuid") in on]
+
+
+def hangs(event):
+    if isinstance(event.get("attachment"), dict):
+        return True
+    content = (event.get("message") or {}).get("content")
+    block = {"user": "tool_result", "assistant": "tool_use"}.get(event.get("type"))
+    return (block is not None and isinstance(content, list) and bool(content)
+            and all(isinstance(b, dict) and b.get("type") == block for b in content))
+
+
 def phase(path):
     """This session's main-thread records since its last compaction, last first.
     A compaction keeps every earlier line, so a usage above its summary is the
     context that was summarised away; and a sidechain entry is a subagent's
-    window rather than this session's."""
+    window rather than this session's. The records are in file order, every
+    branch of the session among them; a caller that knows a record of its own
+    line narrows them with `with_results`."""
     for event in events_last_first(path):
         if event.get("isCompactSummary"):
             return
@@ -106,12 +143,12 @@ def phase(path):
             yield event
 
 
-def told(path, mark):
-    """Whether a hook's own line carrying `mark` was injected in this phase.
-    Only the harness's record of hook context counts: a tool result or a file
-    that quotes the line is not the line, and read as one it silences the hook
-    for the rest of the phase."""
-    for event in phase(path):
+def told(path, mark, events=None):
+    """Whether a hook's own line carrying `mark` was injected in this phase,
+    or among `events` where given. Only the harness's record of hook context
+    counts: a tool result or a file that quotes the line is not the line, and
+    read as one it silences the hook for the rest of the phase."""
+    for event in phase(path) if events is None else events:
         attachment = event.get("attachment")
         if isinstance(attachment, dict) and attachment.get("type") == "hook_additional_context":
             content = attachment.get("content")

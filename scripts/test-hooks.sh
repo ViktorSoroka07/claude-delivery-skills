@@ -1444,6 +1444,107 @@ contains "poll watch counts only its own injected line as told" "$ctx" "$poll_ma
 ctx=$(context_of "$(poll "$WORK/poll-big.jsonl" "$checks" "$waiting")")
 contains "poll watch counts checks above the tail it reads first" "$ctx" "$poll_mark"
 
+# 21f. Poll watch reads its own line of the conversation: a transcript holds
+#      every branch of its session - here two resumes of one seed - and the
+#      other branch's checks and line are not this one's. The line is anchored
+#      on the records under the payload's prompt id, and keeps the results a
+#      batch of parallel calls leaves off it.
+cat > "$WORK/branches.py" <<'EOF'
+import json, sys
+out, case, checks, waiting = sys.argv[1:5]
+records = []
+def rec(uuid, parent, **rest):
+    records.append(dict(uuid=uuid, parentUuid=parent, isSidechain=False, **rest))
+def call(uuid, parent, tool_id, command):
+    rec(uuid, parent, type="assistant", message={"content": [
+        {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}]})
+def result(uuid, parent, tool_id, answer, prompt):
+    rec(uuid, parent, type="user", promptId=prompt, message={"content": [
+        {"type": "tool_result", "tool_use_id": tool_id, "content": answer}]})
+def told(uuid, parent):
+    rec(uuid, parent, type="attachment", attachment={"type": "hook_additional_context",
+        "hookEvent": "PostToolUse", "content": ["poll watch: each check costs a whole-context turn"]})
+def prompt(uuid, parent, prompt_id):
+    rec(uuid, parent, type="user", promptId=prompt_id, message={"role": "user", "content": "watch it"})
+prompt("s0", None, "seed")
+if case in ("other-checks", "other-told"):
+    prompt("b0", "s0", "mine")
+    tail = "b0"
+    if case == "other-told":
+        call("b1", "b0", "tb1", checks); result("b2", "b1", "tb1", waiting, "mine")
+        call("b3", "b2", "tb3", checks); result("b4", "b3", "tb3", waiting, "mine")
+    prompt("a0", "s0", "theirs")
+    call("a1", "a0", "ta1", checks); result("a2", "a1", "ta1", waiting, "theirs")
+    call("a3", "a2", "ta3", checks); result("a4", "a3", "ta3", waiting, "theirs")
+    if case == "other-told":
+        call("a5", "a4", "ta5", checks); result("a6", "a5", "ta5", waiting, "theirs"); told("a7", "a6")
+elif case in ("parallel", "parallel-told"):
+    prompt("b0", "s0", "mine")
+    call("x1", "b0", "tx1", checks); call("x2", "x1", "tx2", "ls")
+    result("rx1", "x1", "tx1", waiting, "mine")
+    if case == "parallel-told":
+        told("tx", "rx1")
+    result("rx2", "x2", "tx2", "README.md", "mine")
+    call("y1", "rx2", "ty1", checks); result("ry1", "y1", "ty1", waiting, "mine")
+elif case in ("fast", "fast-told"):
+    prompt("b0", "s0", "mine")
+    above = "b0"
+    if case == "fast-told":
+        call("z1", "b0", "tz1", checks); result("rz1", "z1", "tz1", waiting, "mine")
+        above = "rz1"
+    call("x1", above, "tx1", "sleep 6"); call("x2", "x1", "tx2", checks)
+    result("rx2", "x2", "tx2", waiting, "mine")
+    if case == "fast-told":
+        told("tx", "rx2")
+    result("rx1", "x1", "tx1", "", "mine")
+    call("y1", "rx1", "ty1", checks); result("ry1", "y1", "ty1", waiting, "mine")
+with open(out, "w") as fh:
+    for r in records:
+        fh.write(json.dumps(r) + "\n")
+EOF
+branches() { "$PY" "$WORK/branches.py" "$1" "$2" "$checks" "$waiting"; }
+poll_in() { # $1 = transcript, $2 = the payload's prompt id ('' for none)
+  "$PY" -c 'import json, sys
+payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "now",
+           "transcript_path": sys.argv[1], "tool_input": {"command": sys.argv[3]},
+           "tool_response": {"stdout": sys.argv[4], "stderr": "", "interrupted": False}}
+if sys.argv[2]:
+    payload["prompt_id"] = sys.argv[2]
+print(json.dumps(payload))' "$1" "$2" "$checks" "$waiting" | "$PY" "$POLL_HOOK" 2>/dev/null
+}
+
+branches "$WORK/poll-other.jsonl" other-checks
+out=$(poll_in "$WORK/poll-other.jsonl" mine)
+empty "poll watch does not count another branch's checks" "$out"
+ctx=$(context_of "$(poll_in "$WORK/poll-other.jsonl" '')")
+contains "poll watch reads in file order where the call names no prompt" "$ctx" "$poll_mark"
+ctx=$(context_of "$(poll_in "$WORK/poll-other.jsonl" unknown)")
+contains "poll watch reads in file order where no record carries the call's prompt id" "$ctx" "$poll_mark"
+
+{ poll_call a "$checks" "$waiting"; poll_call b "$checks" "$waiting"; } > "$WORK/poll-plain.jsonl"
+ctx=$(context_of "$(poll_in "$WORK/poll-plain.jsonl" unknown)")
+contains "poll watch keeps records with no uuid where no record carries the call's prompt id" "$ctx" "$poll_mark"
+
+branches "$WORK/poll-other-told.jsonl" other-told
+ctx=$(context_of "$(poll_in "$WORK/poll-other-told.jsonl" mine)")
+contains "poll watch is not silenced by its line on another branch" "$ctx" "$poll_mark"
+
+branches "$WORK/poll-parallel.jsonl" parallel
+ctx=$(context_of "$(poll_in "$WORK/poll-parallel.jsonl" mine)")
+contains "poll watch counts a check whose result a parallel batch left off the line" "$ctx" "$poll_mark"
+
+branches "$WORK/poll-parallel-told.jsonl" parallel-told
+out=$(poll_in "$WORK/poll-parallel-told.jsonl" mine)
+empty "poll watch counts its line written under a result off the line as told" "$out"
+
+branches "$WORK/poll-fast.jsonl" fast
+ctx=$(context_of "$(poll_in "$WORK/poll-fast.jsonl" mine)")
+contains "poll watch counts a check whose parallel call finished first, off the line" "$ctx" "$poll_mark"
+
+branches "$WORK/poll-fast-told.jsonl" fast-told
+out=$(poll_in "$WORK/poll-fast-told.jsonl" mine)
+empty "poll watch counts its line under a parallel call that finished first as told" "$out"
+
 "$PY" -c 'import json, re, sys
 for matcher in json.load(open(sys.argv[1]))["hooks"]["PostToolUse"]:
     if any("poll-watch.py" in hook["command"] for hook in matcher["hooks"]):

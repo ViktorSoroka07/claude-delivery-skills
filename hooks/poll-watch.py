@@ -16,6 +16,11 @@ state: code and documents other commands print name "pending" with nothing
 waiting. The tool's own wait is the blocking call the line recommends, never a
 check, though its output repeats the pending rows it printed while waiting.
 
+Only this conversation's own line is read, anchored on the records the
+transcript keeps under the call's prompt id: a transcript holds every branch
+of its session, and another branch's checks or line are not this one's. A
+call that names no prompt is read in file order.
+
 Fails open: any error emits nothing.
 """
 import json
@@ -26,7 +31,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import blank  # noqa: E402
-from transcript import phase, told  # noqa: E402
+from transcript import phase, told, with_results  # noqa: E402
 
 CHECKS = 3
 FORGES = ("gh", "az", "glab")
@@ -106,7 +111,7 @@ def result_text(content):
     return ""
 
 
-def earlier_pending(path, key, current_id):
+def earlier_pending(events, key, current_id):
     """How many answers in a row, just before this call and in this phase, the
     same query gave that still name a pending state. A failed call neither
     counts nor breaks the run; the tool's own wait on the same query ends it,
@@ -115,7 +120,7 @@ def earlier_pending(path, key, current_id):
     call under the same id, and read as a second check it fires on two."""
     results = {}
     run = 0
-    for event in phase(path):
+    for event in events:
         if event.get("type") not in ("assistant", "user"):
             continue
         content = (event.get("message") or {}).get("content")
@@ -160,7 +165,12 @@ def main():
     path = payload.get("transcript_path") or ""
     if not path or not os.path.isfile(path):
         return
-    if earlier_pending(path, key, payload.get("tool_use_id")) + 1 < CHECKS or told(path, MARK):
+    events = list(phase(path))
+    prompt_id = payload.get("prompt_id")
+    if prompt_id:
+        events = with_results(events, lambda event: event.get("promptId") == prompt_id)
+    if earlier_pending(events, key, payload.get("tool_use_id")) + 1 < CHECKS \
+            or told(path, MARK, events):
         return
     sys.stdout.write(json.dumps({
         "hookSpecificOutput": {

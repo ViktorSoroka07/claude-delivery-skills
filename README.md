@@ -472,7 +472,11 @@ instructions alone cannot:
     say "pending" with nothing waiting. A call that exits non-zero never reaches the
     hook, so a bare `gh pr checks`, which exits 8 while checks are pending, is seen
     only through a filter such as `| head`. A background command's own output file is
-    left to the harness, which since 2.1.300 tells a session not to poll it. Replayed
+    left to the harness, which since 2.1.300 tells a session not to poll it. It reads
+    only the call's own line of the conversation, found from the records under the
+    call's prompt id, since a transcript also holds what a rewind or a second resume
+    of the session wrote; the calls and results a batch of parallel calls leaves off
+    that line are read with it. Replayed
     over 675 kept session transcripts, it spoke five times: four at a run checked
     three times while it was still running, and once early, after three pushes whose
     new runs were each checked once.
