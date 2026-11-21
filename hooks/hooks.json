@@ -79,6 +79,16 @@
         ]
       },
       {
+        "matcher": "Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/findings-folder.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Bash|mcp__ccd_session__start_session",
         "hooks": [
           {

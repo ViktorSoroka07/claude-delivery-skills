@@ -2354,6 +2354,191 @@ sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs the unverified-major hook at the stop" 0 $?
 
 echo
+# 20e. Findings-folder hook: review-pr's findings folder is a chain of
+#      fallbacks, and a path composed from the familiar link passes over the
+#      variable a user set to move the reviews. Stops once a new findings file
+#      headed for a later link's folder while an earlier link is set, naming
+#      the folder the chain resolves to; silent inside it, outside the chain,
+#      on an existing file, and on a path it cannot settle.
+FOLDER_HOOK="$ROOT/hooks/findings-folder.py"
+DENY='"permissionDecision": "deny"'
+FB="$WORK/fb"
+folder_run() { # $1 = tool, $2 = path or command, $3.. = NAME=value pairs for the hook's environment
+  tool=$1 arg=$2
+  shift 2
+  "$PY" -c 'import json, sys
+key = "file_path" if sys.argv[1] == "Write" else "command"
+print(json.dumps({"session_id": sys.argv[3], "cwd": sys.argv[4], "tool_name": sys.argv[1],
+                  "tool_input": {key: sys.argv[2], "content": "x"}}))' "$tool" "$arg" "${SID:-f1}" "$FB/clone" \
+    | env -u DELIVERY_SKILLS_REVIEW_DIR -u XDG_STATE_HOME HOME="$FB/home" TMPDIR="${FSTATE:-$FB/tmp}" "$@" "$PY" "$FOLDER_HOOK"
+}
+ffresh() { rm -rf "$FB"; mkdir -p "$FB/home" "$FB/state" "$FB/reviews" "$FB/clone" "$FB/tmp"; }
+SET="DELIVERY_SKILLS_REVIEW_DIR=$FB/reviews"
+XDG="XDG_STATE_HOME=$FB/state"
+LATER="$FB/state/delivery-skills/review-pr/local/shop/pr-7/r1-1234567.md"
+DEFAULT="$FB/home/.local/state/delivery-skills/review-pr/local/shop/pr-7/r1-1234567.md"
+
+printf '' | "$PY" "$FOLDER_HOOK" >/dev/null 2>&1
+check "findings-folder hook fails open on empty stdin" 0 $?
+ffresh
+out=$(folder_run Write "$LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a findings file headed past a set override" "$out" "$DENY"
+reason=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])')
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "findings-folder hook names the variable passed over" "$reason" '`DELIVERY_SKILLS_REVIEW_DIR` is set'
+contains "findings-folder hook names the link the path took" "$reason" "in \`XDG_STATE_HOME\`'s"
+contains "findings-folder hook names the folder the file belongs in" "$reason" "Write the file in \`$(cd "$FB" && pwd -P)/reviews/local/shop/pr-7\` instead"
+contains "findings-folder hook lets a path the requester named through" "$reason" "send the same write again"
+out=$(folder_run Write "$LATER" "$SET" "$XDG")
+empty "findings-folder hook stops a file once in a conversation" "$out"
+out=$(SID=f2 folder_run Write "$LATER" "$SET" "$XDG")
+contains "findings-folder hook keys the once to the conversation" "$out" "$DENY"
+ffresh
+out=$(folder_run Write "$FB/reviews/local/shop/pr-7/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook is silent inside the folder the chain resolves to" "$out"
+out=$(folder_run Write "$DEFAULT" "$XDG")
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "findings-folder hook stops the default folder while XDG_STATE_HOME is set" "$out" '`XDG_STATE_HOME` is set'
+ffresh
+out=$(folder_run Write "$DEFAULT")
+empty "findings-folder hook is silent on the default folder with nothing set" "$out"
+out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=" "XDG_STATE_HOME=")
+empty "findings-folder hook reads a variable set empty as unset" "$out"
+out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=$FB/home/.local/state/delivery-skills/review-pr/mine")
+contains "findings-folder hook stops the default folder outside an override nested in it" "$out" "$DENY"
+ffresh
+out=$(folder_run Write "$FB/home/.local/state/delivery-skills/review-pr/mine/r1-1234567.md" "DELIVERY_SKILLS_REVIEW_DIR=$FB/home/.local/state/delivery-skills/review-pr/mine")
+empty "findings-folder hook is silent inside an override nested in the default folder" "$out"
+mkdir -p "$(dirname "$LATER")" && printf 'old\n' > "$LATER"
+out=$(folder_run Write "$LATER" "$SET" "$XDG")
+empty "findings-folder hook leaves an existing round being rewritten" "$out"
+out=$(folder_run Write "$FB/state/delivery-skills/review-pr/local/shop/pr-7/notes.txt" "$SET" "$XDG")
+empty "findings-folder hook leaves a file that is not Markdown" "$out"
+out=$(folder_run Write "$FB/clone/review-findings-feat.md" "$SET" "$XDG")
+empty "findings-folder hook leaves the clone-root fallback" "$out"
+out=$(folder_run Write "relative/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a Write path that is not absolute" "$out"
+out=$(folder_run Edit "$LATER.new.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a tool it does not read" "$out"
+
+ffresh
+out=$(folder_run Bash "D=\"\${XDG_STATE_HOME:-\$HOME/.local/state}/delivery-skills/review-pr/local/shop/pr-7\"; mkdir -p \"\$D\" && cat > \"\$D/r1-1234567.md\" <<'EOF'
+---
+reviewed_sha: 1
+---
+EOF" "$SET" "$XDG")
+contains "findings-folder hook stops a heredoc whose path the command assigns" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cat /tmp/x.md | tee -a $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a tee into the passed-over folder" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/x.md ~/.local/state/delivery-skills/review-pr/local/shop/pr-7/r1-1234567.md" "$XDG")
+contains "findings-folder hook stops a copy to a home-relative path" "$out" "$DENY"
+ffresh
+mkdir -p "$(dirname "$LATER")"
+out=$(folder_run Bash "mv /tmp/r1-1234567.md $(dirname "$LATER")" "$SET" "$XDG")
+contains "findings-folder hook stops a move into the passed-over folder by name" "$out" "$DENY"
+ffresh
+mkdir -p "$FB/state/delivery-skills"
+out=$(folder_run Bash "cd $FB/state/delivery-skills && printf x > review-pr/a/r1-1234567.md" "$SET" "$XDG")
+contains "findings-folder hook resolves a relative path after cd" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "printf x > \"\$NOT_SET/delivery-skills/review-pr/a/r1-1234567.md\"" "$SET" "$XDG")
+empty "findings-folder hook leaves a path holding a variable it cannot settle" "$out"
+out=$(folder_run Bash "echo \"cat > $LATER\"" "$SET" "$XDG")
+empty "findings-folder hook leaves a redirect inside quotes" "$out"
+out=$(folder_run Bash "cat > \"\${DELIVERY_SKILLS_REVIEW_DIR:-\$HOME/.local/state/delivery-skills/review-pr}/a/r1-1234567.md\" <<'EOF'
+x
+EOF" "$SET" "$XDG")
+empty "findings-folder hook is silent on a path built from the chain itself" "$out"
+
+ffresh
+out=$(folder_run Bash "R=\"\$DELIVERY_SKILLS_REVIEW_DIR\"; [ -n \"\$R\" ] || R=\"\$HOME/.local/state/delivery-skills/review-pr\"
+cat > \"\$R/a/r1-1234567.md\" <<'EOF'
+x
+EOF" "$SET" "$XDG")
+empty "findings-folder hook leaves a path assigned only under a condition" "$out"
+out=$(folder_run Bash "R=\$HOME/.local/state/delivery-skills/review-pr; if [ -n \"\$DELIVERY_SKILLS_REVIEW_DIR\" ]; then R=\$DELIVERY_SKILLS_REVIEW_DIR; fi; printf x > \$R/a/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a path an if may reassign" "$out"
+out=$(folder_run Bash "D=$(dirname "$LATER") && mkdir -p \$D && F=\$D/r1-1234567.md && cat > \$F <<'EOF'
+x
+EOF" "$SET" "$XDG")
+contains "findings-folder hook reads an assignment the write's own && chain runs" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "# not: cat > $LATER
+printf x > $FB/reviews/a/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook reads no write in a comment" "$out"
+out=$(folder_run Bash "mkdir -p $(dirname "$LATER") && cp /tmp/r1-1234567.md $(dirname "$LATER")" "$SET" "$XDG")
+contains "findings-folder hook stops a copy into a folder the command makes" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/r1-1234567.md $(dirname "$LATER")/" "$SET" "$XDG")
+contains "findings-folder hook stops a copy into a folder named with a slash" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "printf x > \"\${XDG_STATE_HOME:-\${HOME}/.local/state}/delivery-skills/review-pr/a/r1-1234567.md\"" "$SET" "$XDG")
+contains "findings-folder hook reads a default that holds braces of its own" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "printf x &> $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a write through &>" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "printf x 2>&1 > $LATER" "$SET" "$XDG")
+contains "findings-folder hook reads the file past a duplicated descriptor" "$out" "$DENY"
+ffresh
+SECOND="$(dirname "$LATER")/r2-7654321.md"
+folder_run Write "$LATER" "$SET" "$XDG" >/dev/null
+out=$(folder_run Bash "cp /tmp/a $LATER; cp /tmp/b $SECOND" "$SET" "$XDG")
+contains "findings-folder hook stops a second new file in a call whose first it stopped" "$out" "r2-7654321.md"
+ffresh
+mkdir -p "$(dirname "$LATER")"
+# shellcheck disable=SC2016  # a literal $PWD for the hook to read, never for this shell to expand
+out=$(cd "$FB" && "$PY" -c 'import json, sys
+print(json.dumps({"session_id": "f9", "cwd": sys.argv[1], "tool_name": "Bash", "tool_input": {"command": "printf x > \"$PWD/r1-1234567.md\""}}))' "$(dirname "$LATER")" \
+  | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK")
+contains "findings-folder hook reads PWD as the session's folder" "$out" "$DENY"
+ffresh
+mkdir -p "$(dirname "$LATER")" && printf 'old\n' > "$(dirname "$LATER")/r1-0000000.md"
+out=$(folder_run Bash "mv $(dirname "$LATER")/r1-0000000.md $LATER" "$SET" "$XDG")
+empty "findings-folder hook leaves a round renamed within its folder" "$out"
+out=$(folder_run Bash "mv /tmp/r1-0000000.md $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a round moved in from elsewhere" "$out" "$DENY"
+ffresh
+out=$(folder_run Write "$(dirname "$LATER")/notes.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a Markdown file that is no findings file" "$out"
+out=$(folder_run Bash "printf x > \"~/.local/state/delivery-skills/review-pr/a/r1-1234567.md\"" "$XDG")
+empty "findings-folder hook leaves a quoted tilde the shell keeps literal" "$out"
+out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=~/Reviews")
+reason=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null)
+contains "findings-folder hook reads a tilde in the variable from the home folder" "$reason" "the chain resolves to \`$(cd "$FB/home" && pwd -P)/Reviews\`"
+ffresh
+out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=rel-reviews")
+empty "findings-folder hook names nothing where the variable is a relative path" "$out"
+out=$(folder_run Write "$DEFAULT" "XDG_STATE_HOME=rel-state")
+empty "findings-folder hook leaves out a relative XDG_STATE_HOME" "$out"
+if [ "$(uname)" = Darwin ]; then
+  ffresh
+  mkdir -p "$FB/home/.local/state/delivery-skills/review-pr/Mine"
+  out=$(folder_run Write "$FB/home/.local/state/delivery-skills/review-pr/mine/r1-1234567.md" "DELIVERY_SKILLS_REVIEW_DIR=$FB/home/.local/state/delivery-skills/review-pr/Mine")
+  empty "findings-folder hook compares paths as macOS's disk does, ignoring case" "$out"
+fi
+
+ffresh
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$LATER" | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK")
+empty "findings-folder hook is silent where the harness names no session" "$out"
+mkdir -p "$FB/blocked" && printf 'x' > "$FB/blocked/delivery-skills-findings-folder"
+out=$(FSTATE="$FB/blocked" folder_run Write "$LATER" "$SET" "$XDG")
+empty "findings-folder hook does not stop a write whose stop it cannot record" "$out"
+out=$(printf 'not json' | "$PY" "$FOLDER_HOOK")
+check "findings-folder hook exits 0 on garbage stdin" 0 $?
+
+for tool in Write Bash; do
+  "$PY" -c 'import json, re, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
+    if any("findings-folder.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0 if re.fullmatch(matcher["matcher"], sys.argv[2]) else 1)
+sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
+  check "registration routes $tool to the findings-folder hook" 0 $?
+done
+
+echo
 GATE_HOOK="$ROOT/hooks/skill-gate.py"
 GSTATE="$WORK/gate-state"
 mkdir -p "$GSTATE"
