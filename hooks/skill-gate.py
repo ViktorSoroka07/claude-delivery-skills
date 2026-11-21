@@ -15,12 +15,13 @@ conversation, with a reason naming the skill, so the session loads it and runs
 the act again, rewritten where the skill changes it. A session that declines
 the skill loses one turn.
 
-A message's calls reach the transcript together, after every one of them has
-passed this hook, so the stopped call's own line is absent while its siblings
-in that message arrive and present at the retry a later message makes: an act
-of the same kind arriving while it is absent is stopped too, its brief or
-message written before the skill was read. Where the transcript cannot be read,
-or the stop is older than the sibling window, the act passes.
+An act of the same kind sent in the stopped call's message is stopped too, its
+brief or message written before the skill was read. And a stop counts only once
+the stopped call's result in the transcript carries the gate's reason: another
+hook may deny the same call, and the session is then shown one reason only, so
+until the gate's has been shown the next act of its kind is stopped again,
+STOPS times at most. `transcript.stop_outcome` tells a sibling from a retry and
+a reason read from one lost. Where the transcript cannot tell, the act passes.
 
 Claude Code shows every stop to the person watching as a red "hook error", so
 the stop carries a second line addressed to them, which the model never sees.
@@ -45,6 +46,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
+from transcript import SIBLING, UNREAD, stop_outcome  # noqa: E402
 
 SEPARATOR = re.compile(r"(?<!>)\||[;&\n]")
 
@@ -56,7 +58,8 @@ REDIRECT = re.compile(r">>?\|?")
 REDIRECT_WORD = re.compile(r"\d*[<>]|&>")
 IN_PLACE = re.compile(r"\b(?:sed|perl)\b.*\s(?:-[a-zA-Z]*i\b|--in-place\b)")
 COPY = re.compile(r"\b(?:mv|cp|tee)\b")
-SIBLING_WINDOW_SECONDS = 300
+MARK = "gate stands aside for the rest of the conversation"
+STOPS = 3
 
 ACTS = {
     "commit": ("writing-commit-messages", "this commit"),
@@ -187,23 +190,54 @@ def skill_loaded(transcript, skill):
     return False
 
 
-def on_disk(transcript, tool_use_id):
-    own_line = re.compile(r'"id"\s*:\s*"%s"' % re.escape(tool_use_id))
-    try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
-            return any(tool_use_id in line and own_line.search(line) for line in fh)
-    except OSError:
-        return None
-
-
 def stopped_call(flag):
+    """The call a flag records a stop of, how many stops it has made and the
+    stop's age in seconds; None where the flag records no stop. A flag written
+    before stops were counted holds no count, and counts one."""
     try:
         with open(flag, encoding="utf-8") as fh:
             words = fh.read().split()
         age = time.time() - os.path.getmtime(flag)
     except OSError:
         return None
-    return words[1] if len(words) == 2 and words[0] == "stopped" and age < SIBLING_WINDOW_SECONDS else None
+    if len(words) == 2:
+        words.append("1")
+    if len(words) != 3 or words[0] != "stopped" or not words[2].isdigit():
+        return None
+    return words[1], int(words[2]), age
+
+
+def verdict(payload, act, transcript):
+    """What the gate does with this call's `act`: ("sibling", None) to stop it
+    as a call sent beside a stopped one, ("stop", flag state) to stop it and
+    record that, ("pass", flag state or None) to let it through, recording the
+    state where one is given. Reads, and writes nothing."""
+    tool_use_id = payload.get("tool_use_id")
+    call = tool_use_id if isinstance(tool_use_id, str) and re.fullmatch(r"\S+", tool_use_id) else None
+    flag = stand_aside_file(payload, act)
+    if os.path.exists(flag):
+        stopped = stopped_call(flag)
+        if not stopped:
+            return "pass", None
+        earlier, stops, age = stopped
+        if earlier == call:
+            return "sibling", None
+        outcome = stop_outcome(transcript, earlier, MARK, age)
+        if outcome == SIBLING:
+            return "sibling", None
+        if outcome == UNREAD and stops < STOPS and call and not skill_loaded(transcript, ACTS[act][0]):
+            return "stop", "stopped %s %d" % (call, stops + 1)
+        return "pass", "done"
+    if skill_loaded(transcript, ACTS[act][0]):
+        return "pass", "done"
+    return "stop", "stopped %s 1" % call if call else "done"
+
+
+def stops_dispatch(payload):
+    """Whether the gate stops this dispatch, read from the state it keeps;
+    for the hooks that stand back from a call the gate stops, the harness
+    showing the session one reason of two."""
+    return verdict(payload, "dispatch", own_transcript(payload))[0] != "pass"
 
 
 def stand_aside_file(payload, act):
@@ -212,10 +246,13 @@ def stand_aside_file(payload, act):
 
 
 def record(path, state="done"):
+    """Write a flag whole: a reader sees the state before or the state after,
+    never the empty file an in-place write passes through."""
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as fh:
+        with tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False) as fh:
             fh.write(state + "\n")
+        os.replace(fh.name, path)
         return True
     except OSError:
         return False
@@ -229,24 +266,17 @@ def main():
     if not isinstance(payload, dict) or not payload.get("session_id"):
         return 0
     transcript = own_transcript(payload)
-    tool_use_id = payload.get("tool_use_id")
     stops, siblings = [], []
     for act in acts_of(payload):
-        flag = stand_aside_file(payload, act)
-        if os.path.exists(flag):
-            stopped = stopped_call(flag)
-            if stopped and on_disk(transcript, stopped) is False:
-                stops.append(act)
-                siblings.append(act)
-            elif stopped:
-                record(flag)
-            continue
-        if skill_loaded(transcript, ACTS[act][0]):
-            record(flag)
-            continue
-        state = "stopped " + tool_use_id if isinstance(tool_use_id, str) and re.fullmatch(r"\S+", tool_use_id) else "done"
-        if record(flag, state):
+        action, state = verdict(payload, act, transcript)
+        if action == "sibling":
             stops.append(act)
+            siblings.append(act)
+        elif action == "stop":
+            if record(stand_aside_file(payload, act), state):
+                stops.append(act)
+        elif state:
+            record(stand_aside_file(payload, act), state)
     if not stops:
         return 0
     if stops == siblings and len(stops) == 1:

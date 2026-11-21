@@ -2118,6 +2118,23 @@ skill_call() { # $1 = skill; one transcript line holding a Skill tool call
   printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"delivery-skills:%s"}}]}}\n' "$1"
 }
 
+reason_of() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null; }
+
+stop_result() { # $1 = tool use id, $2 = the reason the session was shown for that call
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": sys.argv[1],
+      "is_error": True, "content": "PreToolUse:Agent hook error: " + sys.argv[2]}]}}))' "$1" "$2"
+}
+
+call_line() { # $1 = assistant message id, $2 = tool use id; the transcript line holding that call
+  printf '{"type":"assistant","message":{"id":"%s","content":[{"type":"tool_use","id":"%s","name":"Agent","input":{}}]}}\n' "$1" "$2"
+}
+
+# The harness writes a record of each request to the model before the
+# response it brings, so a call's retry, made in a later response, follows
+# one; the calls of one message do not.
+request_line() { printf '{"type":"api-request","querySource":"repl_main_thread"}\n'; }
+
 DENY='"permissionDecision": "deny"'
 MEM="$WORK/home/.claude/projects/-work-repo/memory"
 printf '{"type":"user","message":{"content":"ship it"}}\n' > "$WORK/t-none.jsonl"
@@ -2235,25 +2252,99 @@ contains "skill gate's combined stop tells the person watching both skills" "$ou
 out=$(gate Bash g14 '' "$WORK/t-none.jsonl" 'git -C "/tmp/some repo" commit -m x && gh pr create --fill')
 empty "skill gate stands aside on the combined command's retry" "$out"
 
-# A message's calls reach the transcript together, after every one of them has
-# passed its hook, so the stopped call's own line is absent at its siblings and
-# present at its retry, which a later message makes.
+# A message's calls reach the transcript together after every one has passed
+# its hooks, or one call and its result at a time; a retry is made in a later
+# response, whose request record precedes it and whose own lines do not.
 tool_use_line() { # $1 = tool use id; one transcript line holding that call
   printf '{"type":"assistant","message":{"id":"msg_x","content":[{"type":"tool_use","id":"%s","name":"Agent","input":{}}]}}\n' "$1"
 }
-printf '{"type":"user","message":{"content":"dispatch three reviewers"}}\n' > "$WORK/t-batch.jsonl"
+{ printf '{"type":"user","message":{"content":"dispatch three reviewers"}}\n'; request_line; } > "$WORK/t-batch.jsonl"
 out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review a' toolu_g40a)
 contains "skill gate stops the first dispatch of a batch" "$out" "$DENY"
+g40=$out
 out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review b' toolu_g40b)
 contains "skill gate stops a dispatch sent in the stopped one's message" "$out" "$DENY"
 contains "skill gate tells a sibling it shares the stopped call's message" "$out" "same message"
 out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review c' toolu_g40c)
 contains "skill gate stops every sibling, not the second alone" "$out" "$DENY"
-tool_use_line toolu_g40a >> "$WORK/t-batch.jsonl"
+{ tool_use_line toolu_g40a; stop_result toolu_g40a "$(reason_of "$g40")"; } >> "$WORK/t-batch.jsonl"
+out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review f' toolu_g40f)
+contains "skill gate stops a call of the stopped one's message though its reason is already on disk" "$out" "same message"
+request_line >> "$WORK/t-batch.jsonl"
 out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review a' toolu_g40d)
-empty "skill gate passes the retry once the stopped call is on disk" "$out"
+empty "skill gate passes the retry a later request makes, its reason shown" "$out"
+contains "skill gate records that it stands aside once the retry passed" "[$(cat "$GSTATE/delivery-skills-gate/g40-main-dispatch")]" "[done]"
 out=$(gate Agent g40 '' "$WORK/t-batch.jsonl" 'review e' toolu_g40e)
 empty "skill gate stands aside for the rest of the conversation after the retry" "$out"
+{ cat "$WORK/t-none.jsonl"; request_line; call_line msg_1 toolu_g50a; } > "$WORK/t-g50.jsonl"
+gate Agent g50 '' "$WORK/t-none.jsonl" 'review a' toolu_g50a >/dev/null
+touch -t 200001010000 "$GSTATE/delivery-skills-gate/g50-main-dispatch"
+out=$(gate Agent g50 '' "$WORK/t-g50.jsonl" 'review b' toolu_g50b)
+empty "skill gate takes no call for a sibling past the window, whatever the transcript shows" "$out"
+mkdir -p "$WORK/g51/subagents"
+{ cat "$WORK/t-none.jsonl"; printf '{"type":"assistant","isSidechain":true,"message":{"id":"msg_1","content":[{"type":"tool_use","id":"toolu_g51a","name":"Bash","input":{}}]}}\n'
+  stop_result toolu_g51a "$(reason_of "$g40")"; } > "$WORK/g51/subagents/agent-s1.jsonl"
+gate Bash g51 s1 "$WORK/g51.jsonl" 'git commit -m a' toolu_g51a >/dev/null
+out=$(gate Bash g51 s1 "$WORK/g51.jsonl" 'git commit -m b' toolu_g51b)
+empty "skill gate passes a subagent's retry on a harness that writes no request record" "$out"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g47a; stop_result toolu_g47a "Not an error: delivery-skills stops this dispatch."; call_line msg_2 toolu_g47x; } > "$WORK/t-g47.jsonl"
+gate Agent g47 '' "$WORK/t-none.jsonl" 'review a' toolu_g47a >/dev/null
+out=$(gate Agent g47 '' "$WORK/t-g47.jsonl" 'review b' toolu_g47b)
+contains "skill gate takes the stopped call's line for its message complete on a harness that writes no request record" "$out" "$DENY"
+lacks "skill gate gives that retry its whole reason, another hook's having been shown" "$out" "same message"
+
+OTHER_HOOK="Not an error: delivery-skills stops this dispatch once, because another hook's reason applies."
+cp "$WORK/t-none.jsonl" "$WORK/t-g48.jsonl"
+for call in a b c; do
+  out=$(gate Agent g48 '' "$WORK/t-g48.jsonl" "review $call" "toolu_g48$call")
+  contains "skill gate stops again where another hook's reason reached the session (stop $call)" "$out" "$DENY"
+  lacks "skill gate does not take that retry for a sibling (stop $call)" "$out" "same message"
+  { call_line "msg_$call" "toolu_g48$call"; stop_result "toolu_g48$call" "$OTHER_HOOK"; request_line; } >> "$WORK/t-g48.jsonl"
+done
+out=$(gate Agent g48 '' "$WORK/t-g48.jsonl" 'review d' toolu_g48d)
+empty "skill gate gives up after three stops the session was not shown" "$out"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g49a; stop_result toolu_g49a "$OTHER_HOOK"; request_line; skill_call delegating-to-subagents; } > "$WORK/t-g49.jsonl"
+gate Agent g49 '' "$WORK/t-none.jsonl" 'review a' toolu_g49a >/dev/null
+out=$(gate Agent g49 '' "$WORK/t-g49.jsonl" 'review b' toolu_g49b)
+empty "skill gate passes a retry once its skill is loaded, its own reason unshown" "$out"
+mkdir -p "$GSTATE/delivery-skills-gate"
+printf 'stopped toolu_g52a\n' > "$GSTATE/delivery-skills-gate/g52-main-dispatch"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g52a; stop_result toolu_g52a "$OTHER_HOOK"; request_line; } > "$WORK/t-g52.jsonl"
+out=$(gate Agent g52 '' "$WORK/t-g52.jsonl" 'review b' toolu_g52b)
+contains "skill gate stops again after a stop recorded before stops were counted" "$out" "$DENY"
+contains "skill gate counts a stop recorded without a count as the first" "[$(cat "$GSTATE/delivery-skills-gate/g52-main-dispatch")]" "[stopped toolu_g52b 2]"
+{ cat "$WORK/t-none.jsonl"; request_line; call_line msg_1 toolu_g53a; } > "$WORK/t-g53.jsonl"
+gate Agent g53 '' "$WORK/t-none.jsonl" 'review a' toolu_g53a >/dev/null
+"$PY" -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() - 120, time.time() - 120))' "$GSTATE/delivery-skills-gate/g53-main-dispatch"
+out=$(gate Agent g53 '' "$WORK/t-g53.jsonl" 'review b' toolu_g53b)
+contains "skill gate still takes a call for a sibling two minutes after the stop" "$out" "same message"
+{ cat "$WORK/t-none.jsonl"; request_line; call_line msg_1 toolu_g55a; stop_result toolu_g55a "$(reason_of "$g40")"
+  printf '{"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"toolu_g55g","name":"Grep","input":{"pattern":"api-request"}}]}}\n'; } > "$WORK/t-g55.jsonl"
+gate Agent g55 '' "$WORK/t-none.jsonl" 'review a' toolu_g55a >/dev/null
+out=$(gate Agent g55 '' "$WORK/t-g55.jsonl" 'review b' toolu_g55b)
+contains "skill gate takes a line naming a request record, not being one, for no later request" "$out" "same message"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g56a
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "user", "message": {"role": "user", "content": [
+    {"type": "tool_result", "tool_use_id": "toolu_g56o", "content": "ok"},
+    {"type": "tool_result", "tool_use_id": "toolu_g56a", "content": sys.argv[1], "is_error": True}]}}))' "$(reason_of "$g40")"
+  request_line; } > "$WORK/t-g56.jsonl"
+gate Agent g56 '' "$WORK/t-none.jsonl" 'review a' toolu_g56a >/dev/null
+out=$(gate Agent g56 '' "$WORK/t-g56.jsonl" 'review b' toolu_g56b)
+empty "skill gate reads the stopped call's result among others on one line" "$out"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g57a
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_g57a",
+    "content": [{"type": "image", "source": {}}, {"type": "text", "text": sys.argv[1]}], "is_error": True}]}}))' "$OTHER_HOOK"
+  request_line; } > "$WORK/t-g57.jsonl"
+gate Agent g57 '' "$WORK/t-none.jsonl" 'review a' toolu_g57a >/dev/null
+out=$(gate Agent g57 '' "$WORK/t-g57.jsonl" 'review b' toolu_g57b)
+contains "skill gate reads a result given as blocks by its text blocks" "$out" "$DENY"
+{ cat "$WORK/t-none.jsonl"; call_line msg_1 toolu_g54a; stop_result toolu_g54a "$(reason_of "$g40")"
+  printf '{"type":"assistant","message":{"id":"msg_2","content":[{"type":"text","text":"toolu_g54a was stopped"}]}}\n'; request_line; } > "$WORK/t-g54.jsonl"
+gate Agent g54 '' "$WORK/t-none.jsonl" 'review a' toolu_g54a >/dev/null
+out=$(gate Agent g54 '' "$WORK/t-g54.jsonl" 'review b' toolu_g54b)
+empty "skill gate reads the stopped call's own result, not a later line naming the call" "$out"
 
 out=$(gate Bash g41 '' "$WORK/t-none.jsonl" 'git commit -m a' toolu_g41a)
 contains "skill gate stops the first commit of a pair" "$out" "$DENY"
@@ -2333,7 +2424,7 @@ sys.exit(1 if dead else 0)
 EOF
 }
 mkdir -p "$WORK/dead"
-cp "$ROOT/hooks/shell_text.py" "$WORK/dead/"
+cp "$ROOT/hooks/shell_text.py" "$ROOT/hooks/transcript.py" "$WORK/dead/"
 sed 's/"writing-commit-messages"/"renamed-away"/' "$GATE_HOOK" > "$WORK/dead/gate.py"
 out=$(gate_skills "$WORK/dead/gate.py")
 check "a dead skill name in a copy of the gate's table fails the check" 1 $?
@@ -2405,22 +2496,29 @@ mkdir -p "$WORK/brief-plugin/.claude-plugin" "$WORK/brief-plugin/agents"
 printf '{"name": "kit"}\n' > "$WORK/brief-plugin/.claude-plugin/plugin.json"
 agent_file "$WORK/brief-plugin/agents/scout.md" 'name: scout' "$D" 'tools: Read, Grep'
 
-brief_payload() { # $1 = session, $2 = role ('' = none named), $3 = brief, $4 = transcript, $5 = tool, $6 = agent id ('' = main thread)
+brief_payload() { # $1 = session, $2 = role ('' = none named), $3 = brief, $4 = transcript, $5 = tool, $6 = agent id ('' = main thread), $7 = tool use id (default toolu_ and the session)
   "$PY" -c 'import json, sys
-session, role, brief, transcript, tool, agent, cwd = sys.argv[1:8]
+session, role, brief, transcript, tool, agent, cwd, call = sys.argv[1:9]
 p = {"hook_event_name": "PreToolUse", "session_id": session, "transcript_path": transcript, "cwd": cwd,
-     "tool_name": tool, "tool_use_id": "toolu_" + session, "tool_input": {"description": "d", "prompt": brief}}
+     "tool_name": tool, "tool_use_id": call or "toolu_" + session, "tool_input": {"description": "d", "prompt": brief}}
 if role:
     p["tool_input"]["subagent_type"] = role
 if agent:
     p["agent_id"] = agent
-print(json.dumps(p))' "$1" "$2" "$3" "${4:-$WORK/t-refuses.jsonl}" "${5:-Agent}" "${6:-}" "$BPROJ"
+print(json.dumps(p))' "$1" "$2" "$3" "${4:-$WORK/t-refuses.jsonl}" "${5:-Agent}" "${6:-}" "$BPROJ" "${7:-}"
 }
 brief_hook() { # $@ = NAME=value pairs added to the hook's environment
   env -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECT_DIR HOME="$BHOME" USERPROFILE="$BHOME" TMPDIR="$BSTATE" \
     CLAUDE_PLUGIN_ROOT="$ROOT" "$@" "$PY" "$REPORT_HOOK"
 }
-brief() { brief_payload "$@" | brief_hook; }
+brief() { # the hook's output where it exits 0; where it does not, only its exit code
+  given=$(brief_payload "$@" | brief_hook); code=$?
+  if [ "$code" -eq 0 ]; then printf '%s' "$given"; else printf 'exit %s' "$code"; fi
+}
+again() { # $1 = session, $2 = the stop it made, $3 = transcript (default the refusing one); a copy holding the stopped call, the reason shown for it, a later request
+  { cat "${3:-$WORK/t-refuses.jsonl}"; call_line msg_1 "toolu_$1"; stop_result "toolu_$1" "$(reason_of "$2")"; request_line; } > "$WORK/t-again-$1.jsonl"
+  printf '%s' "$WORK/t-again-$1.jsonl"
+}
 gate_flag() { # $1 = session, $2 = state the skill gate recorded for its dispatch, $3 = agent id (default: the main thread)
   mkdir -p "$BSTATE/delivery-skills-gate"
   printf '%s\n' "$2" > "$BSTATE/delivery-skills-gate/$1-${3:-main}-dispatch"
@@ -2431,12 +2529,19 @@ check "report hook exits 0 on garbage stdin" 0 $?
 TO_FILE='Survey the handlers. Write the full notes to /tmp/s/notes.md and reply with that path alone.'
 out=$(brief b1 Explore "$TO_FILE")
 contains "report hook stops a brief that sends a file to a built-in role holding no write tool" "$out" "$DENY"
+b1=$out
 contains "report hook names the file and the role" "$out" "write ${BT}/tmp/s/notes.md${BT}, and ${BT}Explore${BT} holds no Write or Edit tool"
 contains "report hook says what to ask for" "$out" "closed by an end line"
+contains "report hook says the write will not happen" "$out" "so that write will not happen"
 contains "report hook offers another role where the tools are the reason" "$out" "a role that holds a write tool"
 contains "report hook warns off the shell" "$out" "through the shell"
 contains "report hook tells the person nothing failed" "$out" '"systemMessage"'
-out=$(brief b1 Explore "$TO_FILE")
+out=$(brief b1 Explore "$TO_FILE" '' Agent '' toolu_b1x)
+contains "report hook stops a dispatch sent in the stopped one's message" "$out" "stops this dispatch too, sent in the same message as a dispatch stopped for that file and so written before its reason was read"
+out=$(brief_payload b53 Explore "Write your full notes to /tmp/s/b53.md." | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); del p["tool_use_id"]; print(json.dumps(p))' | brief_hook)
+contains "report hook stops a dispatch whose payload carries no call id" "$out" "$DENY"
+out=$(brief b1 Explore "$TO_FILE" "$(again b1 "$b1")")
 empty "report hook lets the same dispatch through when it is sent again" "$out"
 out=$(brief b1 general-purpose "$TO_FILE")
 empty "report hook keeps one stop for a file whatever role it is sent to next" "$out"
@@ -2474,9 +2579,10 @@ for role in claude-code-guide reader lister barred quoted-reader named-inside mi
 done
 out=$(brief b7 reader "$TO_FILE")
 contains "report hook lists a defined role's tools" "$out" "(its definition lists: Bash, Grep, Read)"
+b7=$out
 out=$(brief b7 undescribed "$TO_FILE")
 empty "report hook skips a definition the harness would not load and reads the next one of that name" "$out"
-out=$(brief_payload b7 reader "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$BPROJ/sub/deep")
+out=$(brief_payload b7 reader "$TO_FILE" "$(again b7 "$b7")" | brief_hook CLAUDE_PROJECT_DIR="$BPROJ/sub/deep")
 empty "report hook keeps one stop for a file across folders of a session" "$out"
 out=$(brief_payload b7a reader "$TO_FILE" | brief_hook CLAUDE_PROJECT_DIR="$BPROJ/sub/deep")
 contains "report hook finds the project's roles from a folder below them" "$out" "$DENY"
@@ -2616,7 +2722,7 @@ contains "report hook stops a report file whose name the harness refuses a subag
 contains "report hook quotes the harness's refusal" "$out" "Subagents should return findings as text"
 contains "report hook names the refused file" "$out" "${BT}/tmp/s/report-docs.md${BT}"
 lacks "report hook offers no other role where the name is the reason" "$out" "a role that holds a write tool"
-out=$(brief b20 general-purpose "$NAMED")
+out=$(brief b20 general-purpose "$NAMED" "$(again b20 "$out")")
 empty "report hook lets the same report file through when it is sent again" "$out"
 for name in REPORT.md summary-x.md Findings.md analysis_2.md; do
   out=$(brief "b21-$name" '' "Write the full account to ${BT}out/$name${BT}.")
@@ -2643,7 +2749,7 @@ contains "report hook stops the refused name for a role it cannot read" "$out" "
 out=$(brief b28a Explore "$NAMED")
 contains "report hook gives both reasons in one stop where both hold" "$out" "holds no Write or Edit tool and the harness refuses"
 lacks "report hook offers no other role where the name would be refused there too" "$out" "a role that holds a write tool"
-out=$(brief b28a general-purpose "$NAMED")
+out=$(brief b28a general-purpose "$NAMED" "$(again b28a "$out")")
 empty "report hook does not stop the next role for the file it already gave both reasons for" "$out"
 out=$(brief b28b Explore "$NAMED" "$WORK/t-older.jsonl")
 contains "report hook gives the missing tool as the reason on a harness that writes the name" "$out" "holds no Write or Edit tool"
@@ -2658,7 +2764,7 @@ empty "report hook stands back where the gate is about to stop the dispatch" "$o
 gate_flag b40 'stopped toolu_first'
 out=$(brief b40 Explore "$TO_FILE" "$WORK/t-unread.jsonl")
 empty "report hook stands back from a sibling of the call the gate stopped" "$out"
-{ cat "$WORK/t-unread.jsonl"; printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_first","name":"Agent","input":{}}]}}\n'; } > "$WORK/t-retried.jsonl"
+{ cat "$WORK/t-unread.jsonl"; call_line msg_1 toolu_first; stop_result toolu_first "$(reason_of "$g40")"; request_line; } > "$WORK/t-retried.jsonl"
 out=$(brief b40 Explore "$TO_FILE" "$WORK/t-retried.jsonl")
 contains "report hook stops the dispatch the gate lets through, its own stop unspent" "$out" "$DENY"
 gate_flag b41 'done'
@@ -2668,6 +2774,29 @@ mkdir -p "$WORK/brief-nogate"
 cp "$REPORT_HOOK" "$ROOT/hooks/transcript.py" "$WORK/brief-nogate/"
 out=$(brief_payload b42 Explore "$TO_FILE" "$WORK/t-unread.jsonl" | env HOME="$BHOME" TMPDIR="$BSTATE" "$PY" "$WORK/brief-nogate/unwritable-report.py")
 contains "report hook stops where there is no gate to ask" "$out" "$DENY"
+
+# Another hook denying the same call can put its reason in front of the
+# session in place of this one's; the stop counts once its own reason shows.
+cp "$WORK/t-refuses.jsonl" "$WORK/t-b50.jsonl"
+for call in a b c; do
+  out=$(brief b50 Explore "$TO_FILE" "$WORK/t-b50.jsonl" Agent '' "toolu_b50$call")
+  contains "report hook stops again where another hook's reason reached the session (stop $call)" "$out" "stops this dispatch once"
+  { call_line "msg_$call" "toolu_b50$call"; stop_result "toolu_b50$call" "Not an error: another hook stops this call."; request_line; } >> "$WORK/t-b50.jsonl"
+done
+out=$(brief b50 Explore "$TO_FILE" "$WORK/t-b50.jsonl" Agent '' toolu_b50d)
+empty "report hook gives up after three stops the session was not shown" "$out"
+out=$(brief b51 Explore "$TO_FILE" "$WORK/t-refuses.jsonl" Agent '' toolu_b51a)
+{ cat "$WORK/t-refuses.jsonl"; call_line msg_1 toolu_b51a; stop_result toolu_b51a "$(reason_of "$out" | sed 's#/tmp/s/notes.md#/tmp/s/other.md#')"; request_line; } > "$WORK/t-b51.jsonl"
+out=$(brief b51 Explore "$TO_FILE" "$WORK/t-b51.jsonl" Agent '' toolu_b51b)
+contains "report hook does not take its reason for another file as this one's" "$out" "$DENY"
+mkdir -p "$WORK/brief-parent/subagents"
+cp "$WORK/t-refuses.jsonl" "$WORK/brief-parent.jsonl"
+cp "$WORK/t-refuses.jsonl" "$WORK/brief-parent/subagents/agent-s1.jsonl"
+out=$(brief b52 Explore "$TO_FILE" "$WORK/brief-parent.jsonl" Agent s1 toolu_b52a)
+contains "report hook stops a subagent's dispatch" "$out" "$DENY"
+{ cat "$WORK/t-refuses.jsonl"; call_line msg_1 toolu_b52a; stop_result toolu_b52a "$(reason_of "$out")"; request_line; } > "$WORK/brief-parent/subagents/agent-s1.jsonl"
+out=$(brief b52 Explore "$TO_FILE" "$WORK/brief-parent.jsonl" Agent s1 toolu_b52b)
+empty "report hook reads a subagent's stop from the subagent's own transcript" "$out"
 
 out=$(brief_payload b30 Explore "$TO_FILE" \
   | env PATH="$PATH" HOME="$BHOME" TMPDIR="$BSTATE" CLAUDE_PLUGIN_ROOT="$ROOT" sh -c "$("$PY" -c 'import json, sys
@@ -3811,18 +3940,6 @@ print(json.dumps(p))' "$@"
 
 tree() { tree_payload "$@" | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK"; }
 
-reason_of() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null; }
-
-stop_result() { # $1 = tool use id, $2 = the reason the session was shown for that call
-  "$PY" -c 'import json, sys
-print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": sys.argv[1],
-      "is_error": True, "content": "PreToolUse:Agent hook error: " + sys.argv[2]}]}}))' "$1" "$2"
-}
-
-call_line() { # $1 = assistant message id, $2 = tool use id; the transcript line holding that call
-  printf '{"type":"assistant","message":{"id":"%s","content":[{"type":"tool_use","id":"%s","name":"Agent","input":{}}]}}\n' "$1" "$2"
-}
-
 as_listed() { "$PY" -c 'import os, sys; print(os.path.normcase(os.path.realpath(sys.argv[1])).replace("\\", "/"))' "$1"; }
 
 mkrepo tree-clone
@@ -3875,7 +3992,7 @@ empty "read-tree hook stays aside for the rest of the conversation" "$out"
 
 # A message's calls may run one at a time, the stopped call's result on disk
 # while the calls sent beside it are still arriving.
-cp "$WORK/t-review.jsonl" "$WORK/t-r30.jsonl"
+{ cat "$WORK/t-review.jsonl"; request_line; } > "$WORK/t-r30.jsonl"
 first=$(tree r30 "$R" delivery-skills:mutation-tester "Mutation worktree (yours alone): $MUT." toolu_r30a "$WORK/t-r30.jsonl" '')
 { call_line msg_1 toolu_r30a; stop_result toolu_r30a "$(reason_of "$first")"; } >> "$WORK/t-r30.jsonl"
 printf '{"type":"assistant","isSidechain":true,"message":{"id":"msg_side","content":[]}}\n' >> "$WORK/t-r30.jsonl"
@@ -3884,9 +4001,9 @@ contains "read-tree hook stops a call of the stopped one's message though the re
 { call_line msg_1 toolu_r30b; stop_result toolu_r30b "$(reason_of "$out")"; } >> "$WORK/t-r30.jsonl"
 out=$(tree r30 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r30c "$WORK/t-r30.jsonl" '')
 contains "read-tree hook stops every later call of that message" "$out" "this dispatch too"
-call_line msg_2 toolu_r30enter >> "$WORK/t-r30.jsonl"
+request_line >> "$WORK/t-r30.jsonl"
 out=$(tree r30 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r30d "$WORK/t-r30.jsonl" '')
-empty "read-tree hook passes the retry a later message makes" "$out"
+empty "read-tree hook passes the retry a later request makes" "$out"
 cp "$WORK/t-review.jsonl" "$WORK/t-r31.jsonl"
 tree r31 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r31a "$WORK/t-r31.jsonl" '' >/dev/null
 { call_line msg_1 toolu_r31a; stop_result toolu_r31a "Not an error: another hook stops this call."; } >> "$WORK/t-r31.jsonl"
@@ -3906,11 +4023,20 @@ printf 'stopped toolu_r21a\n' > "$TSTATE/delivery-skills-gate/r21-main-dispatch"
 out=$(tree r21 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r21a "$WORK/t-review-only.jsonl" '')
 empty "read-tree hook stands back from the call the gate has just stopped" "$out"
 out=$(tree r21 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r21b "$WORK/t-review-only.jsonl" '')
-contains "read-tree hook stops the next dispatch, the gate's stop having landed on another call" "$out" "$DENY"
+empty "read-tree hook stands back from a call the gate stops as sent beside its first" "$out"
+GATE_SAID="Not an error: delivery-skills stops this subagent dispatch once. From its retry on the gate stands aside for the rest of the conversation."
+{ cat "$WORK/t-review-only.jsonl"; call_line msg_1 toolu_r21a; stop_result toolu_r21a "$GATE_SAID"; call_line msg_1 toolu_r21b
+  stop_result toolu_r21b "$GATE_SAID"; request_line; } > "$WORK/t-r21.jsonl"
+out=$(tree r21 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r21c "$WORK/t-r21.jsonl" '')
+contains "read-tree hook stops the retry, the gate's stop having been read" "$out" "$DENY"
 lacks "read-tree hook gives that dispatch its whole reason" "$out" "this dispatch too"
-{ cat "$WORK/t-review-only.jsonl"; tool_use_line toolu_r21a; tool_use_line toolu_r21b; } > "$WORK/t-r21.jsonl"
-out=$(tree r21 "$R" "$REVIEWER" "Axis: conventions. Read worktree: $READ." toolu_r21c "$WORK/t-r21.jsonl" '')
-contains "read-tree hook stops a third dispatch of that message with the second" "$out" "this dispatch too"
+out=$(tree r21 "$R" "$REVIEWER" "Axis: conventions. Read worktree: $READ." toolu_r21d "$WORK/t-r21.jsonl" '')
+contains "read-tree hook stops a dispatch sent beside that retry" "$out" "this dispatch too"
+
+printf 'stopped toolu_r22a\n' > "$TSTATE/delivery-skills-gate/r22-main-dispatch"
+{ cat "$WORK/t-review-only.jsonl"; skill_call delegating-to-subagents; } > "$WORK/t-r22.jsonl"
+out=$(tree r22 "$R" "$REVIEWER" "Axis: tests. Read worktree: $READ." toolu_r22b "$WORK/t-r22.jsonl" '')
+empty "read-tree hook stands back from a sibling the gate stops though the gate's skill loaded in that message" "$out"
 
 OTHER="Not an error: delivery-skills stops this subagent dispatch once, because another skill owns it."
 cp "$WORK/t-review.jsonl" "$WORK/t-r2.jsonl"

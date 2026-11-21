@@ -365,7 +365,10 @@ instructions alone cannot:
     conversation, and so is every act of the same kind sent in the message that
     carried it, since its brief or message was also written before the skill
     was read; a session that declines the skill loses one turn, and a
-    subagent's acts are keyed apart from its parent's. Claude Code shows every
+    subagent's acts are keyed apart from its parent's. Where another hook stops
+    the same call the session is shown one reason only, so a stop counts once the
+    stopped call's result carries the gate's words, and until it does the next act
+    of its kind is stopped again, three times at most. Claude Code shows every
     hook stop as a red "hook error", so the stop also prints a line telling the
     person watching that nothing failed. It finds the memory directory
     where Claude Code keeps it - under the `projects/` of the config directory,
@@ -392,10 +395,14 @@ instructions alone cannot:
     return findings as text, not write report files"): every such write in those
     sessions was refused, and in a third of those dispatches the agent then wrote
     the file through the shell. It stops rather than warns for the gate's reason, a
-    warning arriving after the agent has run; once per file in a conversation, the
-    same dispatch sent again passing; and it stands back from a call the skill gate
-    is about to stop and reads the one the gate lets through, since the harness
-    hands a session one reason where two hooks stop a call. It under-reports: a
+    warning arriving after the agent has run; once per file in a conversation, a
+    dispatch sent in the stopped one's message stopped with it and the same dispatch
+    sent again passing; and it stands back from a call the skill gate is about to
+    stop and reads the one the gate lets through, since the harness hands a session
+    one reason where two hooks stop a call. Any other hook can still put its reason
+    in front of the session in place of this one, so a stop counts once the stopped
+    call's result carries this hook's words, repeated until it does, three times at
+    most. It under-reports: a
     role defined on the command line or in managed settings, a definition it
     cannot read cleanly, a file the brief names with no writing verb before it, a
     version it cannot read and a write the environment's permissions refuse all

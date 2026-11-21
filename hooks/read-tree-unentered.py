@@ -33,17 +33,13 @@ call's result in the transcript carries this hook's words; until then the
 next dispatch is stopped again, STOPS times at most.
 
 The calls sent beside a stopped one are stopped with it, their briefs written
-before the session entered. Whether the stopped call's result is on disk when
-they arrive is not settled: a message's calls have been seen written one at a
-time, the result, reason and all, ahead of the next call, and seen reaching
-the transcript together after every one had passed its hooks. So a call is a
-sibling until the transcript shows a later assistant message has begun, or,
-where the stopped call's own line is not written yet, for the length of the
-sibling window.
+before the session entered; `transcript.stop_outcome` tells such a sibling from
+a retry, and a reason the session read from one it was not shown.
 
 Fails open on any error, and wherever the stop cannot be recorded: a stop not
 remembered repeats on every retry, which is a block.
 """
+import importlib.util
 import json
 import os
 import re
@@ -51,6 +47,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from transcript import SIBLING, UNREAD, stop_outcome  # noqa: E402
 
 PLUGIN = "delivery-skills"
 REVIEWERS = {"axis-reviewer", "refute-verifier", "mutation-tester"}
@@ -62,7 +61,6 @@ CONFIGURATION = [":(glob,icase)**/.claude/**", ":(glob,icase)**/CLAUDE.md", ":(g
 ENTERABLE_FROM_A_TREE = "/.claude/worktrees/"
 MARK = "before the session has entered the worktree its review reads"
 STOPS = 3
-SIBLING_WINDOW_SECONDS = 300
 GIT_BUDGET_SECONDS = float(os.environ.get("DELIVERY_SKILLS_TREE_BUDGET") or 6)
 STARTED = time.monotonic()
 PATH_IN_BRIEF = re.compile(r"(?<![\w.~-])(?:[A-Za-z]:)?/[^\s`'\"<>|;,()]+")
@@ -166,48 +164,6 @@ def skill_loaded(transcript, skill):
         return False
 
 
-def line_of(transcript, key, call):
-    """The transcript line holding a call under `key`: `id` for the call
-    itself, `tool_use_id` for its result; None where there is none yet."""
-    held = re.compile(r'"%s"\s*:\s*"%s"' % (key, re.escape(call)))
-    try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
-            return next((line for line in fh if call in line and held.search(line)), None)
-    except OSError:
-        return None
-
-
-def sent_by(line):
-    """The id of the assistant message a transcript line belongs to; None for
-    any other line."""
-    try:
-        entry = json.loads(line)
-    except ValueError:
-        return None
-    if not isinstance(entry, dict) or entry.get("type") != "assistant" or entry.get("isSidechain"):
-        return None
-    message = entry.get("message")
-    return message.get("id") if isinstance(message, dict) and isinstance(message.get("id"), str) else None
-
-
-def still_its_message(transcript, call):
-    """Whether the assistant message that sent `call` is the latest one: False
-    once a later message has begun, None where the call's line is not on disk."""
-    held = re.compile(r'"id"\s*:\s*"%s"' % re.escape(call))
-    message = None
-    try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if message is None:
-                    if call in line and held.search(line):
-                        message = sent_by(line) or ""
-                elif '"assistant"' in line and sent_by(line) not in (None, message):
-                    return False
-    except OSError:
-        return None
-    return None if message is None else True
-
-
 def flag_file(payload, act):
     key = "%s-main-%s" % (payload.get("session_id"), act)
     return os.path.join(tempfile.gettempdir(), "delivery-skills-gate", re.sub(r"[^\w.-]", "_", key)[:160])
@@ -222,21 +178,30 @@ def state(flag):
         return [], 0
 
 
-def gate_stops(payload, transcript, call, stood_back):
-    """Whether the skill gate's own stop lands on this call: a conversation's
-    first dispatch with its skill unread. Where the gate has left no flag and
-    this hook has stood back for it once already, no gate is running."""
-    if skill_loaded(transcript, GATE_SKILL):
+def gate_stops(payload, transcript, stood_back):
+    """Whether the skill gate's own stop lands on this call, asked of the gate
+    itself. Where the gate has left no flag and this hook has stood back for
+    it once already, no gate is running."""
+    if not os.path.exists(flag_file(payload, "dispatch")):
+        return not stood_back and not skill_loaded(transcript, GATE_SKILL)
+    try:
+        spec = importlib.util.spec_from_file_location("skill_gate", os.path.join(os.path.dirname(
+            os.path.abspath(__file__)), "skill-gate.py"))
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        return gate.stops_dispatch(payload)
+    except Exception:
         return False
-    words, _ = state(flag_file(payload, "dispatch"))
-    return words == ["stopped", call] or (not words and not stood_back)
 
 
 def record(path, state="done"):
+    """Write a flag whole: a reader sees the state before or the state after,
+    never the empty file an in-place write passes through."""
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as fh:
+        with tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False) as fh:
             fh.write(state + "\n")
+        os.replace(fh.name, path)
         return True
     except OSError:
         return False
@@ -268,13 +233,9 @@ def main():
         if not stood_back:
             if len(words) != 3 or words[0] != "stopped" or not words[2].isdigit():
                 return 0
-            stops, result = int(words[2]), line_of(transcript, "tool_use_id", words[1])
-            latest = still_its_message(transcript, words[1])
-            if latest is None:
-                latest = result is None and 0 <= age < SIBLING_WINDOW_SECONDS
-            delivered = bool(result) and MARK in result
-            sibling = latest and (delivered or result is None)
-            if not sibling and (delivered or stops >= STOPS or result is None):
+            stops, outcome = int(words[2]), stop_outcome(transcript, words[1], MARK, age)
+            sibling = outcome == SIBLING
+            if not sibling and (outcome != UNREAD or stops >= STOPS):
                 record(flag)
                 return 0
     if not skill_loaded(transcript, SKILL):
@@ -283,7 +244,7 @@ def main():
     if not found:
         return 0
     target, read, own = found
-    if not sibling and gate_stops(payload, transcript, call, stood_back):
+    if not sibling and gate_stops(payload, transcript, stood_back):
         record(flag, "stood-back")
         return 0
     if sibling:

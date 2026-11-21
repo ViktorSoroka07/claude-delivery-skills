@@ -8,6 +8,7 @@ import collections
 import itertools
 import json
 import os
+import re
 
 TAIL_BYTES = 1 << 20
 LOOK = 400
@@ -156,3 +157,75 @@ def told(path, mark, events=None):
                    if isinstance(text, str)):
                 return True
     return False
+
+
+SIBLING, READ, UNREAD, UNKNOWN = "sibling", "read", "unread", "unknown"
+SIBLING_WINDOW_SECONDS = 300
+
+
+def stop_outcome(path, call, mark, age, window=SIBLING_WINDOW_SECONDS):
+    """What became of call `call`, which a hook stopped `age` seconds ago with
+    a reason holding `mark`, seen from the next call that hook meets.
+
+    SIBLING where that next call was sent in the stopped one's message, so its
+    input was written before any reason was read; READ where the stopped
+    call's result carries `mark`; UNREAD where it carries something else,
+    another hook's reason having been shown in place of this one's - two
+    hooks denying one call put one reason in front of the session; UNKNOWN
+    where the transcript cannot tell.
+
+    A call is a sibling while the stopped call's own line is absent: a
+    message's lines can be written after every call in it has passed its
+    hooks. Where the harness writes a record of each request to the model,
+    before the response that request brings, a message's calls can also be
+    written one call and its result at a time, so once the stopped call's
+    line is on disk a later request record is what marks a retry; the
+    retry's own lines are not on disk yet when its hooks run. On a harness
+    that writes no such record, the line on disk marks its message complete.
+    Either way a sibling is one only within the window, so a stop whose
+    message never shows as complete cannot outlast it."""
+    held = re.compile(r'"id"\s*:\s*"%s"' % re.escape(call))
+    answered = re.compile(r'"tool_use_id"\s*:\s*"%s"' % re.escape(call))
+    on_disk, later, records, result = False, False, False, None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                request = '"api-request"' in raw and requested(raw)
+                records = records or request
+                if call in raw:
+                    if not on_disk and held.search(raw):
+                        on_disk = True
+                        continue
+                    if result is None and answered.search(raw):
+                        result = result_text(raw, call)
+                later = later or (on_disk and request)
+    except OSError:
+        return UNKNOWN
+    latest = not (later or not records) if on_disk else result is None
+    delivered = result is not None and mark in result
+    if latest and (delivered or result is None) and 0 <= age < window:
+        return SIBLING
+    if delivered:
+        return READ
+    return UNKNOWN if result is None else UNREAD
+
+
+def requested(raw):
+    event = next(parsed(raw.encode("utf-8", "replace")), None)
+    return bool(event) and event.get("type") == "api-request"
+
+
+def result_text(raw, call):
+    """The text of call `call`'s result on a transcript line, or "" where the
+    line holds none that reads."""
+    event = next(parsed(raw.encode("utf-8", "replace")), None)
+    content = ((event or {}).get("message") or {}).get("content")
+    for block in content if isinstance(content, list) else []:
+        if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("tool_use_id") == call:
+            inner = block.get("content")
+            if isinstance(inner, str):
+                return inner
+            if isinstance(inner, list):
+                return "\n".join(part.get("text") for part in inner
+                                 if isinstance(part, dict) and isinstance(part.get("text"), str))
+    return ""

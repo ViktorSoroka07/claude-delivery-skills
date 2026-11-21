@@ -21,10 +21,15 @@ the call before it is sent:
 Context added here would arrive beside the agent's result, after the work is
 spent, so the hook stops the call instead: once per file in a conversation,
 with a reason that says what to ask for. The same dispatch sent again passes,
-so a session that knows better loses one turn. While the skill gate is about
-to stop the same call the hook stands back and reads the dispatch the gate
-lets through: the harness hands the session one of two reasons, and the brief
-is rewritten once the skill is read anyway.
+so a session that knows better loses one turn; one sent beside the stopped
+call, its brief written before the reason was read, is stopped with it. While
+the skill gate is about to stop the same call the hook stands back and reads
+the dispatch the gate lets through: the harness hands the session one of two
+reasons, and the brief is rewritten once the skill is read anyway. Any other
+hook that denies the call can still put its reason in front of the session in
+place of this one, so a stop counts once the stopped call's result carries
+this hook's words, and until then the next dispatch naming the file is
+stopped again, STOPS times at most.
 
 Under-reports on purpose: a role whose definition is not found or not read
 cleanly, one defined on the command line or in managed settings, a file the
@@ -40,6 +45,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REFUSES_FROM = (2, 1, 310)
@@ -59,6 +65,7 @@ BRIEF_READ = 100000
 CLAUSE_READ = 200
 FILES_READ = 300
 DEFINITION_READ = 8000
+STOPS = 3
 
 PATH = (r"[\"*(]*(?:`(?P<quoted>[^`\n]+)`"
         r"|(?<![\w:/.])(?P<bare>(?:~|\.{1,3})?/?(?:[^\s`'\"<>|;,()*:/]+/)*[^\s`'\"<>|;,()*:/]*\.[A-Za-z0-9]{1,6})(?![\w/]))")
@@ -264,20 +271,13 @@ def refuses_named_files(payload):
 
 
 def gate_stops(payload):
-    """Whether the skill gate is about to stop this same dispatch, read with
-    the gate's own functions from the state it keeps: it has not yet stopped
-    one and the skill is unread, or the one it stopped is not yet on disk and
-    this is its sibling. False where the gate cannot be asked."""
+    """Whether the skill gate is about to stop this same dispatch, asked of
+    the gate itself; False where the gate cannot be asked."""
     try:
         spec = importlib.util.spec_from_file_location("skill_gate", os.path.join(HERE, "skill-gate.py"))
         gate = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gate)
-        flag = gate.stand_aside_file(payload, "dispatch")
-        transcript = gate.own_transcript(payload)
-        if os.path.exists(flag):
-            stopped = gate.stopped_call(flag)
-            return bool(stopped) and gate.on_disk(transcript, stopped) is False
-        return not gate.skill_loaded(transcript, gate.ACTS["dispatch"][0])
+        return gate.stops_dispatch(payload)
     except Exception:
         return False
 
@@ -313,28 +313,73 @@ def reason(payload):
     if not why:
         return None
     return file, (
-        "its brief tells the agent to write `%s`, and %s, so that write will not happen. Change the brief "
+        mark(file) + ", and %s, so that write will not happen. Change the brief "
         "before sending it again: ask for the full report in the reply, closed by an end line such as "
         "`END OF REPORT` so a cut shows%s. Do not have the agent write the file through the shell instead. "
         "If the agent can write that file after all, send the dispatch again as it is"
-        % (file, " and ".join(why), other_role))
+        % (" and ".join(why), other_role))
 
 
-def remembered(payload, path):
-    """Whether this conversation was already stopped for this file, recording
-    the stop where it was not; None where it cannot be recorded."""
+def mark(file):
+    return "its brief tells the agent to write `%s`" % file
+
+
+def flag_file(payload, path):
     key = "%s\0%s\0%s" % (payload.get("session_id"), payload.get("agent_id") or "main", path)
-    flag = os.path.join(tempfile.gettempdir(), "delivery-skills-brief",
+    return os.path.join(tempfile.gettempdir(), "delivery-skills-brief",
                         hashlib.sha1(key.encode("utf-8", "replace")).hexdigest())
-    if os.path.exists(flag):
-        return True
+
+
+def verdict(payload, path):
+    """What to do with this dispatch, which names `path`: ("sibling", None)
+    to stop it as sent beside the stopped call, ("stop", flag state) to stop
+    it and record that, ("pass", flag state or None) to let it through,
+    recording the state where one is given. A flag written before stops were
+    counted, or one that reads as no stop, lets the dispatch through."""
+    from transcript import SIBLING, UNREAD, stop_outcome
+    call = payload.get("tool_use_id")
+    call = call if isinstance(call, str) and re.fullmatch(r"\S+", call) else None
+    flag = flag_file(payload, path)
+    if not os.path.exists(flag):
+        return "stop", "stopped %s 1" % call if call else "done"
     try:
-        os.makedirs(os.path.dirname(flag), exist_ok=True)
-        with open(flag, "w") as fh:
-            fh.write("stopped\n")
+        with open(flag, encoding="utf-8") as fh:
+            words = fh.read().split()
+        age = time.time() - os.path.getmtime(flag)
     except OSError:
-        return None
-    return False
+        return "pass", None
+    if len(words) != 3 or words[0] != "stopped" or not words[2].isdigit():
+        return "pass", None
+    outcome = stop_outcome(own_transcript(payload), words[1], mark(path), age)
+    if outcome == SIBLING:
+        return "sibling", None
+    if outcome == UNREAD and int(words[2]) < STOPS and call:
+        return "stop", "stopped %s %d" % (call, int(words[2]) + 1)
+    return "pass", "done"
+
+
+def own_transcript(payload):
+    """The transcript of the conversation that made the call: a subagent's
+    sits in a folder named after its parent's, beside it."""
+    path = payload.get("transcript_path") or ""
+    agent = payload.get("agent_id")
+    if path and agent:
+        base = path[:-len(".jsonl")] if path.endswith(".jsonl") else path
+        return os.path.join(base, "subagents", "agent-%s.jsonl" % agent)
+    return path
+
+
+def record(path, state):
+    """Write a flag whole: a reader sees the state before or the state after,
+    never the empty file an in-place write passes through."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), delete=False) as fh:
+            fh.write(state + "\n")
+        os.replace(fh.name, path)
+        return True
+    except OSError:
+        return False
 
 
 def main():
@@ -349,8 +394,16 @@ def main():
     if not found or gate_stops(payload):
         return 0
     path, why = found
-    if remembered(payload, path) is not False:
+    action, state = verdict(payload, path)
+    if action == "pass":
+        if state:
+            record(flag_file(payload, path), state)
         return 0
+    if action == "stop" and not record(flag_file(payload, path), state):
+        return 0
+    how = "once"
+    if action == "sibling":
+        how = "too, sent in the same message as a dispatch stopped for that file and so written before its reason was read"
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused a subagent dispatch whose brief asks for a file the agent cannot "
@@ -360,7 +413,7 @@ def main():
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "Not an error: delivery-skills stops this dispatch once, because %s." % why,
+            "permissionDecisionReason": "Not an error: delivery-skills stops this dispatch %s, because %s." % (how, why),
         }
     }))
     return 0
