@@ -228,8 +228,9 @@ dropped at the write step fires as an absolute. Keep only what the repo structur
 cannot record; re-derive rules instead of copying wording; never prune an entry the
 store marks as the user's or the team's because a skill now states the same rule; when
 content graduates into a skill, condense the memory to a pointer, the private residue,
-and a capture buffer; end continuing sessions with the literal next-session starter
-prompt.
+and a capture buffer; name at the close each mechanism the session learned that would
+generalize, for promotion into a skill; end continuing sessions with the literal
+next-session starter prompt.
 
 ![Memory lifecycle: a correction in chat lands in memory as a capture buffer; confirmed in practice it graduates into a skill, and the memory condenses to a pointer plus residue plus capture buffer, where new corrections land again](assets/diagrams/memory-lifecycle.svg)
 

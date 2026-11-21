@@ -30,6 +30,10 @@ Memory holds what the repository **structurally cannot** record. Git records wha
 
 **A rule stated elsewhere has not answered the entry that records deciding it here.** Where the store marks an entry as the user's or the team's — its type, or the heading it is filed under — that marking is the decision record, and a skill, instruction file or style guide that states the same rule is not a better source for it: agreeing is not the same fact as having been decided here, and the entry outlives any reinstall, reword or removal of the thing that agrees. Such an entry is never pruned for holding nothing beyond the rule it settles — none of them do. Prune it only where the code, the tracker or the history records the decision itself.
 
+**An instruction the model follows unaided is noise, not memory.** A line telling a later session to do what it would do with no line at all changes nothing that session does, and every session that loads the store pays for it in tokens at start. The test is what a session does at that moment without the line, not how obvious the line reads: a line written because a session got the moment wrong is not noise by it, however obvious it reads afterwards. An entry the store marks as the user's or the team's is kept by the paragraph above, not by this test.
+
+**A line found false or finished is rewritten when it is found, not at the next pass.** Whatever its task, a session whose own work shows a memory line false (the command it names has changed, the trap it warns of is fixed) or finished (the reminder is done, the open decision is taken) rewrites that line in place to current state then, or deletes it where current state leaves nothing to say, and keeps the index line in step. Every start reads the line with full authority until someone corrects it, so a line left for a later cleanup is obeyed in the meantime by sessions that cannot know it is wrong, and the cleanup has to find again what this session already knew. A line only suspected of being wrong is checked before it is rewritten, and an entry the store marks as the user's or the team's is rewritten to current state but deleted only where the paragraph on such entries allows.
+
 ### Promotion into a skill
 
 **Promotion into a skill triggers the same deletion.** When a memory's content graduates into a skill, the skill becomes the procedure's durable home, and the memory is condensed — in the same session, not later — to the three things the skill cannot hold:
@@ -69,7 +73,15 @@ When work continues in a later session, finalize first — commit, and update th
 - It names the **concrete next unit of work** — never "continue".
 - It lists every **operator-only input** — a cost figure only the user can read, an approval only they can give. A handoff that names the prompt but not those inputs silently drops them: one plan doc's own "start the next session with" line omitted the figure, and the plan's own tracking table would have gone another round with "pending" in it.
 - The **same wording** goes in the plan doc's next-steps section, so a session that reads only the doc gets the same instruction.
-- If nothing is needed from the user, the starter line is the whole closing — no summary tail after it. If something is needed (a push approval, a decision), state that first and put the starter last.
+- If nothing is needed from the user and no mechanism is named, the starter line is the whole closing — no summary tail after it. If something is needed (a push approval, a decision) or a mechanism is named, state that first, in the order the next section gives, and put the starter last.
+
+## Name each mechanism that generalizes at the close
+
+A skill is the durable home of a mechanism, since it loads wherever the work recurs, while memory reaches one project. So when a session has learned a mechanism that would fire in an unrelated repository, statable in one sentence with no proper nouns, its closing message names it with the skill it belongs in, and the operator decides whether to promote it. This holds for every session's closing, continuing or not.
+
+- **Build the list by going back over the whole session, its asides as much as its main work.** What took the most of the session comes to mind first, so a list written from recall offers the main incident's lessons and misses a mechanism met in passing, which is recalled only when looked for. Test each candidate on its own: would it fire in an unrelated repository?
+- **Met once is enough to name it.** Whether it recurs is the operator's call, and one never named leaves nothing to recognise when it comes back: a mechanism left unnamed at the close is lost unless someone re-reads the session's transcript for it, which nobody does by default.
+- **A candidate is named once, at the close, and is not a waiting item.** Nothing blocks on it, and without an answer nothing is promoted, so it is not carried into later messages the way an open ask is. Candidates sit above the list of what waits on the user, which stays directly above the starter prompt; the starter stays last.
 
 ## Red flags
 
