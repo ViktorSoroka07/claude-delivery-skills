@@ -327,6 +327,17 @@ land_payload "cd $WORK/t17a-default; git merge feature/x" | "$PY" "$LAND_HOOK" 2
 check "landing hook reads a cd's directory without the semicolon that ends it" 2 $?
 land_payload "cd $WORK/t17a-default&&git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a cd's directory up to the operator that ends it" 2 $?
+land_payload "git -C $WORK -C t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook applies every -C of the merge in order" 2 $?
+land_payload "cd $WORK/t17a-feature || cd $WORK/t17a-default; git merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet behind a cd that may not have run" 0 $?
+land_payload "true | cd $WORK/t17a-default; git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook does not follow a cd run inside a pipeline" 0 $?
+ln -s "$WORK/t17a-feature/.git" "$WORK/t17a-default/lnk" 2>/dev/null
+land_payload "cd $WORK/t17a-default/lnk && cd .. && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads cd .. through a symlink the way cd does, by the path" 2 $?
+land_at 'cd t17a-feature && cd ../t17a-default && git merge feature/x' "$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook follows a relative cd from the cd before it" 2 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a relative cd from the directory the call's record started in" 2 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' '' | "$PY" "$LAND_HOOK" 2>/dev/null

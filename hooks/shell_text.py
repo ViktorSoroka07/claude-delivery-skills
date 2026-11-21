@@ -61,19 +61,18 @@ def target_dir(command, stripped, match):
     original at the same offset, which the length-preserving blanking
     guarantees is the right place."""
     cwd = None
-    cds = [c for c in CD_ANCHOR.finditer(stripped) if c.start() < match.start()]
-    if cds:
-        d = argument_at(command, cds[-1].end())
-        if not d:
+    for cd in CD_ANCHOR.finditer(stripped, 0, match.start()):
+        d = argument_at(command, cd.end())
+        if not d or stripped[cd.start()] == "|":
             return ""
-        cwd = os.path.expanduser(d)
-    c = C_ANCHOR.search(stripped, match.start(), match.end())
-    if c:
+        d = os.path.expanduser(d)
+        cwd = os.path.normpath(os.path.join(cwd, d) if cwd else d)
+    for c in C_ANCHOR.finditer(stripped, match.start(), match.end()):
         d = argument_at(command, c.end())
         if not d:
             return ""
         d = os.path.expanduser(d)
-        cwd = os.path.join(cwd, d) if cwd else d
+        cwd = os.path.normpath(os.path.join(cwd, d) if cwd else d)
     if cwd is not None and not os.path.isdir(cwd):
         return ""
     return cwd
