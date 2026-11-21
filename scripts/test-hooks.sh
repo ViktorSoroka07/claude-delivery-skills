@@ -263,6 +263,84 @@ check "landing hook stays quiet when the command failed" 0 $?
 out=$(printf '%s' '{"tool_name":"Edit","tool_input":{"command":"gh pr merge 42"}}' | "$PY" "$LAND_HOOK" 2>&1)
 check "landing hook ignores non-Bash tools" 0 $?
 
+# 17a. Landing hook: a local merge is read in the repository it ran in, not in
+#      the session's. The hook runs after the command, in the directory the
+#      command left the shell in, so the directory it started in comes from
+#      the call's record in the transcript (a subagent's own file for a
+#      subagent's call); where neither tells, a path the command names relative
+#      to a directory it changed is silence.
+land_at() { # $1 = command, $2 = the directory its record says it started in ('' = no transcript), $3 = a subagent's id, $4 = where earlier calls of the same message left the shell, oldest first and |-separated, their results written after this call's record
+  "$PY" - "$1" "$2" "${3:-}" "$WORK/t17a-session" "${4:-}" <<'EOF'
+import json, os, sys
+command, start, agent, base, earlier = sys.argv[1:]
+payload = {"tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": "toolu_land"}
+if start:
+    call = {"type": "assistant", "cwd": start, "message": {"content": [
+        {"type": "tool_use", "id": "toolu_land", "name": "Bash", "input": {"command": command}}]}}
+    other = {"type": "user", "cwd": os.path.dirname(base), "message": {"content": "go"}}
+    result = {"type": "user", "cwd": os.path.dirname(base), "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "toolu_land", "content": "done"}]}}
+    if agent:
+        os.makedirs(os.path.join(base, "subagents"), exist_ok=True)
+        with open(os.path.join(base, "subagents", "agent-%s.jsonl" % agent), "w") as f:
+            f.write(json.dumps(call) + "\n" + json.dumps(result) + "\n")
+        payload["agent_id"], call = agent, other
+    records = [other, call]
+    for i, cwd in enumerate(filter(None, earlier.split("|"))):
+        records.append({"type": "user", "cwd": cwd, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_earlier%d" % i, "content": "moved"}]}})
+    with open(base + ".jsonl", "w") as f:
+        f.write("".join(json.dumps(r) + "\n" for r in records + [result]))
+    payload["transcript_path"] = base + ".jsonl"
+print(json.dumps(payload))
+EOF
+}
+mkrepo t17a-default
+git commit -q --allow-empty -m init
+git branch feature/x
+mkrepo t17a-feature
+git commit -q --allow-empty -m init
+git checkout -q -b feature/y
+cd "$WORK/t17a-default" || exit 9
+land_payload "cd $WORK/t17a-feature && git merge -q --no-edit main" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a merge cd'd into a repository on a feature branch" 0 $?
+land_payload "git -C $WORK/t17a-feature merge main" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a merge -C'd into a repository on a feature branch" 0 $?
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+land_payload 'cd $TMPDIR/scratch && git merge main' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet where the merge's directory cannot be told" 0 $?
+land_at '(cd ../t17a-feature && git merge main)' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a merge behind a directory change it cannot follow" 0 $?
+land_at 'pushd ../t17a-feature && git merge main' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a merge after a pushd" 0 $?
+# shellcheck disable=SC2016  # as above
+land_at 'cd $TMPDIR/scratch && git merge main' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a directory it cannot tell, even knowing where the command started" 0 $?
+cd "$WORK/t17a-feature" || exit 9
+land_payload "cd $WORK/t17a-default && git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires on a merge cd'd into a repository on its default branch" 2 $?
+land_payload "git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires on a merge -C'd into a repository on its default branch" 2 $?
+land_payload "git merge origin/main; git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook fires when a later merge in the command lands" 2 $?
+land_at 'cd ../t17a-default && git merge --ff-only feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a relative cd from the directory the call's record started in" 2 $?
+land_at 'cd ../t17a-default && git merge --ff-only feature/x' '' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook stays quiet on a relative cd with no record of where it started" 0 $?
+land_at 'git merge feature/x; cd ../t17a-feature' "$WORK/t17a-default" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a merge in the directory it started in when a cd follows it" 2 $?
+land_at 'git merge feature/x; cd ../t17a-feature' "$WORK/t17a-default" agent1 | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook finds a subagent's call in the subagent's own transcript" 2 $?
+cd "$WORK/t17a-default" || exit 9
+land_at 'cd t17a-default && git merge feature/x' "$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a relative cd once, not again from where it left the shell" 2 $?
+land_at 'git merge feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a command that changes no directory where it ran, whatever its record says" 2 $?
+land_at 'cd t17a-default && git merge feature/x' "$WORK/t17a-feature" '' "$WORK/t17a-feature|$WORK" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook starts a call where an earlier call of its message left the shell" 2 $?
+land_at "cd $WORK/t17a-default && git merge feature/x" "$WORK/t17a-gone" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook still reads an absolute cd when the directory the call started in is gone" 2 $?
+
 echo
 # 17b. Body hook: a pull request or issue body, a comment on either, a review
 #      body or a closing comment, sent with a line break mid-sentence warns,
