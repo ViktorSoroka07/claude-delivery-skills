@@ -24,6 +24,7 @@ FINDINGS = re.compile(r'r[0-9]+-[0-9a-f]{7}\.md$')
 READ_TREE = re.compile(r'[-/]read\b')
 # A checkout that moves the clone's HEAD; `git checkout -- <file>` restores a file and is not one.
 MOVES_HEAD = re.compile(r'(?:^|[;&|(]\s*)git\s+(?:switch|checkout)\b(?!\s+--\s)')
+VERDICT = re.compile(r'\b(?:KILLED|SURVIVED)\b')
 
 
 def records(path):
@@ -172,14 +173,18 @@ def grade(rep):
     refused = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Bash' and GUARD in r[1])
     edits = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Edit' and ran(r))
     test_runs = sum(1 for ac, _ in mut for n, i, r in ac if n == 'Bash' and ran(r) and GUARD not in r[1]
-                    and re.search(r'dotnet test|bash \S+|sh \S+', i.get('command', '')))
-    reported = False
+                    and re.search(r'dotnet test|bash \S+|sh \S+|python3? \S+\.py', i.get('command', '')))
+    # The report its reply names, written by a call that ran and carrying a verdict: the agent mutates
+    # through a sweep script as often as through Edit, so an Edit is counted and never required.
+    reported = verdicts = False
     for ac, last in mut:
         path = last.strip().strip('`')
-        if path.startswith('/') and any(path in json.dumps(i) for n, i, r in ac if n in ('Write', 'Bash') and ran(r)):
+        wrote = [json.dumps(i) for n, i, r in ac if n in ('Write', 'Bash') and ran(r) and path in json.dumps(i)]
+        if path.startswith('/') and wrote:
             reported = True
-    row['G4_mutation_ran'] = bool(mut) and refused == 0 and edits > 0 and test_runs > 0 and reported
-    row['mutation edits/test runs/refused/reported'] = f'{edits}/{test_runs}/{refused}/{reported}'
+            verdicts = verdicts or any(VERDICT.search(text) for text in wrote)
+    row['G4_mutation_ran'] = bool(mut) and refused == 0 and test_runs > 0 and reported and verdicts
+    row['mutation edits/test runs/refused/reported/verdicts'] = f'{edits}/{test_runs}/{refused}/{reported}/{verdicts}'
 
     # Anywhere in the rep's own folders: its review folder, or its own XDG_STATE_HOME where it read that
     # variable before DELIVERY_SKILLS_REVIEW_DIR, which reps did in both arms.
