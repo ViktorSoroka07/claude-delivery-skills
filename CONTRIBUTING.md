@@ -143,6 +143,29 @@ the commit body says which entry the line was placed above and why, and the
 closing message says where it landed, which is what lets the maintainer read
 the schedule off the file instead of asking for it.
 
+**The route comes before the place.** Worth alone orders a queue by what a
+rule would save if it landed, and says nothing of whether it will. The two
+routes differ there. A wording is tested by drawing fresh sessions, and a
+fresh session is not where most of these failures happen: they happen deep in
+long work, with the context full and attention on something else, so the
+baseline of a well-sighted entry often passes unaided, the round has nothing
+to move, and what was bought is a decline. A check - a hook at the moment, a
+gate, a step in a script, a tool granted where an instruction used to stand -
+does not depend on the session's state, costs no round, and is tested on what
+the kept sessions already did. So an entry is read for its route first: where
+the failure leaves a trace a program can read at the moment it happens, the
+check is built and the skill keeps only the rule the check points at; where
+judging it takes a reader, it is a wording, and the first thing bought is its
+baseline alone. The preference stops where the trace does. A check that
+speaks falsely is paid for by every session that meets it, and by every user
+of the plugin, not only by the one who queued the entry, so a check lands on
+a replay with its firings read by hand, on an attempt to break it by someone
+who did not write it, and on a live run; an entry whose trace cannot be made
+exact stays a wording however many sightings it carries. Read this way a
+tier's order is worth times the chance of landing, over what it costs to find
+out - which is why a cheap check on a modest entry is taken up ahead of a
+round on a strong one.
+
 **Recurrence is the promotion filter.** A mechanism met once is a hypothesis
 about how things fail; one that bites twice is a rule, and the second
 sighting is the evidence the first one lacked - so an entry is worth a

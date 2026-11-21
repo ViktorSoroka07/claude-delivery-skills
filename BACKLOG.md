@@ -66,15 +66,38 @@ untested and short a sighting. `backlog/declined.md`'s preamble names the
 grounds a decline can rest on; CONTRIBUTING's "Where a lesson waits" has the
 reasoning.
 
+**An entry's route is settled before its place.** A mechanism reaches a
+session by one of two routes, and they are not equally likely to land. Where
+the failure leaves a trace a program can read at the moment it happens - a
+command's text, a tool call's input, the shape of a message at a stop, a
+file's state - the route is a check: a hook, a gate, a step in a script, a
+tool granted in an agent's contract. Where telling the failure from correct
+work takes judgement, the route is a wording in the skill the entry names.
+The entry says which after its arrow, the check first where it has one (`→ a
+check at dispatch; delegating-to-subagents holds the rule`), and an entry
+whose trace covers only part of it is split there, the checked half and the
+judged half each its own line. A check costs no round and acts at the moment
+whatever state the session is in; a wording is bought with a round, and a
+failure that happens deep in a long session often does not happen in the
+fresh sessions a round draws, so the baseline passes unaided and the round
+ends in a decline. A check is the route only where its trace is exact: one
+that speaks falsely costs every session that meets it, so it lands on a
+replay of kept sessions with its firings read by hand, an attempt to break it
+by a reader who did not write it, and a live run - and where the trace cannot
+be made exact the entry stays a wording.
+
 **The order within a tier is the order a round takes entries up**, so where a
 line is placed decides when it runs, and a line appended at the end runs last
 whatever it is worth. A new entry, or one moving back from parked, is placed
-where its value sits among its neighbours, with two things in view: how often
-the mechanism costs the operator and what each occurrence costs - a rule that
-saves a turn in every message sits above one that saves a review round, which
-sits above one that saves a planning session's quota, which sits above one
-that corrects the eval instrument - and whether its failure landed or was
-measured, which sits above a near miss. The commit that adds it says which
+where its value sits among its neighbours, with three things in view: how
+often the mechanism costs the operator and what each occurrence costs - a
+rule that saves a turn in every message sits above one that saves a review
+round, which sits above one that saves a planning session's quota, which sits
+above one that corrects the eval instrument - whether its failure landed or
+was measured, which sits above a near miss; and its route and what it costs
+to find out - at the same worth a check sits above a wording, and among
+wordings one whose baseline can be drawn on a case that already exists sits
+above one that needs a fixture built first. The commit that adds it says which
 entry it was placed above and why, and the session's closing message says
 where it landed, so the operator reads when it will run instead of asking.
 The tiers themselves are the maintainer's read of what a rule would be worth,
