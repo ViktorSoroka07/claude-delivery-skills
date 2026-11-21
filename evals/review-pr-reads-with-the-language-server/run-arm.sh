@@ -11,7 +11,12 @@
 # XDG_STATE_HOME, which is the rep's own too, as the eval runner sets it.
 # Needs csharp-ls and the .NET 10 SDK on the PATH and DOTNET_ROOT set. MODEL
 # picks the model (default sonnet), CLAUDE_BIN the binary, BUDGET_USD and
-# WALL_SECONDS each rep's limits.
+# WALL_SECONDS each rep's limits. SERIAL=1 runs the reps one after another: a
+# headless rep has no scratchpad and puts its review worktrees under the
+# machine's /tmp, named for the branch, so two reps of one branch running
+# together meet on one path - the later one's `git worktree add` fails unseen
+# and it reads, or tries to enter, the other rep's tree. Reps of one branch
+# whose rows read a worktree are run serially.
 #
 # Each rep starts from an empty environment but for a whitelist, so nothing of
 # the launching session reaches it (its effort, its ids, a wrapper's hooks), and
@@ -91,6 +96,6 @@ one_rep() {
 }
 
 for name in "$@"; do
-  one_rep "$name" &
+  if [ -n "${SERIAL:-}" ]; then one_rep "$name"; else one_rep "$name" & fi
 done
 wait
