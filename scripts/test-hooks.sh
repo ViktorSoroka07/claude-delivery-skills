@@ -323,6 +323,10 @@ land_payload "git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>
 check "landing hook fires on a merge -C'd into a repository on its default branch" 2 $?
 land_payload "git merge origin/main; git -C $WORK/t17a-default merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook fires when a later merge in the command lands" 2 $?
+land_payload "cd $WORK/t17a-default; git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a cd's directory without the semicolon that ends it" 2 $?
+land_payload "cd $WORK/t17a-default&&git merge feature/x" | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a cd's directory up to the operator that ends it" 2 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' "$WORK/t17a-feature" | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a relative cd from the directory the call's record started in" 2 $?
 land_at 'cd ../t17a-default && git merge --ff-only feature/x' '' | "$PY" "$LAND_HOOK" 2>/dev/null

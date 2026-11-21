@@ -14,7 +14,7 @@ HEREDOC = re.compile(
     r"<<-?\s*(?P<q>[\"']?)(?P<tag>\w+)(?P=q)[^\n]*\n(?P<body>.*?)\n[ \t]*(?P=tag)[ \t]*(?=\n|$)",
     re.DOTALL,
 )
-ARG = re.compile(r"""\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))""")
+ARG = re.compile(r"""\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s;&|()<>]+))""")
 CD_ANCHOR = re.compile(r"(?:^|&&|;|\||\n)\s*cd(?=\s|$)")
 C_ANCHOR = re.compile(r"\s-C(?=\s|$)")
 PR_CREATE = re.compile(
