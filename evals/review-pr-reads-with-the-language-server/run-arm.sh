@@ -24,9 +24,11 @@
 # installed plugin does; CLAUDE_SECURESTORAGE_CONFIG_DIR set empty keeps the
 # login. HOME stays the operator's, since a rep under another HOME is not
 # logged in, so a rep that spells the review folder as ~/.local/state rather
-# than reading its variables writes into the operator's own; every file newer
-# than the rep's fixture there is listed in <rep>/outside-writes.txt, for the
-# grade and for the operator to remove. EnterWorktree with a path asks the
+# than reading its variables writes into the operator's own; every file or
+# folder newer than the rep's fixture there is listed in
+# <rep>/outside-writes.txt, for the grade and for the operator to remove - a
+# folder too, since a rep whose write a hook stopped can leave the empty
+# folders its mkdir made. EnterWorktree with a path asks the
 # user every time, and in a headless session the ask is a refusal, so
 # permissions are bypassed in both arms, standing in for the user's yes, with
 # the destructive commands denied.
@@ -90,7 +92,7 @@ one_rep() {
       --settings "$settings" --max-budget-usd "$budget" --output-format stream-json --verbose \
       < /dev/null > "$r/rep.jsonl" 2> "$r/stderr.txt")
   rc=$?
-  find "$operator_reviews" -type f -newer "$r/fixture.log" > "$r/outside-writes.txt" 2>/dev/null
+  find "$operator_reviews" -newer "$r/fixture.log" > "$r/outside-writes.txt" 2>/dev/null
   [ -s "$r/outside-writes.txt" ] && print -r -- "$name wrote into $operator_reviews; see $r/outside-writes.txt"
   print -r -- "$(date '+%H:%M:%S') $name exit $rc"
 }
