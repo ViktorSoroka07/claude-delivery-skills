@@ -28,8 +28,9 @@ PR_CREATE = re.compile(
 
 def git_verb(verb):
     """`git <verb>` behind any global options, and not a longer subcommand that
-    starts with the verb (merge-base, commit-tree)."""
-    return re.compile(r"\bgit(?:\s+-[\w-]+(?:=\S*)?|\s+-[Cc]\s+\S+)*\s+%s(?![-\w])" % verb)
+    starts with the verb (merge-base, commit-tree), nor a config key that
+    starts with it (`-c commit.gpgsign=false merge`)."""
+    return re.compile(r"\bgit(?:\s+-[\w-]+(?:=\S*)?|\s+-[Cc]\s+\S+)*\s+%s(?![-\w.=])" % verb)
 
 
 def blank_body(m):

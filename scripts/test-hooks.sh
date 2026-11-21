@@ -276,6 +276,9 @@ check "landing hook does not read a path through .git as a merge" 0 $?
 land_fresh "$WORK/t15"
 land_payload 'git --no-pager -C . merge feature/x' | "$PY" "$LAND_HOOK" 2>/dev/null
 check "landing hook reads a merge behind git's own options" 2 $?
+land_fresh "$WORK/t15"
+land_payload 'git -c commit.gpgsign=false merge feature/x' | "$PY" "$LAND_HOOK" 2>/dev/null
+check "landing hook reads a merge behind a config key that starts with another verb" 2 $?
 
 # 17. Landing hook: a merge named inside a quoted message is message text, and
 #     a failed tool call is not a landing.
@@ -3089,6 +3092,8 @@ out=$(gate Bash g3 '' "$WORK/t-slash.jsonl" 'git commit -m x')
 empty "skill gate counts a slash-command load" "$out"
 out=$(gate Bash g4 '' "$WORK/t-prose.jsonl" 'git commit -m x')
 contains "skill gate does not count the skill's name in prose as a load" "$out" "$DENY"
+out=$(gate Bash g4b '' "$WORK/t-none.jsonl" 'git -c commit.gpgsign=false log -1')
+empty "skill gate does not read a config key that names a verb as that verb" "$out"
 
 out=$(gate Bash g5 '' "$WORK/t-none.jsonl" 'gh pr create --title t --body b')
 contains "skill gate stops a GitHub pull request create" "$out" "delivery-skills:writing-pr-descriptions"
