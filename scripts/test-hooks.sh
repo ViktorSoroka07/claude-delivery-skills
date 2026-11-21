@@ -297,6 +297,20 @@ check "landing hook stays quiet on a forge merge reported through the failure ev
 land_fresh "$WORK/t15"
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git merge feature/x && ls .githooks/pre-push"},"tool_response":{"is_error":true},"duration_ms":5000}' | "$PY" "$LAND_HOOK" 2>&1)
 check "landing hook fires on a local landing whose command failed at a later step" 2 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --auto --squash"},"tool_response":{"stdout":"","stderr":"Pull request #12 will be automatically merged via squash when all requirements are met"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook stays quiet on a forge merge that only armed auto-merge" 0 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --auto --squash"},"tool_response":{"stdout":"","stderr":"Merged pull request #12 (Land it)"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook fires on an auto-merge the forge carried out at once" 2 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --auto --squash"},"tool_response":{"stdout":"","stderr":"Squashed and merged pull request #12 (Land it)"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook fires on an auto-merge the forge squashed at once" 2 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --auto --squash 2>&1"},"tool_response":{"stdout":"Merged pull request #12 (Land it)","stderr":""}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook reads the forge's report of a merge from its standard output too" 2 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --squash && grep -h landed notes.txt"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook reads a forge merge's flags from its own command, not the next one's" 2 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --squash"},"tool_response":{"stdout":"","stderr":"Pull request #12 will be added to the merge queue for main when ready"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook stays quiet on a forge merge that only joined a merge queue" 0 $?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --disable-auto && glab mr merge 7 --when-pipeline-succeeds"}}' | "$PY" "$LAND_HOOK" 2>&1)
+check "landing hook stays quiet disarming or arming an auto-merge" 0 $?
 out=$(printf '%s' '{"tool_name":"Edit","tool_input":{"command":"gh pr merge 42"}}' | "$PY" "$LAND_HOOK" 2>&1)
 check "landing hook ignores non-Bash tools" 0 $?
 

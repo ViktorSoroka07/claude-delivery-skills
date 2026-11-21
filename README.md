@@ -306,10 +306,11 @@ instructions alone cannot:
     generator scripts never pass through the edit tools. Both comment hooks skip
     prose files.
   - **Landed-branch** — fires the close-out reminder the moment a command lands a
-    branch, a merge through any of the three forge CLIs, a local merge the
-    repository records as having moved its default branch, or a squash staged
-    on it, because that moment arrives in a session that was not planning for
-    it; a merge that stopped on a conflict, or only brought in what the branch's
+    branch, a merge through any of the three forge CLIs (not one that only
+    armed auto-merge or joined a merge queue), a local merge the repository
+    records as having moved its default branch, or a squash staged on it,
+    because that moment arrives in a session that was not planning for it; a
+    merge that stopped on a conflict, or only brought in what the branch's
     upstream already held, lands nothing and stays silent; backs
     `landing-merged-work`.
   - **Hard-wrapped body** — reads a pull request or issue body, a comment on

@@ -46,8 +46,13 @@ FORGE_MERGE = re.compile(
 # A commit is read too: a merge stopped by a conflict, or run with
 # --no-commit, lands when the commit that finishes it runs.
 LOCAL_ACT = git_verb("(?P<verb>merge|commit)")
-# A forge merge's own help flag prints help and merges nothing.
+# A forge merge's own flags: help prints, and arming auto-merge lands nothing
+# until checks pass, which the CLI reports in its output when it merges at once.
+# A repository with a merge queue only queues even a plain merge.
 FORGE_INERT = re.compile(r"--help\b|\s-h\b")
+FORGE_ARMS = re.compile(r"--(?:auto|disable-auto|auto-merge|when-pipeline-succeeds)\b")
+FORGE_MERGED = re.compile(r"\bMerged\b|\band merged\b")
+FORGE_QUEUED = re.compile(r"\bmerge queue\b")
 SIMPLE_END = re.compile(r"[;&|\n)]")
 MOVES = re.compile(r"(?<![\w./-])(?:cd|pushd|popd)(?![\w./-])")
 # A merge's reflog entry names what was merged as the command typed it, and
@@ -341,15 +346,25 @@ def failed(payload):
     return bool(response.get("is_error") or response.get("interrupted"))
 
 
+def output(payload):
+    response = payload.get("tool_response")
+    if isinstance(response, dict):
+        return "%s\n%s" % (response.get("stdout") or "", response.get("stderr") or "")
+    return response if isinstance(response, str) else ""
+
+
 def lands_on_forge(stripped, payload):
     """A forge CLI merged a request. Only its text says so, and a call that
-    failed merged nothing."""
-    if failed(payload):
+    failed merged nothing; a merge that only armed auto-merge, or joined a
+    merge queue, lands later or never, unless the CLI says it merged at once."""
+    if failed(payload) or FORGE_QUEUED.search(output(payload)):
         return False
     for match in FORGE_MERGE.finditer(stripped):
         end = SIMPLE_END.search(stripped, match.end())
         own = stripped[match.start(): end.start() if end else len(stripped)]
-        if not FORGE_INERT.search(own):
+        if FORGE_INERT.search(own):
+            continue
+        if not FORGE_ARMS.search(own) or FORGE_MERGED.search(output(payload)):
             return True
     return False
 
