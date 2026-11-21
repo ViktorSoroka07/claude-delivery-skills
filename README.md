@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-one hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -279,17 +279,18 @@ instructions alone cannot:
   present; dispatch prompts shrink to the task itself — an axis, the draft or claims
   to refute, the test command — plus worktree, SHA, scope, and the file the report
   goes to.
-- **Twenty hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
+- **Twenty-one hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
   are warn-only backstops at the moments a skill is most often skipped: a rule the
   model can rationalize past needs a gate the harness executes; the skill still owns
   the judgment, and none of the ten blocks. The comment rules are the most-relapsed
   discipline in the corpus behind this repo, which is why two of the ten watch them.
   One stops an act once until the skill that owns it is loaded, one stops a
   dispatch whose brief asks its agent for a file the agent cannot write, one stops
-  a review's dispatch until the session stands in the tree it reads, one
-  refuses a session start that names no model, and one stops a typed prompt once
-  when it would wake a large session whose prompt cache has expired, with the
-  price. The other five inject
+  a review's dispatch until the session stands in the tree it reads, one sends
+  an agent back once to write the report file its brief asked for and it never
+  tried to write, one refuses a session start that names no model, and one stops
+  a typed prompt once when it would wake a large session whose prompt cache has
+  expired, with the price. The other five inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
@@ -407,6 +408,28 @@ instructions alone cannot:
     cannot read cleanly, a file the brief names with no writing verb before it, a
     version it cannot read and a write the environment's permissions refuse all
     pass. Backs `delegating-to-subagents`.
+  - **Report not written** — at a subagent's stop, sends the agent back once
+    where its brief told it to write its report to a file, the file does not
+    exist, and neither a call the agent made nor its reply names the file: the
+    agent is told to write what the brief asked for there, in full, and reply as
+    the brief asked, or, if that write is refused, to reply with the full report
+    again. An agent holding a write tool and given the path still hands the
+    whole report back in its reply now and then, and the cut the file exists to
+    prevent arrives unannounced. It acts on the agent rather than the
+    dispatching session because nothing reaches that session at the return in
+    time: a background dispatch's tool result arrives at launch, and its return
+    comes as a notice no hook reads. Only a report file counts - a prose file
+    the sentence calls a report, notes, findings or the like, or one whose path
+    the brief asks back in the reply - since code, data and logs a brief names
+    are often scoped out or conditional in ways a pattern does not read. A call
+    or a reply that names the file means the agent tried or wrote it elsewhere -
+    the harness refuses some report files to a subagent, and a permission may
+    refuse any - so it stays silent there, as it does for a name the harness
+    refuses unless the harness is known to predate that, a conditional write, a
+    path holding a placeholder, a role holding no write tool, an agent that
+    handed its report back through the harness's hand-back tool, and a reply
+    that is the harness's own error or a user's interruption; it never points
+    at another way to write. Backs `delegating-to-subagents`.
   - **Start without model** — refuses a call that starts another Claude Code session
     without naming its model: the desktop app's session-start tool with its `model`
     field empty, or a terminal multiplexer's `cmux send`, `send-panel` or `--command`
@@ -614,7 +637,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-one hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, and five inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
 
 ## What a run looks like
 

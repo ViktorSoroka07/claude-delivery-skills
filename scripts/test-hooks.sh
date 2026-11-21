@@ -2815,6 +2815,240 @@ sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
 done
 
 echo
+# 21d. Report-not-written hook: at a subagent's stop, an agent whose brief told
+#      it to write its report to a file that does not exist, and that named the
+#      file in no call and not in its reply, is sent back once to write it. An
+#      attempt, a respelled folder, a reply naming the file, a role holding no
+#      write tool, a name the harness refuses, a hand-back, a conditional write,
+#      a harness error and a second stop all pass.
+RETURN_HOOK="$ROOT/hooks/report-not-written.py"
+RSTATE="$WORK/return-state"
+RW="$WORK/return-files"
+mkdir -p "$RSTATE" "$RW/sub" "$RW/agents"
+agent_run() { # $1 = agent id, $2 = brief, $3... = JSON inputs of the calls the agent made (name:input); prints the transcript path
+  id=$1 brief=$2; shift 2
+  "$PY" -c 'import json, sys
+out, brief = sys.argv[1:3]
+lines = [{"type": "user", "isSidechain": True, "message": {"role": "user", "content": brief}}]
+for call in sys.argv[3:]:
+    name, _, given = call.partition(":")
+    lines.append({"type": "assistant", "isSidechain": True, "message": {"content": [
+        {"type": "tool_use", "id": "toolu_x", "name": name, "input": json.loads(given)}]}})
+open(out, "w").write("".join(json.dumps(line) + "\n" for line in lines))' "$RW/agents/agent-$id.jsonl" "$brief" "$@"
+  printf '%s' "$RW/agents/agent-$id.jsonl"
+}
+return_payload() { # $1 = agent id, $2 = transcript, $3 = reply, $4 = role, $5 = main transcript (version), $6 = stop_hook_active (true/false)
+  "$PY" -c 'import json, sys
+agent, path, reply, role, main, active, cwd = sys.argv[1:8]
+print(json.dumps({"hook_event_name": "SubagentStop", "session_id": "rs", "transcript_path": main, "cwd": cwd,
+                  "stop_hook_active": active == "true", "agent_id": agent, "agent_type": role,
+                  "agent_transcript_path": path, "last_assistant_message": reply}))' \
+    "$1" "$2" "$3" "${4:-general-purpose}" "${5:-$WORK/t-refuses.jsonl}" "${6:-false}" "$RW/sub"
+}
+return_hook() { # $@ = NAME=value pairs added to the hook's environment
+  env -u CLAUDE_CONFIG_DIR -u CLAUDE_PROJECT_DIR HOME="$BHOME" TMPDIR="$RSTATE" CLAUDE_PLUGIN_ROOT="$ROOT" "$@" "$PY" "$RETURN_HOOK"
+}
+back() { # the hook's output where it exits 0; where it does not, only its exit code
+  given=$(return_payload "$@" | return_hook); code=$?
+  if [ "$code" -eq 0 ]; then printf '%s' "$given"; else printf 'exit %s' "$code"; fi
+}
+REPLY_TEXT="# Findings
+1. The parser drops the last field. 2. The retry loop never ends."
+BLOCK='"decision": "block"'
+
+printf 'not json' | return_hook >/dev/null 2>&1
+check "return hook exits 0 on garbage stdin" 0 $?
+t=$(agent_run r1 "Review the parser. Write your full notes to $RW/out/notes-a.md and reply with that path alone.")
+out=$(back r1 "$t" "$REPLY_TEXT")
+contains "return hook sends back an agent that never wrote the file its brief named" "$out" "$BLOCK"
+contains "return hook names the file" "$out" "${BT}$RW/out/notes-a.md${BT}"
+contains "return hook asks for the file in full and the reply the brief asked for" "$out" "in full rather than summarised, with your write tool, then reply as the brief asked"
+contains "return hook asks for the report again where the write is refused" "$out" "reply with the full report again"
+contains "return hook warns off the shell" "$out" "through the shell"
+out=$(back r1 "$t" "$REPLY_TEXT")
+empty "return hook sends an agent back once only" "$out"
+t=$(agent_run r2 "Write your full notes to $RW/out/notes-b.md.")
+out=$(back r2 "$t" "$REPLY_TEXT" general-purpose "$WORK/t-refuses.jsonl" true)
+empty "return hook passes a stop a stop hook already sent back" "$out"
+mkdir -p "$RW/out" && printf 'x\n' > "$RW/out/notes-c.md"
+t=$(agent_run r3 "Write your full notes to $RW/out/notes-c.md.")
+out=$(back r3 "$t" "$REPLY_TEXT")
+empty "return hook passes where the file exists" "$out"
+t=$(agent_run r4 "Write your full notes to $RW/out/notes-d.md." "Write:{\"file_path\": \"$RW/out/notes-d.md\", \"content\": \"x\"}")
+out=$(back r4 "$t" "$REPLY_TEXT")
+empty "return hook stays silent where a call named the file, the write refused or failed" "$out"
+t=$(agent_run r5 "Write your full notes to /tmp/-Users-a_b/notes-e.md." 'Write:{"file_path": "/tmp/-Users-a-b/notes-e.md", "content": "x"}')
+out=$(back r5 "$t" "$REPLY_TEXT")
+empty "return hook knows the file by its name where the agent respelled the folder" "$out"
+t=$(agent_run r6 "Write your full notes to $RW/out/notes-f.md.")
+out=$(back r6 "$t" "I could not write $RW/out/notes-f.md; the report follows. $REPLY_TEXT")
+empty "return hook stays silent where the reply names the file" "$out"
+t=$(agent_run r7 "Write your full notes to $RW/out/notes-g.md.")
+out=$(back r7 "$t" "$REPLY_TEXT" Explore)
+empty "return hook stays silent for a role holding no write tool" "$out"
+out=$(back r7b "$(agent_run r7b "Write your full notes to $RW/out/notes-g2.md.")" "$REPLY_TEXT" unknown-role)
+empty "return hook stays silent for a role it cannot read" "$out"
+t=$(agent_run r8 "Write your full report to $RW/out/report-h.md.")
+out=$(back r8 "$t" "$REPLY_TEXT")
+empty "return hook stays silent for a name the harness refuses a subagent" "$out"
+t=$(agent_run r9 "Write your full report to $RW/out/report-i.md.")
+out=$(back r9 "$t" "$REPLY_TEXT" general-purpose "$WORK/t-older.jsonl")
+contains "return hook sends back for that name on a harness that writes it" "$out" "$BLOCK"
+t=$(agent_run r10 "Write your full notes to $RW/out/notes-j.md." 'SubagentHandback:{"message": "the whole report"}')
+out=$(back r10 "$t" "Done.")
+empty "return hook stays silent where the report went back through the hand-back tool" "$out"
+t=$(agent_run r11 "Print the diff; if the output is long, write it to $RW/out/diff-k.txt and read it fully.")
+out=$(back r11 "$t" "$REPLY_TEXT")
+empty "return hook stays silent where the brief makes the write conditional" "$out"
+t=$(agent_run r12 "Write your full notes to $RW/out/notes-l.md.")
+out=$(back r12 "$t" "API Error: the request was refused.")
+empty "return hook stays silent where the reply is the harness's own error" "$out"
+t=$(agent_run r13 "Review the parser and reply with the findings.")
+out=$(back r13 "$t" "$REPLY_TEXT")
+empty "return hook stays silent where the brief names no file to write" "$out"
+t=$(agent_run r14 "Write your full notes to out/notes-m.md.")
+out=$(back r14 "$t" "$REPLY_TEXT")
+contains "return hook resolves a relative path against the folder it ran in" "$out" "$BLOCK"
+mkdir -p "$RW/sub/out" && printf 'x\n' > "$RW/sub/out/notes-n.md"
+t=$(agent_run r15 "Write your full notes to out/notes-n.md.")
+out=$(back r15 "$t" "$REPLY_TEXT")
+empty "return hook finds a relative file that exists in that folder" "$out"
+t=$(agent_run r16 "Write your full notes to \$OUT/notes-o.md.")
+out=$(back r16 "$t" "$REPLY_TEXT")
+empty "return hook stays silent for a path a shell variable holds" "$out"
+t=$(agent_run r17 "Write your full notes to $RW/out/notes-p.md.")
+out=$(back r17 "$t" "")
+empty "return hook stays silent on an empty reply" "$out"
+t=$(agent_run r18 "Write your full notes to $RW/out/notes-q.md, then write the summary to $RW/out/notes-q2.md.")
+out=$(back r18 "$t" "$REPLY_TEXT")
+contains "return hook names every report file it found missing" "$out" "notes-q2.md${BT}, and they are not there"
+contains "return hook joins the files it names with and" "$out" "notes-q.md${BT} and ${BT}"
+while IFS='|' read -r what text; do
+  t=$(agent_run "r21-$what" "$text")
+  out=$(back "r21-$what" "$t" "$REPLY_TEXT")
+  empty "return hook stays silent for $what" "$out"
+done <<ROWS
+a code file a plan lists beside the task in scope|Build Task 2 only. The plan's tasks:${BNL}1. Create ${BT}$RW/src/a.ts${BT}.${BNL}2. Create ${BT}$RW/src/b.ts${BT}.
+a helper the brief makes conditional after the path|Create ${BT}$RW/src/slug.ts${BT} with a slugify helper, unless one already exists.
+a log written only if a test fails|Write the failing output to ${BT}$RW/out/fail.log${BT} only if a test fails.
+a write the brief sends to the reply instead|Write your answer in the reply, not to ${BT}$RW/out/answer.txt${BT}.
+a path holding a placeholder|Write your report to ${BT}$RW/out/<topic>-notes.md${BT}.
+an optional file|Optionally, write the raw notes to ${BT}$RW/out/raw-notes.md${BT}.
+a progress file|Append progress notes to ${BT}$RW/out/progress.md${BT} as you go.
+a generated report in a data format|Run the tests and save the JUnit report to ${BT}$RW/out/junit.xml${BT}.
+ROWS
+t=$(agent_run r22 "Check if the tests pass and write your report to $RW/out/check-notes.md.")
+out=$(back r22 "$t" "$REPLY_TEXT")
+contains "return hook does not take a check if for a condition on the write" "$out" "$BLOCK"
+t=$(agent_run r23 "Write your review to exactly this path (create the directory if needed), writing it as you go:${BNL}$RW/out/review-notes.md")
+out=$(back r23 "$t" "$REPLY_TEXT")
+contains "return hook reads past an aside in brackets to a path on the next line" "$out" "$BLOCK"
+t=$(agent_run r24 "Write your full notes to $RW/out/a.md.")
+out=$(back r24 "$t" "Wrote the table to $RW/out/data.md instead. $REPLY_TEXT")
+contains "return hook does not take a longer name ending in the file's for the file" "$out" "$BLOCK"
+# shellcheck disable=SC1111 # the curly quotes are the brief under test
+t=$(agent_run r25 "Write your full notes to “notes-s.md”.")
+out=$(back r25 "$t" "Done: notes-s.md is written.")
+empty "return hook knows a file named in curly quotes by its bare name" "$out"
+t=$(agent_run r26 "Write the full account to $RW/out/report-t.md and reply with that path.")
+out=$(back r26 "$t" "$REPLY_TEXT" general-purpose "$WORK/t-unversioned.jsonl")
+empty "return hook stays silent for a refused name where the harness version is unknown" "$out"
+t=$(agent_run r27 "Write your full notes to $RW/out/notes-u.md.")
+out=$(back r27 "$t" "[Request interrupted by user]")
+empty "return hook stays silent for an agent the user interrupted" "$out"
+t=$(agent_run r28 "Write the result table to $RW/out/table.json and reply with that path alone.")
+out=$(back r28 "$t" "$REPLY_TEXT")
+contains "return hook takes any file whose path the brief asks back in the reply for a report" "$out" "$BLOCK"
+t=$(agent_run r29 "Write your full notes to $RW/out/notes-v.md.")
+printf '{"type":"assistant","isSidechain":true,"isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"Not logged in"}]}}\n' >> "$t"
+out=$(back r29 "$t" "Not logged in · Please run /login")
+empty "return hook stays silent where the harness marks the last turn its own error" "$out"
+while IFS='|' read -r what text; do
+  t=$(agent_run "r30-$what" "$text")
+  out=$(back "r30-$what" "$t" "$REPLY_TEXT")
+  contains "return hook sends back an agent whose brief asks for $what" "$out" "$BLOCK"
+done <<ROWS
+notes in plain text|Write your full notes to $RW/out/e2.txt.
+notes in reStructuredText|Write your full notes to $RW/out/e3.rst.
+notes in org|Write your full notes to $RW/out/e4.org.
+notes in AsciiDoc|Write your full notes to $RW/out/e5.adoc.
+its findings|Write the findings to $RW/out/w1.md.
+its answer|Write the answer to $RW/out/w2.md.
+its summary|Write the summary to $RW/out/w3.md.
+its account|Write the account to $RW/out/w4.md.
+its verdict|Write the verdict to $RW/out/w5.md.
+its analysis|Write the analysis to $RW/out/w6.md.
+its assessment|Write the assessment to $RW/out/w7.md.
+its audit|Write the audit to $RW/out/w8.md.
+a data file whose path it responds with|Write the table to $RW/out/p1.json and respond with that path.
+a data file whose path is its answer|Write the table to $RW/out/p2.json and answer with that path.
+a data file whose path it returns|Write the table to $RW/out/p3.json and return that path.
+a data file whose path ends its reply|Write the table to $RW/out/p4.json and end with that path.
+ROWS
+while IFS='|' read -r what text; do
+  t=$(agent_run "r31-$what" "$text")
+  out=$(back "r31-$what" "$t" "$REPLY_TEXT")
+  empty "return hook stays silent for $what" "$out"
+done <<ROWS
+scratch notes|Write scratch notes to $RW/out/s1.md as you go.
+notes written unless the tests pass|Write your notes to $RW/out/s2.md unless the tests pass.
+notes written in case a run fails|In case the run fails, write your notes to $RW/out/s3.md.
+an answer the brief keeps out of a file|Write your answer in the reply, never into $RW/out/s4.md.
+an answer kept in the reply instead of a file|Write your answer in the reply instead of into $RW/out/s5.md.
+notes behind a condition inside the sentence|When done, and if the tests pass, write your notes to $RW/out/s6.md.
+a report named for a year|Write your report to $RW/out/notes-YYYY.md.
+a report named for a month|Write your report to $RW/out/notes-MM.md.
+a report named for a day|Write your report to $RW/out/notes-DD.md.
+ROWS
+t=$(agent_run r34 "Write your full notes to $RW/out/notes-y.md. If the tests fail, say so.")
+out=$(back r34 "$t" "$REPLY_TEXT")
+contains "return hook reads a condition in the next sentence as no condition on the write" "$out" "$BLOCK"
+t=$(agent_run r35 "Write your full notes to $RW/out/notes-z.md.")
+out=$(back r35 "$t" "The service gave an API Error twice. $REPLY_TEXT")
+contains "return hook takes an error named inside a reply for no harness error" "$out" "$BLOCK"
+t=$(agent_run r38 "Write your full notes to $RW/out/notes-ab.md.")
+out=$(back r38 "$t" "The log says [Request interrupted by user] at one point. $REPLY_TEXT")
+contains "return hook takes an interruption named inside a reply for none" "$out" "$BLOCK"
+t=$(agent_run r36 "Read the parser and write your full notes to $RW/out/notes-aa.md." "Read:{\"file_path\": \"$RW/src/parser.ts\"}")
+out=$(back r36 "$t" "$REPLY_TEXT")
+contains "return hook sends back an agent whose calls named other files only" "$out" "$BLOCK"
+t=$(agent_run r37 "Write your full notes to $RW/out/my-findings.md.")
+out=$(back r37 "$t" "$REPLY_TEXT")
+contains "return hook takes a name that only holds a refused word for a name the harness lets through" "$out" "$BLOCK"
+t=$(agent_run r39 "Write your full notes to $RW/out/notes-ac.md.")
+given=$(return_payload r39 "$t" "$REPLY_TEXT" | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["hook_event_name"] = "Stop"; print(json.dumps(p))' | return_hook); code=$?
+check "return hook exits 0 on another event's payload" 0 $code
+empty "return hook says nothing on another event's payload" "$given"
+t=$(agent_run r32 "Write your full notes to $RW/out/notes-w.md.")
+"$PY" -c 'import json, sys
+lines = open(sys.argv[1]).read().splitlines(True)
+open(sys.argv[1], "w").write("{\"user\" not json\n" + json.dumps(["user"]) + "\n" + "".join(lines))' "$t"
+out=$(back r32 "$t" "$REPLY_TEXT")
+contains "return hook reads past lines that are not records to the brief" "$out" "$BLOCK"
+t="$RW/agents/agent-r33.jsonl"
+"$PY" -c 'import json, sys
+brief = [{"type": "text", "text": "Write your full notes to %s/out/notes-x.md." % sys.argv[2]}, "stray", {"type": "image"}]
+open(sys.argv[1], "w").write(json.dumps({"type": "user", "isSidechain": True, "message": {"role": "user", "content": brief}}) + "\n")' "$t" "$RW"
+out=$(back r33 "$t" "$REPLY_TEXT")
+contains "return hook reads a brief sent as a list of blocks by its text blocks" "$out" "$BLOCK"
+mkdir -p "$WORK/return-blocked"
+printf 'x' > "$WORK/return-blocked/delivery-skills-return"
+t=$(agent_run r19 "Write your full notes to $RW/out/notes-r.md.")
+out=$(return_payload r19 "$t" "$REPLY_TEXT" | return_hook TMPDIR="$WORK/return-blocked")
+empty "return hook passes a stop it cannot record" "$out"
+out=$(return_payload r20 "$RW/agents/no-such.jsonl" "$REPLY_TEXT" | return_hook)
+check "return hook exits 0 where the agent's transcript is missing" 0 $?
+empty "return hook says nothing where the agent's transcript is missing" "$out"
+
+"$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["SubagentStop"]:
+    if any("report-not-written.py" in hook["command"] for hook in matcher["hooks"]) and not matcher.get("matcher"):
+        sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs the return hook at every subagent's stop" 0 $?
+
+echo
 # 22. Registration: a checkout at a commit older than a hook lacks its script,
 #     and exit 2 from a PreToolUse, Stop or UserPromptSubmit hook is a block, so
 #     each registered command exits 0 where its script is absent and still runs
