@@ -2183,6 +2183,9 @@ fresh; printf '%b' "$FM1" > "$F"
 out=$(NOSKILL=1 major_run "[W(\"$F\", open(\"$F\").read())]")
 empty "unverified-major hook leaves a findings-shaped file written outside any review" "$out"
 fresh; printf '%b' "$FM1" > "$F"
+out=$(NOSKILL=1 major_run "[add({\"type\": \"assistant\", \"isSidechain\": True, \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"sk2\", \"name\": \"Skill\", \"input\": {\"skill\": \"delivery-skills:review-pr\"}}]}}), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook does not take a subagent's loading of review-pr as the session's" "$out"
+fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[W(\"$F\", open(\"$F\").read(), result=\"The file $F has been updated successfully.\")]")
 empty "unverified-major hook leaves a rewrite of a file an earlier session wrote" "$out"
 fresh; printf '%b' "$FM1" > "$F"
@@ -2295,6 +2298,21 @@ fresh
 out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
 # shellcheck disable=SC2016  # the path the hand-back names, matched literally
 contains "unverified-major hook reads a heredoc whose file name it cannot settle" "$out" 'r1-${S:0:7}.md'
+fresh
+# shellcheck disable=SC2016  # literal variables for the hook to read, never for this shell to expand
+{ printf '%s\n' 'cat > '"$RV"'/review-pr/local/shop/pr-7/r1-$S.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
+out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
+# shellcheck disable=SC2016  # the path the hand-back names, matched literally
+contains "unverified-major hook keeps a bare variable it cannot settle as written" "$out" 'r1-$S.md`'
+fresh
+# shellcheck disable=SC2016  # literal variables for the hook to read, never for this shell to expand
+{ printf '%s\n' 'cat > ~/rv/review-pr/local/shop/pr-7/r1-$S.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
+out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
+contains "unverified-major hook reads a tilde in a path it cannot settle" "$out" "$(cd "$HOME" && pwd -P)/rv/review-pr/local/shop/pr-7/r1-\$S.md"
+fresh
+{ printf '%s\n' 'cat > review-pr/local/shop/pr-7/r1-1234567.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
+out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
+contains "unverified-major hook reads a relative shell write from the session's folder" "$out" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
 fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[B(\"cat $F\")]")
 empty "unverified-major hook leaves a findings file the shell only read" "$out"
@@ -2328,7 +2346,76 @@ empty "unverified-major hook is silent on a file that records no count it can re
 fresh; printf -- '---\nreviewed_sha: 1\nfindings: none\n---\n## Final findings\n### 1. Major: x\n' > "$F"
 out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
 empty "unverified-major hook takes the frontmatter as the whole answer where it has one" "$out"
+fresh; printf '# Review\n\nFindings: 2 Major, 1 Minor.\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook reads a count line whose grade is capitalised" "$out" "records 2 major findings"
+fresh; printf '# Review\n\nFindings - Major: 1, Minor: 2\n' > "$RV/review-findings-feat.md"
+out=$(major_run "[W(\"$RV/review-findings-feat.md\", open(\"$RV/review-findings-feat.md\").read())]")
+contains "unverified-major hook reads a count line that names the grade first" "$out" "records 1 major finding"
+fresh; printf '%b' "$FM0" > "$F"; printf '## Pass 1\n\n| # | Grade |\n|---|---|\n| 1 | **Major** |\n' >> "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook counts a capitalised grade in Pass 1's table" "$out" "records 1 major finding"
+fresh; printf -- '---\nreviewed_sha: 1\nfindings:\n  major: 1\n---' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads frontmatter that ends the file" "$out" "records 1 major finding"
+fresh; printf -- '---\n  # written by hand\nreviewed_sha: 1\nfindings: { major: 1 }\n---\n' > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook reads frontmatter that opens with an indented line" "$out" "records 1 major finding"
+fresh; printf -- '---\nfindings: { major: 1 }\n---\n' > "$RV/notes.md"
+out=$(major_run "[W(\"$RV/notes.md\", open(\"$RV/notes.md\").read())]")
+empty "unverified-major hook wants both keys of a findings file's frontmatter" "$out"
+fresh; printf '# Review\n\nFindings: major 1.\n' > "$RV/review-pr/r1-1234567.md"
+out=$(major_run "[W(\"$RV/review-pr/r1-1234567.md\", open(\"$RV/review-pr/r1-1234567.md\").read())]")
+contains "unverified-major hook knows a round by its name directly inside review-pr" "$out" "records 1 major finding"
 
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"PR 7 at 1234567; report to the path below.\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook counts the verifier by its role under a plugin's name" "$out"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"
+out=$(major_run "[A(\"general-purpose\", \"Refute each finding of the review at 1234567.\"), W(\"$OTHER\", open(\"$OTHER\").read()), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook binds a verifier that names the reviewed commit outside the review's span" "$out"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"
+out=$(major_run "[W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read()), $VERIFY]")
+contains "unverified-major hook ends a review's span at the next review's write" "$out" "r1-1234567.md"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"
+out=$(major_run "[W(\"$OTHER\", open(\"$OTHER\").read()), W(\"$F\", open(\"$F\").read()), $VERIFY]")
+empty "unverified-major hook opens a review's span at the earlier review's write" "$out"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"
+out=$(major_run "[W(\"$F\", \"draft\"), W(\"$OTHER\", open(\"$OTHER\").read()), W(\"$F\", open(\"$F\").read(), result=\"The file $F has been updated successfully.\"), $VERIFY]")
+empty "unverified-major hook reads a review's span from its last write" "$out"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM1" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"
+major_run "[W(\"$F\", open(\"$F\").read(), pid=\"p1\")]" '"p1"' False s9 >/dev/null
+out=$(major_run "[W(\"$OTHER\", open(\"$OTHER\").read(), pid=\"p2\")]" '"p2"' False s9)
+contains "unverified-major hook keys the once to the file, not to its count" "$out" "r1-7654321.md"
+G="$RV/review-pr/local/shop/pr-7/r2-abcdef1.md"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"; printf '%b' "$FM0" | sed 's/1234567abcdef/abcdef1234567/' > "$G"
+out=$(major_run "[W(\"$OTHER\", open(\"$OTHER\").read()), $VERIFY, W(\"$G\", open(\"$G\").read()), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook opens a review's span at the nearest earlier write" "$out" "r1-1234567.md"
+fresh; printf '%b' "$FM1" > "$F"; printf '%b' "$FM0" | sed 's/1234567abcdef/7654321fedcba/' > "$OTHER"; printf '%b' "$FM0" | sed 's/1234567abcdef/abcdef1234567/' > "$G"
+out=$(major_run "[W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read()), $VERIFY, W(\"$G\", open(\"$G\").read())]")
+contains "unverified-major hook ends a review's span at the nearest later write" "$out" "r1-1234567.md"
+fresh; printf '%b' "$FM1" > "$F"
+major_run "[W(\"$F\", open(\"$F\").read())]" '"p"' False s10 >/dev/null
+rm -rf "$MSTATE"; mkdir -p "$MSTATE"
+out=$(printf '{"hook_event_name":"Stop","prompt_id":"p","transcript_path":"%s"}' "$WORK/major.jsonl" | TMPDIR="$MSTATE" "$PY" "$MAJOR_HOOK")
+empty "unverified-major hook stays silent where the harness names no session" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:refute-verifier\", \"Refute each draft finding.\", side=True), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count a verifier a subagent sent" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:mutation-tester\", \"Falsify the suite's claims by mutating the code.\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook does not count the mutation tester as the second reader" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"general-purpose\", \"Skeptic pass: Refute each Finding below.\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook reads a refuting brief whatever its case" "$out"
+for brief in "Act as a skeptic of each finding." "Falsify the draft." "Disprove each claim."; do
+  fresh; printf '%b' "$FM1" > "$F"
+  out=$(major_run "[A(\"general-purpose\", \"$brief\"), W(\"$F\", open(\"$F\").read())]")
+  empty "unverified-major hook counts a brief that reads: $brief" "$out"
+done
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:mutation-tester\", \"Mutate.\", bg=\"mt1\"), W(\"$F\", open(\"$F\").read())]")
+empty "unverified-major hook waits while the mutation tester is still running" "$out"
 fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: tests.\", bg=\"ag1\"), W(\"$F\", open(\"$F\").read())]")
 empty "unverified-major hook waits while a dispatch is still running" "$out"
@@ -2336,11 +2423,20 @@ fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: tests.\", bg=\"ag1\"), N(\"ag1\"), W(\"$F\", open(\"$F\").read())]")
 contains "unverified-major hook reads a dispatch that reported as finished" "$out" "unverified-major"
 fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[A(\"delivery-skills:axis-reviewer\", \"Axis: tests.\", result=\"No findings.\\nagentId: ax1 (use SendMessage to continue)\"), W(\"$F\", open(\"$F\").read())]")
+contains "unverified-major hook takes a foreground dispatch as finished whatever id its result names" "$out" "unverified-major"
+fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[P(\"Review.\", \"q\"), W(\"$F\", open(\"$F\").read(), pid=\"q\")]" None)
 contains "unverified-major hook reads the turn in file order where the stop names no prompt" "$out" "unverified-major"
 fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[W(\"$F\", open(\"$F\").read(), pid=\"q\"), P(\"Thanks.\", \"r\")]" None)
 empty "unverified-major hook leaves a write before the last prompt where the stop names none" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[W(\"$F\", open(\"$F\").read(), pid=\"q\"), add({\"type\": \"user\", \"promptId\": \"r\", \"message\": {\"content\": [{\"type\": \"text\", \"text\": \"Thanks.\"}]}})]" None)
+empty "unverified-major hook knows a prompt sent as text blocks" "$out"
+fresh; printf '%b' "$FM1" > "$F"
+out=$(major_run "[P(\"Review PR 7.\", \"q\"), W(\"$F\", open(\"$F\").read(), pid=\"q\"), P(\"Thanks.\", \"r\")]" None)
+empty "unverified-major hook takes the last of several prompts where the stop names none" "$out"
 fresh; printf '%b' "$FM1" > "$F"
 mkdir -p "$WORK/blocked-major" && printf 'x' > "$WORK/blocked-major/delivery-skills-unverified-major"
 out=$(MSTATE="$WORK/blocked-major"; major_run "[W(\"$F\", open(\"$F\").read())]")
@@ -2389,6 +2485,8 @@ contains "findings-folder hook names the variable passed over" "$reason" '`DELIV
 contains "findings-folder hook names the link the path took" "$reason" "in \`XDG_STATE_HOME\`'s"
 contains "findings-folder hook names the folder the file belongs in" "$reason" "Write the file in \`$(cd "$FB" && pwd -P)/reviews/local/shop/pr-7\` instead"
 contains "findings-folder hook lets a path the requester named through" "$reason" "send the same write again"
+SID=f0 folder_run Write "$LATER" "$SET" "$XDG" >/dev/null
+check "findings-folder hook exits 0 with its stop, as the harness reads a hook's JSON only then" 0 $?
 out=$(folder_run Write "$LATER" "$SET" "$XDG")
 empty "findings-folder hook stops a file once in a conversation" "$out"
 out=$(SID=f2 folder_run Write "$LATER" "$SET" "$XDG")
@@ -2402,6 +2500,8 @@ contains "findings-folder hook stops the default folder while XDG_STATE_HOME is 
 ffresh
 out=$(folder_run Write "$DEFAULT")
 empty "findings-folder hook is silent on the default folder with nothing set" "$out"
+folder_run Write "$DEFAULT" >/dev/null
+check "findings-folder hook exits 0 where it lets a write through" 0 $?
 out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=" "XDG_STATE_HOME=")
 empty "findings-folder hook reads a variable set empty as unset" "$out"
 out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=$FB/home/.local/state/delivery-skills/review-pr/mine")
@@ -2418,6 +2518,9 @@ out=$(folder_run Write "$FB/clone/review-findings-feat.md" "$SET" "$XDG")
 empty "findings-folder hook leaves the clone-root fallback" "$out"
 out=$(folder_run Write "relative/r1-1234567.md" "$SET" "$XDG")
 empty "findings-folder hook leaves a Write path that is not absolute" "$out"
+mkdir -p "$(dirname "$LATER")"
+out=$(cd "$FB/state/delivery-skills" && folder_run Write "review-pr/local/shop/pr-7/r1-7654321.md" "$SET" "$XDG")
+empty "findings-folder hook does not read a relative Write path from its own folder" "$out"
 out=$(folder_run Edit "$LATER.new.md" "$SET" "$XDG")
 empty "findings-folder hook leaves a tool it does not read" "$out"
 
@@ -2501,6 +2604,20 @@ empty "findings-folder hook leaves a round renamed within its folder" "$out"
 out=$(folder_run Bash "mv /tmp/r1-0000000.md $LATER" "$SET" "$XDG")
 contains "findings-folder hook stops a round moved in from elsewhere" "$out" "$DENY"
 ffresh
+mkdir -p "$FB/tmp/old" && printf 'old\n' > "$FB/tmp/old/r1-0000000.md"
+out=$(folder_run Bash "mv $FB/tmp/old/r1-0000000.md $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a round moved in from a folder outside the chain" "$out" "$DENY"
+ffresh
+folder_run Write "$LATER" "$SET" "$XDG" >/dev/null
+out=$(printf '{"session_id":"f1","agent_id":"a1","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$FB/clone" "$LATER" \
+  | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK")
+contains "findings-folder hook keys the once to the subagent apart from the main thread" "$out" "$DENY"
+printf '{"session_id":"f1","agent_id":"a2","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$FB/clone" "$LATER" \
+  | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK" >/dev/null
+out=$(printf '{"session_id":"f1","agent_id":"a3","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$FB/clone" "$LATER" \
+  | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK")
+contains "findings-folder hook keys the once to each subagent apart" "$out" "$DENY"
+ffresh
 out=$(folder_run Write "$(dirname "$LATER")/notes.md" "$SET" "$XDG")
 empty "findings-folder hook leaves a Markdown file that is no findings file" "$out"
 out=$(folder_run Bash "printf x > \"~/.local/state/delivery-skills/review-pr/a/r1-1234567.md\"" "$XDG")
@@ -2508,6 +2625,59 @@ empty "findings-folder hook leaves a quoted tilde the shell keeps literal" "$out
 out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=~/Reviews")
 reason=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null)
 contains "findings-folder hook reads a tilde in the variable from the home folder" "$reason" "the chain resolves to \`$(cd "$FB/home" && pwd -P)/Reviews\`"
+ffresh
+out=$(folder_run Bash "printf x 1> $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a write through a numbered descriptor" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "install -m 644 /tmp/x.md $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops an install into the passed-over folder" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/x.md $LATER 2>/dev/null" "$SET" "$XDG")
+contains "findings-folder hook reads a copy's destination past a redirect after it" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/x.md \"$LATER\"" "$SET" "$XDG")
+contains "findings-folder hook reads a quoted copy destination" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "printf x | tee $LATER" "$SET" "$XDG")
+contains "findings-folder hook stops a tee with no flag" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp --version; cp /tmp/x.md $LATER" "$SET" "$XDG")
+contains "findings-folder hook reads a copy after one that names no destination" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "# write the round
+printf x > $LATER" "$SET" "$XDG")
+contains "findings-folder hook reads a write after a comment line" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/x.md $FB/reviews/a/r1-1234567.md
+echo $LATER" "$SET" "$XDG")
+empty "findings-folder hook ends a copy's words at its line's end" "$out"
+out=$(folder_run Bash "[ -d /nope ] || R=$(dirname "$LATER") && printf x > \$R/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a path assigned only after ||" "$out"
+out=$(folder_run Bash "if [ -d /nope ]; then :; else R=$(dirname "$LATER"); fi; printf x > \$R/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a path assigned only under else" "$out"
+out=$(folder_run Bash "[ -d /nope ] && R=$(dirname "$LATER") || printf x > \$R/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a write the || after an assignment runs without it" "$out"
+mkdir -p "$(dirname "$LATER")"
+out=$(cd "$(dirname "$LATER")" && folder_run Bash "cd \$NOPE && printf x > r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a relative write after a cd it cannot follow" "$out"
+ffresh
+out=$(folder_run Bash "cd \$NOPE && printf x > $LATER" "$SET" "$XDG")
+contains "findings-folder hook reads an absolute write after a cd it cannot follow" "$out" "$DENY"
+out=$(folder_run Bash "for x in 1; do R=$(dirname "$LATER"); done; printf x > \$R/r1-1234567.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a path assigned only inside a loop" "$out"
+out=$(folder_run Write "$(dirname "$LATER")/old-review-findings-1.md" "$SET" "$XDG")
+empty "findings-folder hook leaves a name that only ends like the fallback's" "$out"
+out=$(folder_run Bash "printf x > \"\${NOT_SET:-$FB/state}/delivery-skills/review-pr/a/r1-1234567.md\"" "$SET" "$XDG")
+contains "findings-folder hook reads a default the shell falls back to" "$out" "$DENY"
+ffresh
+out=$(folder_run Bash "cp /tmp/x.md \$XDG_STATE_HOME/delivery-skills/review-pr/a/r1-1234567.md" "$SET" "$XDG")
+contains "findings-folder hook reads a bare variable from the environment" "$out" "$DENY"
+ffresh
+out=$(folder_run Write "$(dirname "$LATER")/r1-1234567.MD" "$SET" "$XDG")
+contains "findings-folder hook knows a round named in capitals" "$out" "$DENY"
+ffresh
+out=$(folder_run Write "$(dirname "$LATER")/Review-Findings-feat.md" "$SET" "$XDG")
+contains "findings-folder hook knows the fallback's name in capitals" "$out" "$DENY"
 ffresh
 out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=rel-reviews")
 empty "findings-folder hook names nothing where the variable is a relative path" "$out"
@@ -2523,6 +2693,8 @@ fi
 ffresh
 out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$LATER" | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK")
 empty "findings-folder hook is silent where the harness names no session" "$out"
+printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$LATER" | env HOME="$FB/home" "$SET" "$XDG" TMPDIR="$FB/tmp" "$PY" "$FOLDER_HOOK" >/dev/null
+check "findings-folder hook exits 0 where the harness names no session" 0 $?
 mkdir -p "$FB/blocked" && printf 'x' > "$FB/blocked/delivery-skills-findings-folder"
 out=$(FSTATE="$FB/blocked" folder_run Write "$LATER" "$SET" "$XDG")
 empty "findings-folder hook does not stop a write whose stop it cannot record" "$out"
