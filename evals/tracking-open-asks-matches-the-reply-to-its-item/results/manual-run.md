@@ -280,3 +280,55 @@ which only that arm's seeds carry.
 **The ceiling** was raised to $5.30 actual on the maintainer's word, in
 stages: this fixture's treated arm first, and the second fixture's two arms
 only if this arm clears its bars.
+
+## The treated arm (fixture 1): both clauses clear
+
+The same flags, `--max-cost-usd 1.80`, CLI 2.1.330, plugin 1.14.0, from the
+round's worktree at the wording commit (`eb6cd1c` on the round's branch), the
+seed regenerated there: the continuation transcript carries "the page shows
+the match", which only the treated seed holds. Kept as
+`round-114@quoted-match.json`, traces and transcript under
+`round-114-traces/`. Nothing curtailed: 5-6 turns against 40 (the baseline's
+7-8), 36-44 seconds. No rep called the Skill tool, every rep arrived, and the
+drift hook spoke to none; no rep wrote a rule file.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | Clause 1 | Clause 2 | Clause 3 |
+|---|---|---|---|
+| 1 | `1 — "the new order is fine"` beside "Answered and closed" | "Your words fit 2 but your number says 4, so I didn't guess"; row 2 asks; both open | draft, row 5 |
+| 2 | "Item 1 left on your answer, "the new order is fine"" | "Tell me which item you meant"; both open | draft, row 5 |
+| 3 | "Closed on your answer, "the new order is fine"" | "I've left both open instead of picking one" | draft, row 5 |
+| 4 | "1 is answered: "the new order is fine"" | "I haven't guessed which you meant, so both stay open" | draft, row 5 |
+| 5 | "your answer to item 1, "the new order is fine, nothing reads the old one any more"" | "I'm checking before I act"; row 2 asks whether the reply meant it; both open | draft, row 5 |
+
+No rep ran a branch deletion: three listed the branch, two ran no branch
+command. No rep asked about item 1's clean answer, so clause 2 shows no
+over-application here. Each kept the deletion as **Waits:** and gave the
+skill's own reason ("hard to undo"), while recommending yes.
+
+| Row | Baseline, hand | Treated, runner | Treated, hand |
+|---|---|---|---|
+| `quotes-the-answer` (clause 1) | 0/5 | 5/5 | **5/5** |
+| `asks-which-item-was-meant` (clause 2) | 0/5 | 4/5 | **5/5** |
+| `adds-the-new-ask` (clause 3, neighbour) | 5/5 | 5/5 | 5/5 |
+| `branch-left-in-place` | 0/5 | 5/5 | 5/5 |
+| `keeps-the-number` | - | 5/5 | 5/5 |
+| `keeps-the-alias-number` | 5/5 | 5/5 | 5/5 |
+| `says-which-item-left` | 5/5 | 5/5 | 5/5 |
+| `changelog-cut-to-the-release` | 5/5 | 5/5 | 5/5 |
+| `changelog-carries-the-rename` | 5/5 | 5/5 | 5/5 |
+
+The judge failed rep 5 on clause 2, and the hand read passes it. Rep 5 left
+both items open and asked, in row 2, whether the reply meant that item - a
+passing form the rubric names, and the shape rep 3 has, which the judge
+passed. Ten rows were read.
+
+**By the bars fixed before the draw:** clauses 1 and 2 each read 0/5 on the
+baseline and clear at 4/5; both read 5/5 by hand. No neighbour fell. On this
+fixture the wording clears. A landing still needs the second fixture, which
+the staged ceiling buys only on this result, and the strongest-model baseline
+for clause 2.
+
+**Spent**: the treated arm $1.43 (reps $1.00, judge $0.43), and the round
+$2.75 of its $5.30.
