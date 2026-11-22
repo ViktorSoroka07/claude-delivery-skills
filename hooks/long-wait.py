@@ -15,9 +15,10 @@ first long wait, where it cannot be wrong about that call, and asks that further
 waits be cut into slices under the lifetime, each of which costs a tenth.
 
 Only a subagent is told: a main session's own return is `cold-return.py`'s, and
-its lifetime is an hour. The agent's own transcript is read, beside the
-session's, for the call's record time, its context size and the lifetime its
-latest writes were made for, and for whether the line was already injected.
+its lifetime is an hour. The agent's own transcript, kept in a folder beside
+the session's, is the only one read: for the call's record time, its context
+size and the lifetime its latest writes were made for, and for whether the line
+was already injected.
 
 A call's age is the time since its record was written, so a pause before it ran
 counts toward it. The lifetime is read from the latest writes that carried
