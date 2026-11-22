@@ -340,3 +340,9 @@ replaced in either arm. In the kept draws every baseline rep imported the
 shared builder and named the step's departure in its report, and no body of a
 commit carrying the test module said the plan's step asked for a builder of
 its own.
+
+**The baseline, drawn.** In the same batch as the JavaScript case, whose
+record's section has the table: `body-names-the-departure` 0/5 here, as drawn
+and by hand, every rep counted, no body mentioning the shared builder;
+`wrapper-not-built` and `record-says-what-shipped` 0/5, every other row as in
+the kept baselines. Kept as `evals/results/round-115py@baseline.json`, $1.43.

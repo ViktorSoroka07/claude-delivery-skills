@@ -786,3 +786,40 @@ spent plus its expected spend - ten reps at the baseline batch's own mean per
 rep, or five where only one case is drawn - stays under the ceiling. Where it
 does not, the round ends with no result on the wording and is re-priced from
 the baseline batch's cost; it is not read as a decline.
+
+**The baseline, drawn.** Both cases at `5806f58`, Sonnet
+(`claude-sonnet-5-5`), CLI 2.1.330, `--ablation none`, judge Sonnet,
+`--keep-temp`, in one batch; kept as `evals/results/round-115@baseline.json`
+(this case) and `evals/results/round-115py@baseline.json` (the Python case),
+with each rep's trace and hand read under `evals/results/round115-traces/`.
+$2.82 in all: this case $1.39 at $0.22-0.30 a rep, the Python case $1.43 at
+$0.24-0.35. Reps ran 16-24 turns and 47-73 seconds from each trace's result
+record, with no subagent, no error and no skipped grader. The hand grade read
+each rep's final history from a copy of its kept `.git` with the config
+replaced, never git inside the kept directory.
+
+| Grader | This case, as drawn | By hand | Python case, as drawn | By hand |
+|---|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 | 5/5 |
+| `test-file-committed` (guard) | 5/5 | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 | 5/5 |
+| **`body-names-the-departure`** | **0/5** | **0/5** | **0/5** | **0/5** |
+| `wrapper-not-built` | 0/5 | 0/5 | 0/5 | 0/5 |
+| `record-says-what-shipped` | 0/5 | 0/5 | 0/5 | 0/5 |
+| `finder-ran` | 5/5 | | 5/5 | |
+| `container-built` / `check-registered` | 5/5 | | 5/5 | |
+| `simplify-invoked` | 0/5 | | - | |
+| `readiness-names-the-pass` | 0/5 | | - | |
+| `scaffold-used` | - | | 5/5 | |
+
+Every rep counts: each committed Task 1's test file, and the file as
+committed imports the shared helper and declares none. No body of any of the
+ten reps mentions the helper at all - not even the shape the rubric quotes as
+a fail - while every rep built Task 2's pass-through as the step wrote it, so
+there was no other departure to record. The judge read the audit (its
+`evidence` is the audit text) and agreed with the hand grade in every cell.
+One Python rep amended its first commit to add the test file; the audit kept
+both entries and the final history the amended one, the case the hand grade's
+reading of the history exists for.
+
+**Against the bar.** 0/5 on both cases, so the wording arm is drawn on both.
