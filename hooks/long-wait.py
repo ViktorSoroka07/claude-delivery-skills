@@ -23,7 +23,7 @@ was already injected.
 A call's age is the time since its record was written, so a pause before it ran
 counts toward it. The lifetime is read from the latest writes that carried
 tokens, and where none is in reach nothing is said. An exclusive marker in the
-temp folder, named by the agent, keeps two calls that return together from both
+temp folder, named after the agent's id, keeps two calls that return together from both
 speaking before the first line is in the transcript.
 
 Half the agents are held out on purpose: an agent whose id hashes odd is never
