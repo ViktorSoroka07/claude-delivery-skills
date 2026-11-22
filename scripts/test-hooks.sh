@@ -2092,6 +2092,183 @@ sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs poll watch after a Bash call" 0 $?
 
 echo
+LONGWAIT_HOOK="$ROOT/hooks/long-wait.py"
+lw_mark="outlasted its prompt cache"
+lw_none='{}'
+
+lw_agent() { # $1 = name, $2 = seconds the call has run, $3 = context tokens, $4 = '1h' for hour writes, $5 = 'told', 'quoted' or ''
+  "$PY" -c 'import datetime, json, os, sys
+name, age, ctx, hour, told = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
+base = os.path.join(sys.argv[6], name)
+os.makedirs(os.path.join(base, "subagents"))
+open(base + ".jsonl", "w").close()
+when = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=age)).isoformat()
+usage = {"input_tokens": 3, "cache_read_input_tokens": ctx - 903, "cache_creation_input_tokens": 900,
+         "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 900}}
+if hour == "1h":
+    usage["cache_creation"] = {"ephemeral_1h_input_tokens": 900, "ephemeral_5m_input_tokens": 0}
+if hour == "unwritten":
+    usage["cache_creation_input_tokens"], usage["cache_creation"] = 0, {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0}
+rows = [{"type": "assistant", "isSidechain": True, "timestamp": when,
+         "message": {"usage": usage, "content": [{"type": "tool_use", "id": "now", "name": "Bash",
+                                                  "input": {"command": "make check"}}]}}]
+line = "delivery-skills long wait: that call " + sys.argv[7]
+if told == "told":
+    rows.insert(0, {"type": "attachment", "isSidechain": True,
+                    "attachment": {"type": "hook_additional_context", "content": [line]}})
+if told == "quoted":
+    rows.insert(0, {"type": "user", "isSidechain": True, "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "x", "content": line}]}})
+with open(os.path.join(base, "subagents", "agent-" + name + ".jsonl"), "w") as fh:
+    for row in rows:
+        fh.write(json.dumps(row) + "\n")' "$1" "$2" "$3" "${4:-}" "${5:-}" "$WORK/lw" "$lw_mark"
+}
+
+lw() { # $1 = name, $2 = agent id ('' for the main session), $3 = event, $4 = extra tool_input json
+  "$PY" -c 'import json, sys
+payload = {"hook_event_name": sys.argv[3], "tool_name": "Bash", "tool_use_id": "now",
+           "transcript_path": sys.argv[5] + "/" + sys.argv[1] + ".jsonl",
+           "tool_input": dict({"command": "make check"}, **json.loads(sys.argv[4])),
+           "tool_response": {"stdout": "", "stderr": "", "interrupted": False}}
+if sys.argv[2]:
+    payload["agent_id"] = sys.argv[2]
+print(json.dumps(payload))' "$1" "$2" "${3:-PostToolUse}" "${4:-$lw_none}" "$WORK/lw" | "$PY" "$LONGWAIT_HOOK" 2>/dev/null
+}
+
+# Long wait: a subagent's prompt cache lasts five minutes (an hour where
+#      its writes were made for one), so a shell call that outlasts it makes
+#      the next call re-read the whole context at full price. The line speaks
+#      once, after the first wait that long, at a context where that matters;
+#      a command's text does not predict the wait, so nothing stops a call.
+printf '' | "$PY" "$LONGWAIT_HOOK" >/dev/null 2>&1
+check "long wait fails open on empty stdin" 0 $?
+
+lw_agent a 360 150999
+ctx=$(context_of "$(lw a a)")
+contains "long wait speaks after a wait past five minutes" "$ctx" "$lw_mark"
+contains "long wait names the minutes the call ran" "$ctx" "ran 6 minutes"
+contains "long wait names the lifetime it was measured against" "$ctx" "(5 minutes)"
+contains "long wait names the context it re-reads" "$ctx" "about 150k tokens"
+contains "long wait names the slice in seconds, not a command the machine may lack" "$ctx" "240 seconds"
+
+lw_agent b 200 150000
+out=$(lw b b)
+empty "long wait stays silent on a wait inside the five minutes" "$out"
+
+lw_agent l 400 150000 unwritten
+out=$(lw l l)
+empty "long wait stays silent where no write dates the lifetime" "$out"
+
+lw_agent m 400 150000
+"$PY" - "$WORK/lw/m/subagents/agent-m.jsonl" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(line) for line in open(path)]
+rows[-1]["message"].pop("usage")
+rows.insert(0, {"type": "assistant", "isSidechain": True, "timestamp": rows[-1]["timestamp"],
+                "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": 900000,
+                                      "cache_creation_input_tokens": 100,
+                                      "cache_creation": {"ephemeral_5m_input_tokens": 100}},
+                            "content": []}})
+open(path, "w").write("".join(json.dumps(row) + "\n" for row in rows))
+PYEOF
+out=$(lw m m)
+empty "long wait takes no context from an older record when the call's own has none" "$out"
+
+lw_agent n 400 150000
+first=$(lw n n)
+second=$(lw n n)
+contains "long wait speaks for the first of two calls that return together" "$first" "$lw_mark"
+empty "long wait leaves the second to the marker, before the harness has recorded the first line" "$second"
+
+lw_agent o 400 100000
+ctx=$(context_of "$(lw o o)")
+contains "long wait speaks at exactly 100k tokens of context" "$ctx" "$lw_mark"
+
+lw_agent p 400 99999
+out=$(lw p p)
+empty "long wait stays silent a token below 100k" "$out"
+
+lw_agent q 400 150000
+"$PY" - "$WORK/lw/q/subagents/agent-q.jsonl" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(line) for line in open(path)]
+call = rows[-1]
+call["timestamp"] = call["timestamp"].replace("+00:00", "Z")
+call["message"]["id"] = "m1"
+sibling = {"type": "assistant", "isSidechain": True, "timestamp": call["timestamp"],
+           "message": {"id": "m1", "usage": call["message"].pop("usage"), "content": []}}
+rows.append(sibling)
+open(path, "w").write("".join(json.dumps(row) + "\n" for row in rows))
+PYEOF
+ctx=$(context_of "$(lw q q)")
+contains "long wait reads a Z timestamp and takes the usage a sibling record of the same message carries" "$ctx" "about 150k"
+contains "long wait reads a Z timestamp as UTC" "$ctx" "ran 6 minutes"
+
+lw_agent r 400 150000 1h
+"$PY" - "$WORK/lw/r/subagents/agent-r.jsonl" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(line) for line in open(path)]
+older = {"type": "assistant", "isSidechain": True, "timestamp": rows[-1]["timestamp"],
+         "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": 1,
+                               "cache_creation_input_tokens": 900,
+                               "cache_creation": {"ephemeral_1h_input_tokens": 900, "ephemeral_5m_input_tokens": 0}},
+                     "content": []}}
+rows.insert(0, older)
+rows[-1]["message"]["usage"]["cache_creation"] = {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 900}
+open(path, "w").write("".join(json.dumps(row) + "\n" for row in rows))
+PYEOF
+ctx=$(context_of "$(lw r r)")
+contains "long wait takes the lifetime from the latest write, not an older one" "$ctx" "(5 minutes)"
+
+lw_agent c 400 50000
+out=$(lw c c)
+empty "long wait stays silent below 100k tokens of context" "$out"
+
+lw_agent d 400 150000
+out=$(lw d "")
+empty "long wait leaves a main session to the cold-return hook" "$out"
+
+lw_agent e 400 150000 '' told
+out=$(lw e e)
+empty "long wait speaks once per agent" "$out"
+
+lw_agent f 400 150000 '' quoted
+ctx=$(context_of "$(lw f f)")
+contains "long wait does not count a tool result that quotes its line as told" "$ctx" "$lw_mark"
+
+lw_agent g 400 150000 1h
+out=$(lw g g)
+empty "long wait stays silent inside an hour lifetime" "$out"
+
+lw_agent h 3700 150000 1h
+ctx=$(context_of "$(lw h h)")
+contains "long wait speaks past an hour lifetime" "$ctx" "60 minutes"
+
+lw_agent i 400 150000
+out=$(lw i i PostToolUse '{"run_in_background": true}')
+empty "long wait leaves a background call, which returns at once" "$out"
+
+lw_agent j 400 150000
+out=$(lw j j PostToolUseFailure)
+contains "long wait answers a call that timed out under its own event name" "$out" '"hookEventName": "PostToolUseFailure"'
+
+lw_agent k 400 150000
+out=$(lw k none)
+empty "long wait stays silent where the agent's transcript is absent" "$out"
+
+"$PY" -c 'import json, re, sys
+cfg = json.load(open(sys.argv[1]))["hooks"]
+for event in ("PostToolUse", "PostToolUseFailure"):
+    ok = any(re.fullmatch(m["matcher"], "Bash") and any("long-wait.py" in h["command"] for h in m["hooks"])
+             for m in cfg[event])
+    if not ok:
+        sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs long wait after a Bash call and after one that failed" 0 $?
+
+echo
 STOP_HOOK="$ROOT/hooks/uncommitted-changes.py"
 
 stop_payload() { # $1 = cwd, $2 = session id

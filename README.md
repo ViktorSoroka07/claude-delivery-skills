@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-three hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-four hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -292,14 +292,15 @@ instructions alone cannot:
   tried to write, one refuses a session start that names no model, one stops a
   typed prompt once when it would wake a large session whose prompt cache has
   expired, with the price, and one stops a review's findings file headed for the
-  folder a set variable moved the reviews away from. The other six inject
+  folder a set variable moved the reviews away from. The other seven inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
   that closes with its list of open items the numbers that list reused or dropped
   unsaid, at the end of a review that holds a major finding and sent no second
-  reader the rule it skipped, and, when a run is polled one call at a time, what
-  each check costs.
+  reader the rule it skipped, when a run is polled one call at a time, what
+  each check costs, and, after a subagent's shell call that outlasted its prompt
+  cache, that further waits are cut into slices.
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
@@ -581,6 +582,29 @@ instructions alone cannot:
     over 675 kept session transcripts, it spoke five times: four at a run checked
     three times while it was still running, and once early, after three pushes whose
     new runs were each checked once.
+  - **Long wait** — after a shell call in a subagent that ran longer than its prompt
+    cache lasts (five minutes, an hour where its writes were made for one), at a
+    context of 100k tokens or more, injects one line per agent: the next call re-reads
+    the whole context at full price where a call inside the window reads it at a tenth,
+    so a further wait is cut into slices under the lifetime (a poll loop capped at
+    240 seconds, run again; a job that needs longer goes to the background), each
+    slice costing a tenth. It speaks after the first long wait and never at the
+    command, because a command does not say how long it will run: of the shell calls
+    in kept subagent runs at that size, 11% of the loops that poll and 3% of the suite
+    runs reached five minutes, so a stop on their text would be wrong nineteen times
+    in twenty, while an agent that has waited that long once waits that long again
+    (137 of the 218 cold shell waits followed an earlier one in the same run). It is
+    registered for a call that fails as well, since a wait that hit the tool's own
+    ten-minute limit comes back as a failure. A main session is left to the cold-return
+    stop. The call's age is the time since its record was written, so a pause before it
+    ran counts, and a lifetime is read from the latest writes that carried tokens: with
+    none in reach it says nothing. A marker in the temp folder keeps two calls that
+    return together from both speaking before the first line reaches the transcript.
+    Replayed over the kept subagent runs, it speaks in 78 of 525, each after a shell
+    call of five to forty minutes; 54 of those runs wait that long again, 123 waits in
+    all. Whether an agent slices its next wait once told a replay cannot show; on one live
+    run of a small model given two 320-second waits it cut the second into 240 seconds
+    and 80.
   - **Landing sweep** — at the end of a turn that changed a rule file (a `SKILL.md`,
     `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `CONTRIBUTING.md` or
     `README.md`, a contract directly under `agents/`, a `.md` under
@@ -680,7 +704,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-three hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, one stops a review's findings file headed for a folder its variable moved the reviews away from, and six inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, a review closing with a major finding and no second reader, and what each check costs when a run is polled one call at a time)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-four hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, one stops a review's findings file headed for a folder its variable moved the reviews away from, and seven inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, a review closing with a major finding and no second reader, what each check costs when a run is polled one call at a time, and that a subagent's wait outlasted its prompt cache)](assets/diagrams/components.svg)
 
 ## What a run looks like
 
