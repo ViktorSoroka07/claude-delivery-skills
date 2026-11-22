@@ -56,8 +56,9 @@ ENDED = {"failed", "killed", "stopped"}
 REVIEW_SKILL = re.compile(r'"skill"\s*:\s*"(?:[\w-]+:)?review-pr"|<command-name>/?(?:[\w-]+:)?review-pr</command-name>')
 
 HAND_BACK = (
-    "unverified-major: the findings file `%s` records %d major finding%s, and no second reader was "
-    "dispatched in this review. review-pr's Pass 2 skips its verifier only when both hold: the diff was "
+    "unverified-major: the findings file `%s` records %d major finding%s, and no second reader "
+    "completed in this review: none was dispatched, or the one dispatched failed, was killed or was "
+    "stopped. review-pr's Pass 2 skips its verifier only when both hold: the diff was "
     "reviewed inline AND Pass 1 produced no major finding. A small diff alone never skips it, because "
     "a major finding is the one most worth a second read before it reaches the author. %s Merge the "
     "verdicts into the file's Pass 2 and final findings, correct the counts, and tell the requester "
