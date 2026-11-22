@@ -38,7 +38,9 @@ changes no session's behaviour until its owner turns the experiment on. The
 gate is checked first, before the hold-out, which stays as it is where the gate
 is open.
 
-Fails open: any error emits nothing.
+Fails open: any error emits nothing, except a temp folder that refuses the
+marker, where the line still goes out and the transcript check alone keeps it
+to once per agent.
 """
 import itertools
 import datetime
