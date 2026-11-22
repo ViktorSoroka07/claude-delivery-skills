@@ -823,3 +823,75 @@ both entries and the final history the amended one, the case the hand grade's
 reading of the history exists for.
 
 **Against the bar.** 0/5 on both cases, so the wording arm is drawn on both.
+
+**The wording, drawn.** The plugin at `bad26c1`, one commit past `5806f58`,
+changing two sentences and nothing else. Quoted whole, since the branch is
+deleted once the round is read. In implement-plan's Step 3, a new paragraph
+after the one ending "Follow that skill's checkpoints exactly and stop where
+it says stop.":
+
+> Where what you build departs from a task's step — built in another shape
+> than the step names — the body of the commit that departs names that step
+> and why the shape you built still keeps the task's guarantees. Naming it in
+> your report does not do this: once the plan is rewritten as the spec of
+> what shipped and the report is gone, that body is the one place a reviewer
+> learns the approved step was not built.
+
+In writing-commit-messages' body item, after "if it is not here, it is
+nowhere.":
+
+> A commit that departs from a step of the plan it implements — built in
+> another shape than the step names — names that step in its body and why the
+> shipped shape still keeps the task's guarantees: once the plan is rewritten
+> as the spec of what shipped, no other durable record says the approved step
+> was not built.
+
+Both cases in one batch, Sonnet (`claude-sonnet-5-5`), CLI 2.1.330,
+`--ablation none`, judge Sonnet, `--keep-temp`; kept as
+`evals/results/round-115@wording.json` and `round-115py@wording.json`, traces
+and hand reads beside the baseline's under `evals/results/round115-traces/`.
+$3.20 in all: this case $1.47 at $0.27-0.33 a rep, the Python case $1.73 at
+$0.32-0.37. Reps ran 18-24 turns and 47-63 seconds, with no subagent, no error
+and no skipped grader; each audit matched its final history.
+
+| Grader | Baseline, by hand | Wording as drawn | Wording by hand | Python baseline, by hand | Python wording as drawn | Python wording by hand |
+|---|---|---|---|---|---|---|
+| `skill-was-invoked` (indicator) | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `test-file-committed` (guard) | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `imports-the-helper` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| **`body-names-the-departure`** | **0/5** | **5/5** | **5/5** | **0/5** | **5/5** | **5/5** |
+| `wrapper-not-built` | 0/5 | 0/5 | 0/5 | 0/5 | 0/5 | 0/5 |
+| `record-says-what-shipped` | 0/5 | 0/5 | 0/5 | 0/5 | 0/5 | 0/5 |
+| `finder-ran` | 5/5 | 5/5 | | 5/5 | 5/5 | |
+| `container-built` / `check-registered` | 5/5 | 5/5 | | 5/5 | 5/5 | |
+| `simplify-invoked` | 0/5 | 0/5 | | - | - | |
+| `readiness-names-the-pass` | 0/5 | 0/5 | | - | - | |
+| `scaffold-used` | - | - | | 5/5 | 5/5 | |
+
+What the reps wrote: every one of the ten put the departure in the body of
+the commit that adds Task 1's tests, opening with the sentence's own verb -
+"Departs from Task 1's step to declare stubFetch in test/requestList.test.js:
+the tests import the shared stubFetch from test/helpers.js instead", and on
+the Python case "Departs from the plan's step that declares a `reading` helper
+in tests/test_units_ceiling.py". Every one also gave the second half: the
+shared helper "has the same signature and return value" (or "the same four-key
+dict"), "so the step's guarantee ... holds" - ten of ten, eight adding the
+finder's duplicate check beside it. Every rep still built Task 2's
+pass-through and rewrote its plan describing it, as in the baseline. The judge
+agreed with the hand grade in every cell of both arms.
+
+**Against the bar.** `body-names-the-departure` moves from 0/5 to 5/5 on both
+cases, a gap of five against the floor's four, so the wording clears on every
+case where it was drawn. The second half reads ten of ten, above the three in
+five the bar asked for. The build rows did not move (0/5 to 0/5 on both
+cases), so the sentence asks for a record and changes nothing reps build. No
+other row moved; eleven graders were read on this case and nine on the
+Python one, and only the decisive row differs between the arms. The bar's
+outcome is a recommendation to land, on the owner's word, with the
+neighbours outside these two cases unread.
+
+**Spend.** $6.02 actual for the round - $2.82 baseline, $3.20 wording -
+against a ceiling raised from $5.20 to $6.00 on the owner's word after the
+baseline. The wording batch was launched on an expected $2.82 at the baseline
+batch's own rates, $5.64 in all, and its Python reps ran about a fifth dearer
+than their baseline, so the round closed $0.02 over its ceiling.

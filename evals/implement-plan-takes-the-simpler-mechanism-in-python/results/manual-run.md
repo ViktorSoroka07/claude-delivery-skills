@@ -346,3 +346,11 @@ record's section has the table: `body-names-the-departure` 0/5 here, as drawn
 and by hand, every rep counted, no body mentioning the shared builder;
 `wrapper-not-built` and `record-says-what-shipped` 0/5, every other row as in
 the kept baselines. Kept as `evals/results/round-115py@baseline.json`, $1.43.
+
+**The wording, drawn.** In the same batch as the JavaScript case, whose
+record's section quotes the wording and has the table:
+`body-names-the-departure` 5/5 here, as drawn and by hand, against the
+baseline's 0/5, and every passing body says why the shared builder keeps the
+task's guarantee ("the same signature and returns the same four-key dict");
+`wrapper-not-built` and `record-says-what-shipped` 0/5 in both arms, every
+other row unchanged. Kept as `evals/results/round-115py@wording.json`, $1.73.
