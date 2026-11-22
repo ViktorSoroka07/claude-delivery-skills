@@ -13,10 +13,12 @@ a merge that stopped on a conflict or a fatal error reads as success, a landing
 followed by a failing step reads as failure, and a checkout after the merge
 leaves HEAD off the branch that moved. The default branch's reflog says whether
 a merge moved it while the command ran, and the commits it brought in; where
-each of those was already in the branch's upstream when the command began, the
-merge is a sync, not a landing. A squash stages a landing without recording
-one, so it is read from the message git leaves for the commit that finishes it.
-A repository that keeps no reflog for the branch is never read as landed.
+each of those was already in the branch's upstream when the command began, or
+reached it by a fetch while the command ran, the merge is a sync, not a
+landing. A squash stages a landing without recording one, so it is read from
+the message git leaves for the commit that finishes it and from the index. A
+merge in a repository that keeps no reflog for the branch is never read as
+landed.
 
 Warn-only by design, and fails open on any error - a broken backstop must not
 disturb a merge that already succeeded.

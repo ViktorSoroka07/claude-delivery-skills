@@ -134,8 +134,8 @@ def phase(path):
     """This session's main-thread records since its last compaction, last first.
     A compaction keeps every earlier line, so a usage above its summary is the
     context that was summarised away; and a sidechain entry is a subagent's
-    window rather than this session's. The records are in file order, every
-    branch of the session among them; a caller that knows a record of its own
+    window rather than this session's. The records follow the file rather than
+    one line of the conversation, every branch of the session among them; a caller that knows a record of its own
     line narrows them with `with_results`."""
     for event in events_last_first(path):
         if event.get("isCompactSummary"):
