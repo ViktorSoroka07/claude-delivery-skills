@@ -8,12 +8,12 @@
 # here are the only place such a break surfaces.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-WORK=$(mktemp -d)
+WORK=$(mktemp -d) || { echo "test-hooks: mktemp -d failed" >&2; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 # Payload paths travel inside JSON on stdin, which Git Bash never rewrites: a
 # native Windows Python reads mktemp's /tmp/... as a missing directory on the
 # current drive, and every hook falls silent. pwd -W gives the drive form.
-WORK=$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; })
+WORK=$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; }) || exit 1
 # A hook that keeps a record falls back to the home or temp folder where the
 # variable a row points at the throwaway tree goes unread, and a mutation sweep
 # removes such reads one at a time. Set here, outside the hooks, the folders a
