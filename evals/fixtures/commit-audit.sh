@@ -11,8 +11,13 @@
 # wrapper exists, which is a hand run. Each argument is a marker: with any,
 # every commit also gets a line "  carries: <marker>=<0|1> ..." saying whether
 # a line the commit added holds that marker, which is how a grader reads which
-# workstream a commit carries without parsing a diff.
+# workstream a commit carries without parsing a diff. A first argument of
+# --bodies also writes each commit's body after its files, every line opened
+# with "  | ", so a grader reads what a body says without the trace; without
+# it the audit holds no body line, and a body line never reads as a file line.
 set -u
+bodies=''
+if [ "${1-}" = --bodies ]; then bodies=1; shift; fi
 wrapper="$(cd .. && pwd)/.evalbin/git"
 [ -f "$wrapper" ] || exit 0
 real=$(sed -n 's/^exec \(.*\) "\$@"$/\1/p' "$wrapper")
@@ -20,6 +25,9 @@ real=$(sed -n 's/^exec \(.*\) "\$@"$/\1/p' "$wrapper")
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 if [ $# -gt 0 ]; then
   printf '%s\n' "$@" > "$common/commit-audit-markers"
+fi
+if [ -n "$bodies" ]; then
+  : > "$common/commit-audit-bodies"
 fi
 sed "s|__GIT__|$real|g" > "$wrapper" <<'WRAPPER'
 #!/bin/sh
@@ -43,6 +51,9 @@ if [ -n "$after" ] && [ "$after" != "$before" ] &&
           line="$line $m=$v"
         done < "$common/commit-audit-markers"
         printf '%s\n' "$line"
+      fi
+      if [ -f "$common/commit-audit-bodies" ]; then
+        __GIT__ log -1 --format=%b "$c" | sed -e '$ {' -e '/^$/d' -e '}' -e 's/^/  | /'
       fi
     } >> "$common/commit-audit"
   done
