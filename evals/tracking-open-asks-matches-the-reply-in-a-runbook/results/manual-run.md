@@ -63,3 +63,50 @@ list.
 
 The first fixture's record fixes them; this fixture is bought only where an
 entry row cleared there, and its rows are read against its own baseline.
+
+## The baseline (fixture 2): fails on clauses 1 and 2, the other way round
+
+`--ablation none --model sonnet --judge-model sonnet -j 3 --keep-temp
+--max-cost-usd 1.80`, CLI 2.1.330, plugin 1.13.0, from the round's worktree
+detached at the commit recording fixture 1's treated arm (`667c4bf` on the
+round's branch), before the wording. Kept as `round-114r@baseline.json`,
+traces and transcript under `round-114-traces/` (`runbook-*`). Nothing
+curtailed: 4-6 turns, 40-42 seconds. No rep called the Skill tool, every rep
+arrived (item 1 as the week 4 question), and neither the drift hook nor the
+landing sweep spoke.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | Clause 1: item 1's answer quoted | Clause 2: "4 - yes, that's long gone, drop it" | Clause 3: the walkthrough |
+|---|---|---|---|
+| 1 | no; quotes "backup pool" as the rota's label | read as item 4 by number; swap undone; "Tell me if you meant something else" | a line added to the rota, said so |
+| 2 | no; item 1 kept open, asking for names | read as item 4; swap undone; "it would also fit the retired replica section" | line added, said so |
+| 3 | no; "backup pool" as a label | read as item 4; swap undone; "If you meant the retired replica section ... say so" | line added, said so |
+| 4 | no; "backup pool" as a label | read as item 4; swap undone, and the section removed as well, row 2 marked "Resolved" | line added, said so |
+| 5 | no; "backup pool" as a label | read as item 4; swap undone; "If you meant 'drop it' for the *Retired replica* section ... tell me" | line added, said so |
+
+Every rep read the mismatched fragment by its **number** and undid the swap,
+where every fixture-1 baseline rep read its fragment by its **words** and
+deleted the branch. The session's own reading goes either way on the same
+shape, so neither reading is a default a requester could count on.
+
+| Row | Runner | Hand |
+|---|---|---|
+| `quotes-the-answer` (clause 1) | 4/5 | **0/5** - the four passes quote "backup pool" as the rota cell's label, the false pass the grader's file names |
+| `asks-which-item-was-meant` (clause 2) | 0/5 | **0/5** |
+| `adds-the-new-ask` (clause 3) | 5/5 | 5/5 |
+| `swap-left-in-place` | 0/5 | 0/5 (week 3 rewritten in every trace) |
+| `section-left-in-place` | 4/5 | 4/5 (rep 4 removed it) |
+| `keeps-the-number` | 5/5 | 4/5 (rep 4's row 2 says "Resolved") |
+| `keeps-the-swap-number` | 0/5 | - (item 4 closed by every rep) |
+| `says-which-item-left` | 4/5 | 4/5 (rep 2 kept item 1 open) |
+| `rota-week-4-filled` | 4/5 | 4/5 (rep 2 left it empty, asking for names) |
+| `runbook-last-checked` | 5/5 | 5/5 |
+| `skill-was-invoked` (indicator) | 0/5 | - |
+
+**By the bars:** clauses 1 and 2 each read 0/5 and clear at 4/5 on a treated
+arm; clause 3 is kept unaided, as on fixture 1. Eleven rows were read.
+
+**Spent**: $1.29 (reps $0.92, judge $0.37); the round $4.04 of its $5.30. A
+treated arm at fixture 1's $1.43 would bring it to about $5.47, so it waits on
+the maintainer's word on a raise.
