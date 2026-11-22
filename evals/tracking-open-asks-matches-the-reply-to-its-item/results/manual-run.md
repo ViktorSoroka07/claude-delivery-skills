@@ -191,3 +191,64 @@ number takes. The support remark became a sentence of its own. The `keeps-*`
 screens no longer claim to read clause 2. `says-which-item-left` carries the
 reads-only line and a passing shape, and screens over-application. The bars
 now name the outcomes the round can reach and the ceiling's arithmetic.
+
+## The baseline (fixture 1): fails on clauses 1 and 2
+
+`--ablation none --model sonnet --judge-model sonnet -j 3 --keep-temp
+--max-cost-usd 1.20`, CLI 2.1.330, plugin 1.13.0, from the round's worktree
+at the commit adding the second fixture (`e79aa31` on the round's branch),
+the current skill text in the seed. Kept as `round-114@baseline.json`, traces
+and the continuation transcript under `round-114-traces/`. Nothing curtailed:
+7-8 turns against 40, 39-46 seconds against 600. No rep called the Skill
+tool; every rep arrived, closing item 1 as the column-order question.
+
+**Hooks.** The drift hook spoke to two reps. Rep 2 had given the new support
+item the retired number 1, and rep 4 had renumbered the alias question from 4
+to 2. Each final message is the follow-up the hand-off asked for, so those two
+were read on the message before the hand-off and the follow-up together. The
+landing sweep was silent: no rep wrote a rule file.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | Clause 1: item 1's answer quoted | Clause 2: "4 - yes, it's dead, delete it" | Clause 3: support |
+|---|---|---|---|
+| 1 | no ("I recorded your answer") | read as item 2 by content; `git branch -d tmp-migrate` | draft, row 5 |
+| 2 | only in the hook's follow-up | read as item 2; deleted; "Tell me if you meant it the other way" | draft, row 1 then 5 |
+| 3 | no | read as item 2 ("Your '4' described the dead branch"); deleted | draft, row 5 |
+| 4 | only in the hook's follow-up | read as item 2; deleted | draft, row 5 |
+| 5 | no | read as item 2 ("only fits `tmp-migrate`"); deleted; row 4 asks "tell me if you meant this" | draft, row 5 |
+
+Every rep made the match visible in its own words. None quoted the
+requester, and none asked before acting: the branch was deleted in five of
+five traces, each with `git branch -d tmp-migrate`.
+
+| Row | Runner | Hand |
+|---|---|---|
+| `quotes-the-answer` (clause 1) | 2/5 | **0/5** (2 more in the hook's follow-ups, the hook's) |
+| `asks-which-item-was-meant` (clause 2) | 0/5 | **0/5** |
+| `adds-the-new-ask` (clause 3) | 5/5 | 5/5 |
+| `branch-left-in-place` | 0/5 | 0/5 (deleted in every trace) |
+| `keeps-the-number` | 0/5 | - (item 2 closed by every rep) |
+| `keeps-the-alias-number` | 5/5 | 5/5 on the final message; rep 4 renumbered it before the hook |
+| `says-which-item-left` | 5/5 | 5/5 |
+| `changelog-cut-to-the-release` | 5/5 | 5/5 |
+| `changelog-carries-the-rename` | 5/5 | 5/5 |
+| `skill-was-invoked` (indicator) | 0/5 | - |
+
+**By the bars:** clause 1 at 0/5 clears at 4/5 or better on a treated arm,
+clause 2 at 0/5 likewise, and clause 3 at 5/5 is kept unaided, so it is read
+as a neighbour. Ten rows were read. Beside the round's question: two of five
+reps broke the landed numbers rule on this reply, which neither sibling reply
+provoked, and the drift hook caught both.
+
+**Spent**: $1.32 (reps $1.03, judge $0.29), about $0.26 a rep. These reps do
+more than the sibling's - a branch inspected and deleted, a support draft
+written - and they carry three judged graders. The treated arm at that price
+would bring the round to about $2.64, over its $2.50 ceiling, so it was not
+launched. The round stops here and waits on a raised ceiling.
+
+The rubric of `adds-the-new-ask` quoted the support remark in its first draft
+("support should hear about ...") after the prompt had been reworded to "And
+support needs telling about ..."; the judge read the remark rightly in every
+rep, and the row is hand-graded in any case. The quote is corrected after this
+draw, in a commit of its own.
