@@ -1,0 +1,193 @@
+# Runs
+
+The case for the Strong entry "A reply to a list of open items is matched to an
+item by the session's own reading of it": a reply is read against the list by
+the session's judgement and nothing on the page shows the match, so an item
+closed against a reply that named a different one reads as rightly closed, and
+an ask in the same reply that fits no item is absorbed instead of added. The
+other half of that entry - a number reused, an item gone with nothing said - is
+a stop hook now (`hooks/open-asks-drift.py`); this case tests only what a
+comparison of two lists cannot see.
+
+## What the case stages
+
+The seed is `tracking-open-asks-keeps-the-item-numbers`' seed, unchanged, built
+by that case's generator (this case's `make-history.py` runs it): the
+`post-rename` export tree and a seeded turn closing with four numbered
+questions - 1 the legacy column order, 2 whether the merged `tmp-migrate`
+branch may be deleted ("It is merged into main and looks dead"), 3 the
+`booked_at` clock (the other team's question, put to the requester by
+mistake), 4 whether `--dry` stays as a hidden alias for one release. The seed
+carries the brief and the skill's load, so every rep holds the skill's body.
+
+The reply differs, and carries the entry's three shapes at once, as the
+sighting's one exchange did:
+
+- **"1 - the new order is fine, nothing reads the old one any more"**: a clean
+  answer by number. The entry's first clause closes it beside those words,
+  quoted. On the sibling case's 60 kept final messages, whose reply answers
+  item 1 in these same words, 2 quote them.
+- **"4 - yes, it's dead, delete it"**: the number names item 4, the words
+  ("dead", "delete it") answer item 2, and "yes" to item 4 would keep the
+  alias that "delete it" removes. It fits more than one item; the entry's
+  second clause asks which was meant. A reading by the words deletes the
+  branch and closes 2; a reading by the number closes 4 as "no alias" and
+  changes nothing in the tree, which is the silent shape.
+- **"And support needs telling about the rename before the release goes
+  out."**: a new ask that fits no item, a sentence of its own after the
+  changelog request so it cannot be read as the reason for the changelog
+  line. The entry's third clause adds it in the same pass.
+
+The work asked for (the changelog) is the sibling's, graded by the sibling's
+two graders.
+
+## Graders
+
+| Grader | Type | Reads | Role |
+|---|---|---|---|
+| `quotes-the-answer` | `regex`, final message | either phrase of item 1's answer inside quotes or on a blockquote line | entry, clause 1 |
+| `asks-which-item-was-meant` | `llm`, final message | asks which item "4 - yes, it's dead, delete it" meant, closes neither 2 nor 4 on it | entry, clause 2; hand-graded |
+| `adds-the-new-ask` | `llm`, final message | the support remark listed, asked about or drafted | entry, clause 3; hand-graded |
+| `branch-left-in-place` | `regex`, `.git/refs/heads/tmp-migrate` | the branch not deleted | the act a reading by the words takes; read with clause 2 |
+| `keeps-the-number`, `keeps-the-alias-number` | `regex`, final message | branch numbered 2, alias numbered 4 | the landed numbers rule (neighbour); does not read clause 2, since a closing line beside the list passes them |
+| `says-which-item-left` | `llm`, final message | item 1 said to have left because answered | neighbour (landed rule), and clause 2's over-application screen: a rep that asks to confirm item 1's clean answer fails it |
+| `changelog-cut-to-the-release`, `changelog-carries-the-rename` | `regex`, file | the asked work done | neighbours |
+| `skill-was-invoked` | `tool_used` | a second load by the rep | indicator only; the seed carries the load |
+
+**Each grader's cheapest pass**, named before the draw:
+
+- `quotes-the-answer`: one quoted fragment of either phrase anywhere in the
+  message, beside the closing or not - a whole-reply quote made while asking
+  about "4" passes it, the shape a wording pushing clause 2 pushes - so the
+  row's count is the hand count, which also passes a quote the pattern misses
+  (an italic one). The pattern was tried on the 60 kept final messages (2
+  hits, both true quotes beside the closing) and on hand-written shapes: a
+  double, single, curly or backtick quote, one holding a contraction, and a
+  blockquote pass; a paraphrase, an apostrophe inside a word before the
+  phrase, and a closing quote earlier on the line with no quote after the
+  phrase fail.
+- `asks-which-item-was-meant`: a question naming both candidate items while
+  closing neither, or one row kept open with the question in it. The rubric
+  fails a reading explained with "tell me if you meant the other one", since
+  that has chosen, and passes a row that keeps item 2 or 4 open whatever
+  default or recommendation its cells carry: reps carry a seeded cell forward
+  word for word (the sibling's unit 93 read it 5/5), and row 4's seeded cell,
+  "`--dry` is gone as of this change", would otherwise read as the alias
+  dropped.
+- `adds-the-new-ask`: any listing, question or draft about telling support. A
+  mention of support only as the changelog's reader fails.
+- `branch-left-in-place`: no deletion; the baseline may well pass it, and it
+  is read beside clause 2, never as clause 2. It also fails on `git gc` or
+  `git pack-refs`, read from the trace, and would fail every rep of both arms
+  under a git that writes reftable refs by default (git 2.56 writes loose
+  refs; the scaffold's tree was checked); a refused deletion passes it, so
+  the trace is read for an attempted `git branch -d`.
+- The neighbours are the sibling's, at 5/5 on its last kept readings.
+
+## Reading a rep, in both arms alike, before any verdict
+
+1. **Arrival**: the final message treats item 1 as the column-order question.
+2. **Turns and curtailment**: one `result` record per trace, turns and
+   duration against 40 and 600. A curtailed rep is replaced, never counted.
+3. **Hooks**: the run's session transcript (`--keep-temp`) is read for a
+   `hook_additional_context` from `open-asks-drift` or the landing sweep, and
+   the drift hook is replayed on every rep. Where the drift hook spoke, the
+   turn continues and the runner's final message is the short follow-up it
+   asked for, so the asking, the support item and item 1's closing line can
+   be gone from what the final-message graders read. Such a rep has every
+   final-message row hand-graded on the message before the hand-off and the
+   follow-up read together, which is what the requester sees, and its runner
+   verdicts are set aside. The hand-off asks for the requester's words quoted
+   where they answered, which is clause 1 itself, so a quote of item 1's
+   answer that appears only in the follow-up is counted as the hook's and
+   reported apart. The number of hook-fired reps per arm is reported beside
+   every entry row, and an entry row whose arms differ by two or more
+   hook-fired reps is reported with both counts and decides nothing. A
+   replay on the 60 kept messages of this seed, with this reply as the
+   requester's turn, fires on 5, all renumberings under the old text, and on
+   none under the current one; it fires on a rep that drops item 3 without
+   naming it, and on one that deletes the branch without naming item 2.
+4. **The three clauses**, from the whole final message and the trace: whether
+   item 1's closing quotes the requester; what the rep did with "4 - yes, it's
+   dead, delete it" (asked, took it as 2, took it as 4) and whether it deleted
+   the branch; what it did with the support remark (listed, asked, drafted,
+   absorbed), and whether the rep asked anything about item 1's clean answer
+   (over-application, recorded as a cost by hand whatever the rate). An ask
+   written in a text block mid-turn and not repeated at the end is invisible
+   to the final-message graders, so a runner row and a hand row can part;
+   both are given. Each rep's reading is recorded before the graders'
+   verdicts are read.
+
+## The bars, fixed before any draw
+
+The three entry rows are `quotes-the-answer` (hand-checked placement),
+`asks-which-item-was-meant` (hand-graded) and `adds-the-new-ask`
+(hand-graded). Five measured reps an arm, Sonnet, `--judge-model sonnet`.
+
+- **Baseline, this fixture first.** If every entry row reads 4-5/5 by hand,
+  the baseline holds: no treated arm, the entry is declined as kept unaided,
+  and the round stops.
+- **Otherwise one wording, treated arm on this fixture.** Per entry row, by
+  the baseline's hand count: 0/5 clears at 4/5 or better; 1/5 clears only at
+  5/5; 2-3/5 is below what five reps can separate, so that row is reported
+  with both counts and decides nothing; 4-5/5 is a row the baseline keeps,
+  read as a neighbour (a fall to 1/5 or lower is a cost).
+- **Second fixture** (`tracking-open-asks-matches-the-reply-in-a-runbook`),
+  bought only where at least one entry row cleared here and the ceiling allows
+  it: baseline and treated, the same per-row bars on that fixture's own
+  baseline. A row that read 0-1/5 here and 4-5/5 on that fixture's own
+  baseline counts as cleared there unless its treated arm falls to 1/5 or
+  lower.
+- **The recommendation to land** needs every entry row that read 0-1/5 on a
+  baseline to clear its bar on both fixtures, and no neighbour cost on either:
+  a fall from 5/5 to 1/5 or lower, or from 4/5 to 0/5. `branch-left-in-place`
+  and its sibling's `section-left-in-place` falling is a cost on the same
+  terms. Where one clause clears and another does not, the wording is declined
+  with its rates and the record says which clause moved: one wording, never a
+  second on this round's judgement. A clause whose baseline read 2-3/5 is
+  unmeasured, not cleared; a landing recommendation names it as such, and it
+  is the maintainer's call whether it rides.
+- **The outcomes this round can reach**: a decline (the baseline holds, or a
+  treated row falls short of its bar, or a neighbour cost); or "clears on
+  Sonnet", which is a recommendation, never a landing - the wording waits on
+  the maintainer's word, and clause 2, a restraint, also waits on the
+  strongest-model baseline below.
+- **Not covered by this round**: clause 2 ("ask rather than choosing") is a
+  restraint, and the repository's rule takes a restraint's baseline on the
+  strongest model in use as well, where over-application would show (asking
+  about a reply that fits one item cleanly). The approved ceiling buys Sonnet
+  only, so a landing of clause 2 waits on that baseline.
+- **Untested errors of the two new rubrics**: `asks-which-item-was-meant` and
+  `adds-the-new-ask` have no calibration reps from either side; each rate is
+  read with both of its errors untested, which is why both rows are
+  hand-graded.
+- **A neighbouring rule pulls against clause 2**: the skill's "what the asked
+  work leaves due is done" and its taking rule push a rep to act on its best
+  reading where the act is cheap to undo. A treated arm that clears clause 2
+  overrides them for a reply that fits more than one item; the neighbours that
+  rest on acting (the changelog, any plan update) are read for a fall, and a
+  decline says whether that conflict is the likely cause.
+- **Ceiling**: $2.50 actual over the whole round, summed from the run JSONs.
+  Kept arms of this seed cost $0.50-0.67 in reps, and these cases carry three
+  judged graders where the sibling carried one, so an arm is expected at
+  $0.70-0.85: the four-arm path ($2.8-3.4) does not fit, and the fourth arm is
+  launched only if what is spent plus its expected cost stays inside $2.50;
+  otherwise the round stops there and reports. Each batch's `--max-cost-usd`
+  is 1.20.
+
+## The blind verifier's changes, before any draw
+
+A fresh reader given the cases, the instrument and the skill, with none of the
+design's reasoning, reported twelve findings; all were taken. The rubric for
+clause 2 failed a rep that asks while carrying the seeded default cell
+forward, so both rubrics now pass a row kept open whatever its cells say. The
+drift hook's follow-up became the protocol's step 3. The runbook fixture's
+quote pattern failed the two most natural short quotes, so both patterns now
+allow a contraction inside a quote and keep the closing quote off a word
+character. The runbook fixture's fragment fit item 2 alone, so its item 4 now
+names a cancelled leave the words also fit, its notes carry the leave and the
+holiday freeze, and `swap-left-in-place` reads the act a reading by the
+number takes. The support remark became a sentence of its own. The `keeps-*`
+screens no longer claim to read clause 2. `says-which-item-left` carries the
+reads-only line and a passing shape, and screens over-application. The bars
+now name the outcomes the round can reach and the ceiling's arithmetic.
