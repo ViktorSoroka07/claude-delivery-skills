@@ -2667,7 +2667,7 @@ def add(record):
     records.append(record)
 def call(name, data, pid="p", error=False, side=False, result="ok"):
     use = "t%d" % len(records)
-    add({"type": "assistant", "isSidechain": side, "cwd": sys.argv[5],
+    add({"type": "assistant", "isSidechain": side, "cwd": os.environ.get("RECORD_CWD") or sys.argv[5],
          "message": {"content": [{"type": "tool_use", "id": use, "name": name, "input": data}]}})
     add({"type": "user", "isSidechain": side, "promptId": pid,
          "message": {"content": [{"type": "tool_result", "tool_use_id": use, "is_error": error, "content": result}]}})
@@ -2680,7 +2680,10 @@ def A(role, brief, bg=None, **k):
         data["run_in_background"] = True
         k["result"] = "Async agent launched successfully.\nagentId: %s" % bg
     call("Agent", data, **k)
-def P(text, pid): add({"type": "user", "promptId": pid, "message": {"content": text}})
+def P(text, pid):
+    record = {"type": "user", "promptId": pid, "message": {"content": text}}
+    if os.environ.get("RECORD_PROMPT_CWD"): record["cwd"] = os.environ["RECORD_PROMPT_CWD"]
+    add(record)
 def N(agent, status="completed"): add({"type": "user", "promptId": "p", "message": {"content": "<task-notification>\n<task-id>%s</task-id>\n<status>%s</status>\n</task-notification>" % (agent, status)}})
 import os
 if not os.environ.get("NOSKILL"):
@@ -2694,7 +2697,7 @@ with open(sys.argv[2], "w") as fh:
 print(json.dumps({"hook_event_name": "Stop", "session_id": sys.argv[6], "prompt_id": eval(sys.argv[3]),
                   "stop_hook_active": eval(sys.argv[4]), "transcript_path": sys.argv[2],
                   "last_assistant_message": "Done."}))' \
-    "$1" "$WORK/major.jsonl" "${2:-\"p\"}" "${3:-False}" "$RV" "${4:-s1}" | TMPDIR="$MSTATE" "$PY" "$MAJOR_HOOK"
+    "$1" "$WORK/major.jsonl" "${2:-\"p\"}" "${3:-False}" "$RV" "${4:-s1}" | TMPDIR="$MSTATE" "$PY" "${MAJOR_RUN_HOOK:-$MAJOR_HOOK}"
 }
 fresh() { rm -rf "$MSTATE" "$RV"; mkdir -p "$MSTATE" "$RV/review-pr/local/shop/pr-7" "$RV/review-pr/local/shop/pr-6"; }
 F="$RV/review-pr/local/shop/pr-7/r1-1234567.md"
@@ -2996,6 +2999,247 @@ for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
         sys.exit(0)
 sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs the unverified-major hook at the stop" 0 $?
+
+echo
+# 20d2. Review-sized hook: review-pr reads a diff inline only under roughly 300
+#       changed lines, and a run that counts the source lines alone takes that
+#       path for a change far past it. Hands back a review whose findings file,
+#       written this turn, reads a diff of more than 360 added plus deleted
+#       lines (tests, docs and every file included) with no axis reader
+#       dispatched; silent within the limit, where a reader ran, where the file
+#       reads less than a diff, where no clone holds the commits, and where the
+#       hand-back was already given.
+SIZED_HOOK="$ROOT/hooks/review-sized.py"
+SR="$WORK/sized-repo"
+mkdir -p "$SR"
+sgit() { git -C "$SR" -c user.name=t -c user.email=t@example.com "$@"; }
+lines() { "$PY" -c 'import sys; print("\n".join("%s %d" % (sys.argv[2], i) for i in range(int(sys.argv[1]))))' "$1" "${2:-line}"; }
+sgit init -q
+lines 200 old > "$SR/big.txt"
+sgit add -A && sgit commit -qm base
+BASE=$(sgit rev-parse HEAD)
+# $1 = a file name, $2 = its line count: a commit on the base adding that file
+sized_commit() { sgit checkout -q --detach "$BASE" && lines "$2" > "$SR/$1" && sgit add -A && sgit commit -qm "$1" && sgit rev-parse HEAD; }
+S300=$(sized_commit a.js 300)
+S360=$(sized_commit a.js 360)
+S361=$(sized_commit a.js 361)
+sgit checkout -q --detach "$BASE" && lines 40 > "$SR/src.js" && lines 400 > "$SR/src.test.js" && sgit add -A && sgit commit -qm split
+SSPLIT=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$BASE" && lines 200 a > "$SR/a.js" && lines 150 b > "$SR/b.js" && lines 100 c > "$SR/c.js" && lines 50 d > "$SR/d.js" && sgit add -A && sgit commit -qm four
+SFOUR=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$BASE" && lines 200 new > "$SR/big.txt" && sgit add -A && sgit commit -qm rewrite
+SREWRITE=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$BASE" && sgit mv big.txt moved.txt && sgit commit -qm rename
+SRENAME=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$BASE" && lines 440 > "$SR/f.js" && sgit add -A && sgit commit -qm first
+CH1=$(sgit rev-parse HEAD)
+lines 10 > "$SR/g.js" && sgit add -A && sgit commit -qm second
+CH2=$(sgit rev-parse HEAD)
+sgit update-ref refs/remotes/origin/main "$BASE"
+sgit checkout -q --detach "$BASE" && lines 50 > "$SR/o.js" && sgit add -A && sgit commit -qm old
+OLD=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$BASE" && lines 1000 > "$SR/trunk.js" && sgit add -A && sgit commit -qm trunk
+TRUNK=$(sgit rev-parse HEAD)
+sgit checkout -q --detach "$OLD" && sgit merge -q --no-edit "$TRUNK" && lines 20 > "$SR/n.js" && sgit add -A && sgit commit -qm new
+NEW=$(sgit rev-parse HEAD)
+sgit update-ref refs/remotes/origin/trunk "$TRUNK"
+sgit checkout -q --detach "$BASE" && lines 400 > "$SR/t.js" && printf '\000\001\002' > "$SR/img.bin" && sgit add -A && sgit commit -qm binary
+SBINARY=$(sgit rev-parse HEAD)
+BASE_7=$(printf %s "$BASE" | cut -c1-7)
+CH1_7=$(printf %s "$CH1" | cut -c1-7)
+CH2_7=$(printf %s "$CH2" | cut -c1-7)
+NEW_7=$(printf %s "$NEW" | cut -c1-7)
+OLD_7=$(printf %s "$OLD" | cut -c1-7)
+SSPLIT_7=$(printf %s "$SSPLIT" | cut -c1-7)
+
+# A setup call that failed leaves its commit at the base or at its parent, and every row built on it then reads an empty diff.
+setup_failed=0
+for built in "$S300" "$S360" "$S361" "$SSPLIT" "$SFOUR" "$SREWRITE" "$SRENAME" "$CH1" "$CH2" "$OLD" "$TRUNK" "$SBINARY"; do
+  if [ -z "$built" ] || [ "$built" = "$BASE" ]; then setup_failed=1; fi
+done
+if [ "$NEW" = "$OLD" ] || [ "$CH2" = "$CH1" ]; then setup_failed=1; fi
+sgit rev-parse -q --verify "$NEW^1^2" >/dev/null || setup_failed=1
+check "review-sized hook rows start from every commit they name" 0 "$setup_failed"
+
+# $1 = kind, $2 = scope, $3 = the reviewed commit, $4 = the merge base (none where empty), $5 = the base (main)
+sized_file() {
+  printf -- '---\nrepo: local/shop\nbase: %s\nkind: %s\nscope: %s\nreviewed_sha: %s\n' "${5:-main}" "$1" "$2" "$3"
+  [ -n "$4" ] && printf 'merge_base: %s\n' "$4"
+  printf 'findings: { major: 0, medium: 1, minor: 0 }\n---\n# Review\n'
+}
+sized_run() { MAJOR_RUN_HOOK="$SIZED_HOOK" RECORD_CWD="${SIZED_CWD:-$SR}" major_run "$@"; }
+WRITES="[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]"
+
+printf '' | "$PY" "$SIZED_HOOK" >/dev/null 2>&1
+check "review-sized hook fails open on empty stdin" 0 $?
+
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
+check "review-sized hook hands back as the Stop hook's additional context" 0 $?
+contains "review-sized hook names itself" "$msg" "Stop review-sized:"
+contains "review-sized hook says no reader completed" "$msg" "no axis reader completed"
+contains "review-sized hook names the findings file" "$msg" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
+contains "review-sized hook counts the source, the test and nothing left out" "$msg" "a change of 440 changed lines"
+contains "review-sized hook names the diff it counted" "$msg" "$BASE_7..$SSPLIT_7"
+# shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
+contains "review-sized hook names the largest file first" "$msg" '`src.test.js` 400; `src.js` 40'
+fresh; sized_file review full "$SFOUR" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+# shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
+contains "review-sized hook names the three largest files" "$out" '`a.js` 200; `b.js` 150; `c.js` 100'
+lacks "review-sized hook leaves the fourth file out" "$out" 'd.js'
+contains "review-sized hook states the skill's threshold" "$msg" "roughly under 300 changed lines"
+# shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
+contains "review-sized hook names the reviewed commit" "$msg" "(\`$SSPLIT_7\`)"
+contains "review-sized hook names the readers to dispatch" "$msg" "Dispatch the single-axis readers"
+contains "review-sized hook lets a requester's instruction stand" "$msg" "the requester told you to review this inline"
+contains "review-sized hook lets generated files be named and subtracted" "$msg" "generated, lock or vendored"
+contains "review-sized hook has the excluded files and the count left written into the findings file" "$msg" "into the findings file itself, in its summary"
+contains "review-sized hook keeps tests, docs and source in the count" "$msg" "Tests, docs and source never qualify"
+out=$(sized_run "$WRITES")
+empty "review-sized hook hands a file back once in a conversation" "$out"
+sized_file review full "$SSPLIT" "$BASE" > "$OTHER"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read())]")
+contains "review-sized hook hands back a second file of the turn once the first was handed back" "$out" "pr-6/r1-7654321.md"
+out=$(sized_run "$WRITES" '"p"' False s2)
+contains "review-sized hook keys the once to the conversation" "$out" "review-sized"
+
+fresh; sized_file review full "$S360" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook speaks only past a fifth over the threshold, not at it" "$out"
+fresh; sized_file review full "$S361" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook speaks one line past a fifth over the threshold" "$out" "361 changed lines"
+fresh; sized_file review full "$S300" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a diff at the threshold to the skill's own rule" "$out"
+
+fresh; sized_file review full "$SREWRITE" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook counts the deleted lines with the added" "$out" "400 changed lines"
+fresh; sized_file review full "$SRENAME" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook reads a rename as a rename" "$out"
+printf '[diff]\n\trenames = false\n' > "$HOME/.gitconfig"
+out=$(sized_run "$WRITES")
+rm "$HOME/.gitconfig"
+empty "review-sized hook reads a rename as a rename whatever the user's git config says" "$out"
+
+fresh; sized_file review full "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook counts a full review from its merge base" "$out" "450 changed lines"
+fresh; sized_file delta-review "$CH1_7..$CH2_7" "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook counts a later round by the range it reviewed" "$out"
+fresh; sized_file delta-review "$BASE_7..$CH2_7" "$CH2" "$CH1" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook reads a range the file names over its merge base" "$out" "450 changed lines"
+fresh; sized_file review "src/" "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a review scoped to an area, which reads less than the diff" "$out"
+fresh; sized_file review "$BASE_7..$CH2_7 only the tests" "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves an area scope that merely begins with a range" "$out"
+fresh; sized_file review full "$CH2" "${BASE}zz" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook counts against the base branch where the merge base is not a commit" "$out" "main...$CH2_7"
+fresh; sized_file review full "$(printf %s "$CH2" | tr a-f A-F)" "$(printf %s "$BASE" | tr a-f A-F)" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook reads commits written in capitals" "$out" "450 changed lines"
+fresh; sized_file delta-review "$(printf %s "$BASE_7..$CH2_7" | tr a-f A-F)" "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook reads a range written in capitals" "$out" "450 changed lines"
+fresh; sized_file review "src/" "$CH2" "$BASE" > "$F"; sized_file review full "$SSPLIT" "$BASE" > "$OTHER"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read())]")
+contains "review-sized hook goes on to the next file of the turn where one reads less than a diff" "$out" "pr-6/r1-7654321.md"
+fresh; sized_file disposition full "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a file that is not a review" "$out"
+fresh; sized_file review full "$CH2" "" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook counts against the base branch where the file names no merge base" "$out" "main...$CH2_7"
+fresh; sized_file review full "$CH2" "" refs/heads/main > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook reads a base written as a ref" "$out" "main...$CH2_7"
+fresh; sized_file delta-review "$OLD_7..$NEW_7" "$NEW" "$OLD" trunk > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook does not count the base branch a round merged in as the round's delta" "$out"
+fresh; sized_file delta-review "$BASE_7..$NEW_7" "$NEW" "$OLD" trunk > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a range whose ends sit on different merge bases, which is review-pr's replay" "$out"
+touch "$SR/$CH2_7"
+fresh; sized_file delta-review "$BASE_7..$CH2_7" "$CH2" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+rm "$SR/$CH2_7"
+contains "review-sized hook counts where a file in the clone is named like a short commit" "$out" "450 changed lines"
+fresh; sized_file review full "$SBINARY" "$BASE" > "$F"
+out=$(sized_run "$WRITES")
+contains "review-sized hook counts a text change with a binary file beside it" "$out" "400 changed lines"
+fresh; sized_file delta-review "$BASE_7..$CH2_7" "$CH2" "$BASE" null > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a range whose base is null, which has no merge base to share" "$out"
+fresh; sized_file delta-review "$BASE_7..$CH2_7" "$CH2" "$BASE" nobranch > "$F"
+out=$(sized_run "$WRITES")
+empty "review-sized hook leaves a range whose base branch the clone lacks" "$out"
+
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:axis-reviewer\", \"Review the correctness axis at $SSPLIT_7.\"), W(\"$F\", open(\"$F\").read())]")
+empty "review-sized hook leaves a review whose readers were dispatched" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"Explore\", \"Find where the cart total is computed.\"), W(\"$F\", open(\"$F\").read())]")
+contains "review-sized hook does not count a helper agent that reviews nothing as a reader" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"general-purpose\", \"Review the change at $SSPLIT_7 for correctness.\"), W(\"$F\", open(\"$F\").read())]")
+empty "review-sized hook counts a general agent whose brief names the reviewed commit as a reader" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:mutation-tester\", \"Mutate at $SSPLIT_7.\"), W(\"$F\", open(\"$F\").read())]")
+contains "review-sized hook does not count the mutation tester as a reader" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:refute-verifier\", \"Refute each finding at $SSPLIT_7.\"), W(\"$F\", open(\"$F\").read())]")
+contains "review-sized hook does not count the verifier as a reader" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:axis-reviewer\", \"Review at $SSPLIT_7.\", bg=\"ag1\"), N(\"ag1\", \"failed\"), W(\"$F\", open(\"$F\").read())]")
+contains "review-sized hook does not count a reader whose run failed" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:axis-reviewer\", \"Review at $SSPLIT_7.\", bg=\"ag2\"), W(\"$F\", open(\"$F\").read())]")
+empty "review-sized hook counts a reader still running" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), A(\"delivery-skills:axis-reviewer\", \"Review the other change at abcdef1.\"), W(\"$F\", open(\"$F\").read())]")
+empty "review-sized hook counts a reader whose brief names no commit but sits in the review's span" "$out"
+
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(RECORD_PROMPT_CWD="$SR" SIZED_CWD="$WORK" sized_run "$WRITES")
+contains "review-sized hook goes on to an earlier folder of the conversation where the latest cannot diff it" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(GIT_DIR="$WORK/no-such-git-dir" GIT_WORK_TREE="$WORK" sized_run "$WRITES")
+contains "review-sized hook counts in the clone whatever git environment it inherits" "$out" "440 changed lines"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(NOSKILL=1 sized_run "$WRITES")
+empty "review-sized hook leaves a findings-shaped file written outside any review" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "[P(\"Review PR 7.\", \"p\"), E(\"$F\")]")
+empty "review-sized hook leaves a findings file only edited" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(sized_run "$WRITES" '"p"' False s5)
+out=$(printf '{"hook_event_name":"Stop","prompt_id":"p","transcript_path":"%s"}' "$WORK/major.jsonl" | TMPDIR="$WORK/major-state" "$PY" "$SIZED_HOOK")
+empty "review-sized hook says nothing where the harness names no session" "$out"
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+mkdir -p "$WORK/blocked-sized" && printf 'x' > "$WORK/blocked-sized/delivery-skills-review-sized"
+out=$(MSTATE="$WORK/blocked-sized"; sized_run "$WRITES")
+empty "review-sized hook says nothing where it cannot record the hand-back" "$out"
+
+fresh; sized_file review full "$SSPLIT" "$BASE" > "$F"
+out=$(SIZED_CWD="$WORK" sized_run "$WRITES" '"p"' False s7)
+out=$(printf '{"session_id":"s7","prompt_id":"p","transcript_path":"%s","cwd":"%s"}' "$WORK/major.jsonl" "$SR" | TMPDIR="$WORK/major-state" "$PY" "$SIZED_HOOK")
+contains "review-sized hook counts in the folder the stop names where the conversation's own cannot diff it" "$out" "440 changed lines"
+
+"$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
+    if any("review-sized.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs the review-sized hook at the stop" 0 $?
 
 echo
 # 20e. Findings-folder hook: review-pr's findings folder is a chain of
