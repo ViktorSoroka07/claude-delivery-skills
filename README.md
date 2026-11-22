@@ -465,14 +465,14 @@ instructions alone cannot:
     message are stopped with it. It says nothing where entering would load project
     configuration the session does not already run - a tracked `.claude/`,
     `CLAUDE.md`, `CLAUDE.local.md` or `.mcp.json`, at any depth, that differs from
-    the session's working copy, or one the tree holds uncommitted - since entering
+    the session's working copy, or one the tree holds uncommitted or ignored - since entering
     a folder loads its instruction files and hooks, and the skill's own rule
     decides there; it compares those files, not what they import or run. It says
     nothing either for a mutation agent with no read tree beside its own, or where
     a session already in a linked worktree could not enter the tree. Where another
     hook stops the same call the session is shown one reason only, the others'
-    stops spent unseen: so it leaves a conversation's first dispatch to the skill
-    gate and stops the next, and its own stop counts only once the stopped call's
+    stops spent unseen: so it leaves to the skill gate a dispatch the gate is
+    about to stop and stops the next, and its own stop counts only once the stopped call's
     result carries this hook's words, repeated until it does, up to three stops in all.
     Backs `review-pr`.
   - **Findings folder** — stops a review's new findings file, once, when it is
