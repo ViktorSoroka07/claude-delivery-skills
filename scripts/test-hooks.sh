@@ -29,6 +29,17 @@ XDG_DATA_HOME="$WORK/home/.local/share"
 XDG_CONFIG_HOME="$WORK/home/.config"
 XDG_CACHE_HOME="$WORK/home/.cache"
 export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
+# The same holds for every variable a hook reads to decide: one exported by
+# whoever runs the suite - a headless session's entry point, a budget set to 0 -
+# turns a row's verdict for a reason the row does not name. Each row sets only
+# what it tests. Git's global and system config are shut out for the same reason.
+unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
+  CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
+  DELIVERY_SKILLS_CONTEXT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
+  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET
+GIT_CONFIG_GLOBAL=/dev/null
+GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 PY=$(command -v python3 || command -v python)
 fails=0
 owed=0
