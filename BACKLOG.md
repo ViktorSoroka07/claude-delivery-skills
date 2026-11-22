@@ -95,9 +95,10 @@ rule that saves a turn in every message sits above one that saves a review
 round, which sits above one that saves a planning session's quota, which sits
 above one that corrects the eval instrument - whether its failure landed or
 was measured, which sits above a near miss; and its route and what it costs
-to find out - at the same worth a check sits above a wording, and among
-wordings one whose baseline can be drawn on a case that already exists sits
-above one that needs a fixture built first. The commit that adds it says which
+to find out - the place weighs worth by the chance of landing over that cost,
+so a cheap check on a modest entry sits above a round on a strong one, and
+among wordings one whose baseline can be drawn on a case that already exists
+sits above one that needs a fixture built first. The commit that adds it says which
 entry it was placed above and why, and the session's closing message says
 where it landed, so the operator reads when it will run instead of asking.
 The tiers themselves are the maintainer's read of what a rule would be worth,
