@@ -36,7 +36,7 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
   DELIVERY_SKILLS_CONTEXT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
-  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET
+  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
@@ -2132,7 +2132,12 @@ payload = {"hook_event_name": sys.argv[3], "tool_name": "Bash", "tool_use_id": "
            "tool_response": {"stdout": "", "stderr": "", "interrupted": False}}
 if sys.argv[2]:
     payload["agent_id"] = sys.argv[2]
-print(json.dumps(payload))' "$1" "$2" "${3:-PostToolUse}" "${4:-$lw_none}" "$WORK/lw" | "$PY" "$LONGWAIT_HOOK" 2>/dev/null
+print(json.dumps(payload))' "$1" "$2" "${3:-PostToolUse}" "${4:-$lw_none}" "$WORK/lw" |
+    if [ -n "${LW_UNSET:-}" ]; then
+      env -u DELIVERY_SKILLS_LONG_WAIT "$PY" "$LONGWAIT_HOOK" 2>/dev/null
+    else
+      env DELIVERY_SKILLS_LONG_WAIT="${LW_GATE-1}" "$PY" "$LONGWAIT_HOOK" 2>/dev/null
+    fi
 }
 
 # Long wait: a subagent's prompt cache lasts five minutes (an hour where
@@ -2265,6 +2270,23 @@ check "long wait leaves no marker for a held-out agent" absent "$marker"
 lw_agent ac 400 150000
 ctx=$(context_of "$(lw ac ac)")
 contains "long wait tells an agent whose id hashes even" "$ctx" "$lw_mark"
+
+# The opt-in: without DELIVERY_SKILLS_LONG_WAIT=1 the hook is inert, whatever
+# the agent's arm - no line, and no marker left in the temp folder.
+lw_agent ag 400 150000
+out=$(LW_GATE='' lw ag ag)
+empty "long wait is silent for an even-arm agent while the opt-in is empty" "$out"
+out=$(LW_UNSET=1 lw ag ag)
+empty "long wait is silent where the opt-in is not set at all" "$out"
+out=$(LW_GATE=0 lw ag ag)
+empty "long wait is silent while the opt-in is 0" "$out"
+out=$(LW_GATE=true lw ag ag)
+empty "long wait is silent while the opt-in is anything but 1" "$out"
+marker=absent
+[ -e "${TMPDIR:-/tmp}"/delivery-skills-long-wait-ag ] && marker=present
+check "long wait leaves no marker while the opt-in is off" absent "$marker"
+ctx=$(context_of "$(lw ag ag)")
+contains "long wait tells the same agent once the opt-in is 1" "$ctx" "$lw_mark"
 
 lw_agent k 400 150000
 out=$(lw k none)

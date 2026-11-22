@@ -32,6 +32,12 @@ rule is deterministic (the first byte of the id's SHA-256, odd), so a held-out
 run needs no trace: its id says which arm it was in. Setting HOLDOUT to False
 ends the experiment and tells every agent.
 
+The whole hook is behind an opt-in: unless DELIVERY_SKILLS_LONG_WAIT is set to
+1 it reads nothing, writes nothing and leaves no marker, so an installed plugin
+changes no session's behaviour until its owner turns the experiment on. The
+gate is checked first, before the hold-out, which stays as it is where the gate
+is open.
+
 Fails open: any error emits nothing.
 """
 import itertools
@@ -50,6 +56,7 @@ MIN_CONTEXT = 100_000
 SHORT_LIFETIME = 300
 LONG_LIFETIME = 3600
 HOLDOUT = True
+GATE = "DELIVERY_SKILLS_LONG_WAIT"
 
 MARK = "outlasted its prompt cache"
 
@@ -142,6 +149,8 @@ def first_word(agent):
 
 
 def main():
+    if os.environ.get(GATE) != "1":
+        return
     payload = json.load(sys.stdin)
     if payload.get("tool_name") != "Bash" or not payload.get("agent_id"):
         return

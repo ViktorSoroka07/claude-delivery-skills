@@ -602,7 +602,10 @@ instructions alone cannot:
     none in reach it says nothing. A marker in the temp folder keeps two calls that
     return together from both speaking before the first line reaches the transcript.
     An agent whose id's SHA-256 starts with an odd byte is never told, so the kept
-    transcripts hold a control; the rule lives in the hook, one constant ends it.
+    transcripts hold a control; the rule lives in the hook, one constant ends it. The hook is off until
+    `DELIVERY_SKILLS_LONG_WAIT=1` is set in the environment of the session that runs
+    it: unset or any other value, it says nothing and leaves no marker, so
+    installing the plugin changes no session until its owner opts in.
     Replayed over the kept subagent runs, it speaks in 78 of 525, each after a shell
     call of five to forty minutes; 54 of those runs wait that long again, 123 waits in
     all. Whether an agent slices its next wait once told a replay cannot show; on one live
