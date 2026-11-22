@@ -30,7 +30,7 @@ only, the others' stops spent unseen. The skill gate stops a conversation's
 first dispatch until its skill is loaded, so this hook stands back from that
 one call and stops the next. And its own stop counts only once the stopped
 call's result in the transcript carries this hook's words; until then the
-next dispatch is stopped again, STOPS times at most.
+next dispatch is stopped again, up to STOPS stops in all.
 
 The calls sent beside a stopped one are stopped with it, their briefs written
 before the session entered; `transcript.stop_outcome` tells such a sibling from

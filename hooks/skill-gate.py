@@ -20,7 +20,7 @@ brief or message written before the skill was read. And a stop counts only once
 the stopped call's result in the transcript carries the gate's reason: another
 hook may deny the same call, and the session is then shown one reason only, so
 until the gate's has been shown the next act of its kind is stopped again,
-STOPS times at most. `transcript.stop_outcome` tells a sibling from a retry and
+up to STOPS stops in all. `transcript.stop_outcome` tells a sibling from a retry and
 a reason read from one lost. Where the transcript cannot tell, the act passes.
 
 Claude Code shows every stop to the person watching as a red "hook error", so

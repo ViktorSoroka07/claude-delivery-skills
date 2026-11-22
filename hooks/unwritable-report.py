@@ -29,7 +29,7 @@ reasons, and the brief is rewritten once the skill is read anyway. Any other
 hook that denies the call can still put its reason in front of the session in
 place of this one, so a stop counts once the stopped call's result carries
 this hook's words, and until then the next dispatch naming the file is
-stopped again, STOPS times at most.
+stopped again, up to STOPS stops in all.
 
 Under-reports on purpose: a role whose definition is not found or not read
 cleanly, one defined on the command line or in managed settings, a file the

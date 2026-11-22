@@ -377,7 +377,7 @@ instructions alone cannot:
     subagent's acts are keyed apart from its parent's. Where another hook stops
     the same call the session is shown one reason only, so a stop counts once the
     stopped call's result carries the gate's words, and until it does the next act
-    of its kind is stopped again, three times at most. Claude Code shows every
+    of its kind is stopped again, up to three stops in all. Claude Code shows every
     hook stop as a red "hook error", so the stop also prints a line telling the
     person watching that nothing failed. It finds the memory directory
     where Claude Code keeps it - under the `projects/` of the config directory,
@@ -473,7 +473,7 @@ instructions alone cannot:
     hook stops the same call the session is shown one reason only, the others'
     stops spent unseen: so it leaves a conversation's first dispatch to the skill
     gate and stops the next, and its own stop counts only once the stopped call's
-    result carries this hook's words, repeated until it does, three times at most.
+    result carries this hook's words, repeated until it does, up to three stops in all.
     Backs `review-pr`.
   - **Findings folder** — stops a review's new findings file, once, when it is
     headed for a later folder of the chain review-pr names its findings folder by
