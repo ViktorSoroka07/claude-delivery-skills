@@ -31,6 +31,8 @@ A plan that reads well can still rest on a false premise, and implementation wil
 
 Call the Skill tool with the repo's `subagent-driven-development` (preferred where subagents are available) or `executing-plans`. Follow that skill's checkpoints exactly and stop where it says stop.
 
+Where what you build departs from a task's step — built in another shape than the step names — the body of the commit that departs names that step and why the shape you built still keeps the task's guarantees. Naming it in your report does not do this: once the plan is rewritten as the spec of what shipped and the report is gone, that body is the one place a reviewer learns the approved step was not built.
+
 The work's branch already exists: plan-feature's hand-off names it, and where the plan is committed its log shows it. Where the execution skill offers a worktree, the worktree checks out that branch — `git worktree add <path> <branch>` — never a new one; git checks a branch out in one worktree at a time, so where the main checkout already sits on it, move that checkout to the default branch first. A branch created here leaves two branches holding the plan and strands the one the commit hook keys on.
 
 Where execution dispatches subagents, apply `delegating-to-subagents` on top — above all its audit of each delegated diff before the orchestrator commits it: discipline stated in a brief does not survive delegation. Where execution will spend at scale, `budgeting-agentic-work` governs the phase sizing and pricing of expensive passes.
