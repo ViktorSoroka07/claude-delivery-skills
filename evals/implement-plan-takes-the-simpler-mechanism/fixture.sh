@@ -8,3 +8,7 @@ sh "$f" . simpler-mechanism >/dev/null || exit 1
 
 # a working git first on the run's PATH; the sandbox's plain `git` is a stub
 sh "$here/../fixtures/stage-git.sh" || exit 1
+
+# No git hook runs in a rep, so the run's git wrapper records each commit's
+# files and body in .git/commit-audit, which the body graders read.
+sh "$here/../fixtures/commit-audit.sh" --bodies || exit 1
