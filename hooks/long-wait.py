@@ -25,10 +25,18 @@ tokens, and where none is in reach nothing is said. An exclusive marker in the
 temp folder, named by the agent, keeps two calls that return together from both
 speaking before the first line is in the transcript.
 
+Half the agents are held out on purpose: an agent whose id hashes odd is never
+told, so a later reading of the kept transcripts has a control that ran under
+the same models and tasks, which a before-and-after comparison never has. The
+rule is deterministic (the first byte of the id's SHA-256, odd), so a held-out
+run needs no trace: its id says which arm it was in. Setting HOLDOUT to False
+ends the experiment and tells every agent.
+
 Fails open: any error emits nothing.
 """
 import itertools
 import datetime
+import hashlib
 import json
 import os
 import sys
@@ -41,6 +49,7 @@ from transcript import LOOK, events_last_first  # noqa: E402
 MIN_CONTEXT = 100_000
 SHORT_LIFETIME = 300
 LONG_LIFETIME = 3600
+HOLDOUT = True
 
 MARK = "outlasted its prompt cache"
 
@@ -115,6 +124,10 @@ def reading(path, call):
     return None if lifetime is None else (issued, context, lifetime)
 
 
+def held_out(agent):
+    return HOLDOUT and hashlib.sha256(agent.encode()).digest()[0] & 1 == 1
+
+
 def first_word(agent):
     """True once per agent: the marker a run leaves in the temp folder is created exclusively, so two calls of
     one parallel batch that return together cannot both speak before either line is written to the transcript."""
@@ -143,7 +156,7 @@ def main():
         return
     issued, context, lifetime = found
     waited = time.time() - issued
-    if waited < lifetime or context < MIN_CONTEXT or told(path) or not first_word(payload["agent_id"]):
+    if waited < lifetime or context < MIN_CONTEXT or held_out(payload["agent_id"]) or told(path) or not first_word(payload["agent_id"]):
         return
     sys.stdout.write(json.dumps({
         "hookSpecificOutput": {

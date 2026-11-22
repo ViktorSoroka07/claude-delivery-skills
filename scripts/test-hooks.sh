@@ -2175,14 +2175,14 @@ PYEOF
 out=$(lw m m)
 empty "long wait takes no context from an older record when the call's own has none" "$out"
 
-lw_agent n 400 150000
-first=$(lw n n)
-second=$(lw n n)
+lw_agent s 400 150000
+first=$(lw s s)
+second=$(lw s s)
 contains "long wait speaks for the first of two calls that return together" "$first" "$lw_mark"
 empty "long wait leaves the second to the marker, before the harness has recorded the first line" "$second"
 
-lw_agent o 400 100000
-ctx=$(context_of "$(lw o o)")
+lw_agent v 400 100000
+ctx=$(context_of "$(lw v v)")
 contains "long wait speaks at exactly 100k tokens of context" "$ctx" "$lw_mark"
 
 lw_agent p 400 99999
@@ -2206,8 +2206,8 @@ ctx=$(context_of "$(lw q q)")
 contains "long wait reads a Z timestamp and takes the usage a sibling record of the same message carries" "$ctx" "about 150k"
 contains "long wait reads a Z timestamp as UTC" "$ctx" "ran 6 minutes"
 
-lw_agent r 400 150000 1h
-"$PY" - "$WORK/lw/r/subagents/agent-r.jsonl" <<'PYEOF'
+lw_agent w 400 150000 1h
+"$PY" - "$WORK/lw/w/subagents/agent-w.jsonl" <<'PYEOF'
 import json, sys
 path = sys.argv[1]
 rows = [json.loads(line) for line in open(path)]
@@ -2220,7 +2220,7 @@ rows.insert(0, older)
 rows[-1]["message"]["usage"]["cache_creation"] = {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 900}
 open(path, "w").write("".join(json.dumps(row) + "\n" for row in rows))
 PYEOF
-ctx=$(context_of "$(lw r r)")
+ctx=$(context_of "$(lw w w)")
 contains "long wait takes the lifetime from the latest write, not an older one" "$ctx" "(5 minutes)"
 
 lw_agent c 400 50000
@@ -2231,16 +2231,16 @@ lw_agent d 400 150000
 out=$(lw d "")
 empty "long wait leaves a main session to the cold-return hook" "$out"
 
-lw_agent e 400 150000 '' told
-out=$(lw e e)
+lw_agent ad 400 150000 '' told
+out=$(lw ad ad)
 empty "long wait speaks once per agent" "$out"
 
-lw_agent f 400 150000 '' quoted
-ctx=$(context_of "$(lw f f)")
+lw_agent aa 400 150000 '' quoted
+ctx=$(context_of "$(lw aa aa)")
 contains "long wait does not count a tool result that quotes its line as told" "$ctx" "$lw_mark"
 
-lw_agent g 400 150000 1h
-out=$(lw g g)
+lw_agent af 400 150000 1h
+out=$(lw af af)
 empty "long wait stays silent inside an hour lifetime" "$out"
 
 lw_agent h 3700 150000 1h
@@ -2254,6 +2254,14 @@ empty "long wait leaves a background call, which returns at once" "$out"
 lw_agent j 400 150000
 out=$(lw j j PostToolUseFailure)
 contains "long wait answers a call that timed out under its own event name" "$out" '"hookEventName": "PostToolUseFailure"'
+
+lw_agent ab 400 150000
+out=$(lw ab ab)
+empty "long wait holds out an agent whose id hashes odd, whatever the wait" "$out"
+
+lw_agent ac 400 150000
+ctx=$(context_of "$(lw ac ac)")
+contains "long wait tells an agent whose id hashes even" "$ctx" "$lw_mark"
 
 lw_agent k 400 150000
 out=$(lw k none)
