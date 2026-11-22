@@ -541,10 +541,11 @@ instructions alone cannot:
     that made a call it also reports what loaded before the first message, when the
     part this setup adds on top of Claude Code's own exceeds 20k tokens (a tenth of
     the default window, kept as a fixed size because every turn re-reads it whatever
-    the window), naming the three largest parts: an instruction file by its path,
-    the skill list (counted whole, the few skills Claude Code bundles among it,
+    the window), naming the three largest parts: an instruction file by its path
+    (the memory index by its name), the skill list (counted whole, the few skills Claude Code bundles among it,
     which its record does not tell apart), an MCP server (its tool schemas, its
-    instructions and the names of its deferred tools as one part), a SessionStart
+    instructions and the names of its deferred tools as one part), the agent list
+    (the agent types beyond Claude Code's own), the output style, a SessionStart
     hook's text. It waits for that turn because none of that is in the transcript
     before the first call writes it - a local command, or a prompt interrupted
     before its call, is no turn - and the figures come from that call: its exact
