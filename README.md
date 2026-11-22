@@ -169,8 +169,9 @@ named for it because no model was passed; a child asking for a successor at a th
 window; a "ready" reported over a head that had not moved. The skill governs what only a
 long-lived peer has — the settled design as the brief, rulings forwarded in the requester's
 words on both channels, reports checked against the branch, one writer per branch, windows
-read from the harness's measure, hand-overs through a shared note, denials surfaced rather
-than routed around — and says what to do where the harness cannot start, read or measure
+read from the harness's measure, hand-overs through a shared note, the landing handed to a
+small fresh session when a large coordinator would otherwise wait past its cache, denials
+surfaced rather than routed around — and says what to do where the harness cannot start, read or measure
 another session.
 
 **[`verifying-before-sending`](skills/verifying-before-sending/SKILL.md) — text that reads fine and is wrong.**
