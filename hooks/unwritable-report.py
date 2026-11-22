@@ -408,7 +408,8 @@ def main():
         "systemMessage": (
             "delivery-skills paused a subagent dispatch whose brief asks for a file the agent cannot "
             "write, so the session can ask for the report another way. Claude Code labels every hook "
-            "stop a \"hook error\"; nothing failed, and the same dispatch sent again is not paused."
+            "stop a \"hook error\"; nothing failed, and once the session has been shown why, the same "
+            "dispatch sent again is not paused."
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

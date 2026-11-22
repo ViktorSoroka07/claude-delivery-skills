@@ -307,8 +307,9 @@ def main():
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused %s so the session can load %s first and run it again. "
-            "Claude Code labels every hook stop a \"hook error\"; nothing failed, and once it "
-            "has run again this act is not paused again in this conversation." % (what, skills)
+            "Claude Code labels every hook stop a \"hook error\"; nothing failed, and once the "
+            "session has been shown why and run it again, this act is not paused again in "
+            "this conversation." % (what, skills)
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
