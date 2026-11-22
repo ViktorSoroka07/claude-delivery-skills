@@ -2258,8 +2258,9 @@ contains "long wait answers a call that timed out under its own event name" "$ou
 lw_agent ab 400 150000
 out=$(lw ab ab)
 empty "long wait holds out an agent whose id hashes odd, whatever the wait" "$out"
-ls "${TMPDIR:-/tmp}"/delivery-skills-long-wait-ab >/dev/null 2>&1
-check "long wait leaves no marker for a held-out agent" 1 $?
+marker=absent
+[ -e "${TMPDIR:-/tmp}"/delivery-skills-long-wait-ab ] && marker=present
+check "long wait leaves no marker for a held-out agent" absent "$marker"
 
 lw_agent ac 400 150000
 ctx=$(context_of "$(lw ac ac)")
