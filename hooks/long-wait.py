@@ -7,7 +7,7 @@ a process - leaves the cache expired when it returns, so the next call re-reads
 the whole context at full price where a call inside the window reads it at a
 tenth. Over four months of kept runs that was most of what subagents paid in
 cold re-reads, and 137 of the 218 cold shell waits came after an earlier wait of
-five minutes or more in the same run: an agent that has waited long once waits
+four minutes or more in the same run: an agent that has waited long once waits
 long again. A call's command does not say how long it will run (11% of the loops
 that poll and 3% of the suite runs reached five minutes), so a stop at the
 command would be wrong nineteen times in twenty; the line speaks after the

@@ -593,10 +593,10 @@ instructions alone cannot:
     command, because a command does not say how long it will run: of the shell calls
     in kept subagent runs at that size, 11% of the loops that poll and 3% of the suite
     runs reached five minutes, so a stop on their text would be wrong nineteen times
-    in twenty, while an agent that has waited that long once waits that long again
-    (137 of the 218 cold shell waits followed an earlier one in the same run). It is
-    registered for a call that fails as well, since a wait that hit the tool's own
-    ten-minute limit comes back as a failure. A main session is left to the cold-return
+    in twenty, while an agent that has waited long once waits long again (137 of
+    the 218 cold shell waits followed an earlier call of four minutes or more in the
+    same run). It is registered for a call that fails as well, since a wait that hit
+    the tool's own ten-minute limit comes back as a failure. A main session is left to the cold-return
     stop. The call's age is the time since its record was written, so a pause before it
     ran counts, and a lifetime is read from the latest writes that carried tokens: with
     none in reach it says nothing. A marker in the temp folder keeps two calls that
