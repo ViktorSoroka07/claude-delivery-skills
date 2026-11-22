@@ -791,9 +791,10 @@ for that comparison, the same test is done by hand:
    fresh: it gets the skill and agent text its parent loaded at start, so an
    arm produced by swapping a file under a live session runs the other arm's
    text. Confirm the arm from each transcript, by a phrase only one text has.
-   An agent contract is run as the agent (`--agent`), and a rule about what a
-   later message must hold is run as two turns (`--resume`), which the runner
-   cannot do.
+   An agent contract is run as the agent (`--agent`), which the runner cannot
+   do; a rule about what a later message must hold is run as two turns
+   (`--resume`), which the runner does through a case's `context.history_file`
+   (`evals/INSTRUMENT.md`).
 3. Grade every run against the grader criteria in the case directory, reading
    the tree the run left behind rather than its reply: a run has reported a
    rewrite it never wrote. Where the graded behaviour is an act rather than an
