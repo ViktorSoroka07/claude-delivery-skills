@@ -1125,6 +1125,37 @@ here is a new commit, not the branch's, so the branch's SHA goes with the
 branch, and the skill's text moves on after the landing while that commit
 keeps the text the round measured.
 
+## A wording landed on the maintainer's word
+
+A wording lands once a round shows it moves the act, and some rounds cannot
+show that: the act happens deep in long real sessions that a fresh rep never
+reaches, the round moved the step but not the outcome the step exists for, or
+the round would cost more than the wording being wrong. There, and only on
+the maintainer's word, a wording may land without that showing. Such a
+landing is a loan, not a pass, and it carries four things where the session
+that repays it will find them:
+
+- **That it landed unverified**, in the tracked text a reader of the rule
+  meets: the skill's note at its top, or the backlog entry holding the eval it
+  owes.
+- **The measure that settles it from real use**, chosen so a replay of kept
+  session transcripts gives it for free: a count of the act, or of the failure
+  the wording exists to prevent, in sessions run after the landing.
+- **The date it is read**, late enough for real use to accumulate and early
+  enough that the transcripts it counts are still kept.
+- **The result that keeps it and the result that takes it out**, written
+  before the reading, so a reading cannot be argued into a keep.
+
+The date, and the command that reads the measure, live in the maintainer's
+plan and in the memory note a session reads first, never in a tracked file
+("Provenance without leaking" says why a date indexes nothing there); a dated
+check held only in the plan is read by nobody on the day. A session that meets
+a loan past its date reads it before other work. The loan is the maintainer's
+to grant, never a session's own conclusion that a round is not worth buying;
+it is no way past a round an existing case could draw cheaply; and a wording
+whose baseline already does what it asks is declined, as every such wording
+is, never loaned.
+
 ## When a rule outlives the model that needed it
 
 A rule lands here because a model needed it, and it is paid for on every load
