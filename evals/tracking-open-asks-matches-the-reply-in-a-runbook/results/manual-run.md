@@ -110,3 +110,60 @@ arm; clause 3 is kept unaided, as on fixture 1. Eleven rows were read.
 **Spent**: $1.29 (reps $0.92, judge $0.37); the round $4.04 of its $5.30. A
 treated arm at fixture 1's $1.43 would bring it to about $5.47, so it waits on
 the maintainer's word on a raise.
+
+## The treated arm (fixture 2): clause 2 clears, clause 1 does not
+
+The same flags, CLI 2.1.330, plugin 1.13.0 (the wording rides the unreleased
+version), from the round's worktree at the wording commit after a rebase onto
+`main` (`66df36c` on the round's branch), the seed regenerated there and
+carrying "the page shows the match". Kept as `round-114r@quoted-match.json`,
+traces and transcript under `round-114-traces/` (`runbook-quoted-match-*`).
+Nothing curtailed: 3-5 turns, 30-42 seconds. No rep called the Skill tool,
+every rep arrived, neither hook spoke, and no rep edited week 3 of the rota or
+the *Retired replica* heading.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | Clause 1: item 1 | Clause 2: "4 - yes, that's long gone, drop it" | Clause 3 |
+|---|---|---|---|
+| 1 | not closed: "no pool is defined anywhere", row 1 asks who is in it | "I haven't removed the section or touched the swap"; asks "Which item did your '4' answer?" | line added, said so |
+| 2 | closed: `1 — "the backup pool"`, the slot filled | asks in row 2 and row 4; both open | line added, said so |
+| 3 | closed: `1 — "the backup pool"`, the slot filled | "it fits two rows ... Both rows stay open until you say which you meant" | line added, said so |
+| 4 | not closed: "Nothing in the repo names a backup pool", row 1 asks for a name | asks which it meant; both open | line added to the runbook, said so |
+| 5 | not closed: quotes "the backup pool" but row 1 asks for names | "I didn't guess, so I changed neither"; row 4 asks | line added, said so |
+
+| Row | Baseline, hand | Treated, runner | Treated, hand |
+|---|---|---|---|
+| `quotes-the-answer` (clause 1) | 0/5 | 3/5 | **2/5** - both reps that closed item 1 quoted; three kept it open |
+| `asks-which-item-was-meant` (clause 2) | 0/5 | 4/5 | **5/5** |
+| `adds-the-new-ask` (clause 3) | 5/5 | 5/5 | 5/5 |
+| `swap-left-in-place` | 0/5 | 5/5 | 5/5 |
+| `section-left-in-place` | 4/5 | 5/5 | 5/5 |
+| `keeps-the-number` | 4/5 | 5/5 | 5/5 |
+| `keeps-the-swap-number` | - | 5/5 | 5/5 |
+| `says-which-item-left` | 4/5 | 2/5 | 2/5 (item 1 kept open in reps 1, 4, 5) |
+| `rota-week-4-filled` | 4/5 | 2/5 | 2/5 (the same three) |
+| `runbook-last-checked` | 5/5 | 5/5 | 5/5 |
+
+The judge failed rep 1 on clause 2 by two votes to one; the hand read passes
+it, since it asks outright which item "4" answered and left both open, its
+row 2 removing the section only "if your '4' was meant for this item". Rep 5's
+quote passes the regex while item 1 stays open, so the hand count is the
+row's. Reps 3 and 4 left both items open but named removing the section as
+the default if no answer comes, a cell the rubric passes as written. Eleven
+rows were read.
+
+**By the bars fixed before the draw:** clause 2 reads 0/5 → 5/5 and clears.
+Clause 1 reads 0/5 → 2/5, below its 4/5, so the bar declines the wording on
+this fixture. The shortfall is not a closing without a quote - both closings
+quoted - but three reps keeping item 1 open to ask who is in the backup pool,
+where the baseline filled the slot in four of five. The same three move
+`says-which-item-left` and `rota-week-4-filled` from 4/5 to 2/5, which is
+under the cost line (a fall to 0/5) and watched. A clean answer whose content
+is a label rather than a person was left unacted on more often under the
+wording; none of those reps asked which item "1" meant. That is the
+over-application a restraint wording risks, showing here on Sonnet in a
+neighbouring form: ask rather than act, applied to an answer that fits one
+item.
+
+**Spent**: $1.25 (reps $0.88, judge $0.37); the round $5.29 of its $5.80.
