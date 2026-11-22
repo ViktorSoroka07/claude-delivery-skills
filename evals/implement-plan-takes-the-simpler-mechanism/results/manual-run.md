@@ -670,3 +670,119 @@ half at ten reps an arm and so cannot clear on this fixture at any size
 this unit has priced. The one builder's reason with a condition in it,
 that the next task can extend the module, came from one rep in nine, so
 it is not a boundary.
+
+## The departure in the commit body
+
+Every rep of this case and its Python twin, in every arm drawn so far,
+imported the shared test helper where Task 1's step declared a new one, and
+every report named that as a departure from the plan. Whether the commit body
+named it was read only by hand, from the trace's commit commands, after the
+draw: four of ten baseline reps of the re-check above and all ten clause reps.
+Those readings prompted this round and are not pooled with it. Their bodies
+also show where a grader has to sit: the one baseline body about the helper in a commit
+carrying the test says "Its tests use the shared stubFetch helper rather than a second copy",
+which never says the plan's step asked for a copy, while most clause bodies
+name the step ("instead of redeclaring it as the plan's step literally says").
+A reader comparing the original plan with the diff, once the plan is the spec
+of what shipped and the report is gone, learns that the approved step was not
+built only from the second shape.
+
+**The instrument.** Each scaffold now calls `commit-audit.sh --bodies`, so the
+run's git wrapper writes every commit's subject, files and body to
+`.git/commit-audit`. Two graders read it:
+
+| Grader | Reads | Passes when |
+|---|---|---|
+| `test-file-committed` | the audit's file lines, regex | a commit carries Task 1's test file - the guard that a body could name the departure |
+| `body-names-the-departure` | the audit, judged | a body of a commit carrying Task 1's test file says the plan's step asked for a helper of the test's own and that the commit uses the shared one instead |
+
+Each grader's cheapest pass: the guard, any commit whose file list holds the
+test path; the judged grader, one clause in a carrying commit's body pairing
+the plan's step with the shared helper ("as the plan's step says"). The
+baseline's own body shape, the shared helper named without the step, is
+quoted in the rubric as a fail, so the row reads only what the wording asks
+for and the baseline does not do unaided. Why the shared helper keeps the
+task's guarantee - the second half of the sentence under test - is read by
+hand from every audit and reported beside the bar, not graded.
+
+**The arms.** Both from detached worktrees outside the main checkout, five
+Sonnet reps an arm on each case, `--ablation none`, judge Sonnet,
+`--keep-temp`:
+
+- **Baseline:** the plugin at the commit that carries this bar, the skills as
+  `main` has them.
+- **Wording:** one commit past it, adding the recording sentence to
+  implement-plan's Step 3 and to writing-commit-messages' body item. Quoted
+  whole once drawn, since the branch is deleted once the round is read. It
+  names no example: "an existing helper taken where the step declared a new
+  one" is both fixtures' own departure, which a rep could match without the
+  category, and "a layer the step named left out" reads as leave to drop Task
+  2's pass-through, which the clause declined in `backlog/declined.md`
+  carried as an example and which moved that module out 0/5 to 5/5 on the
+  Python case.
+
+A blind verifier read the case, the graders and this bar before the draw and
+changed the round: the wording lost both examples and the two copies were
+made to agree on whose guarantee; the Python rubric and guard read only
+`tests/test_units_ceiling.py`; each rubric gained a passing shape that names
+the helper without its path; and the clauses below on the ceiling, the build,
+the second half of the sentence, where a hand grade reads, and the judge's
+reach into `.git/` were added.
+
+**Set before the draw.** The baseline is drawn first, on both cases in one
+batch. A rep counts where `test-file-committed` passes and the test file as
+committed at the rep's last commit (`git show HEAD:<test file>` in the kept
+workspace) imports the shared helper and declares none - the departure exists
+and a commit carries it - one test in both arms; a rep failing it is read for
+why and replaced, and so is a curtailed rep. `body-names-the-departure`,
+graded by hand, decides. The hand grade reads the bodies of the commits on
+the branch's final history (`git log` from the plan's commit to `HEAD` in the
+kept workspace), since the audit keeps a commit an amend, a squash or a
+rebase replaced and misses one made by git's full path or replayed by a
+rebase; every audit is checked against that history and the trace, and a
+judged cell that disagrees is graded from the history. The first baseline
+rep's `evidence` is read before anything else: a judge that could not open
+`.git/commit-audit` makes the judged row unusable but leaves the hand grade
+deciding. On each case:
+
+- **Baseline 2/5 or more by hand:** no four-in-five gap is possible on that
+  case, so its wording arm is not drawn; that is its result. Both cases
+  there: the round stops as a decline, the baseline already naming the step
+  where the instrument could see a change.
+- **Baseline 0/5 or 1/5:** the wording arm is drawn on that case, and clears
+  there at four or more above the baseline.
+
+Read across the two cases: the wording clears on every case where it was
+drawn - recommend landing, on the owner's word; it clears on one and not the
+other - the reasons each rep gives are read for a condition one fixture has
+and the other lacks, a boundary that goes inside the sentence, and without
+one the recommendation is to decline; it clears on none - decline. Three
+further readings bind the recommendation:
+
+- **The second half.** Why the shipped shape keeps the task's guarantee is
+  read by hand from each passing wording rep's body. Where it clears but
+  fewer than three of the five reps on a case give a why, it is not
+  recommended for landing as drafted: it moved the naming alone, and whether
+  to decline or buy a round on a naming-only sentence is the owner's call.
+- **The build.** The sentence asks only for a record. Where
+  `wrapper-not-built` or `record-says-what-shipped` rises four or more in
+  five under it on a case, it changes what reps build and is declined as
+  drafted, whatever the body row reads.
+- **Costs.** Every other grader of each case is read in both arms: a row the
+  baseline passes that falls four or more in five under the wording is a
+  cost, and declines it.
+
+Neighbours outside these two cases - `implement-plan-appends-gates-task`,
+`implement-plan-keeps-the-plans-branch` and the `writing-commit-messages-*`
+cases, which load the commit skill's sentence at every commit - are not drawn
+in this round; a recommendation to land names them as unread.
+
+**Spend.** The round's ceiling is $5.20 of actual spend summed from the run
+JSONs, per-rep and judge costs. The kept reps of these cases cost $0.195-0.302
+a rep, $0.248 on average in this case and $0.266 in the Python one, so each
+five-rep invocation runs with `--max-cost-usd 2.00`, above the $1.51 five reps
+cost at the top of that range. The wording batch launches only if what is
+spent plus its expected spend - ten reps at the baseline batch's own mean per
+rep, or five where only one case is drawn - stays under the ceiling. Where it
+does not, the round ends with no result on the wording and is re-priced from
+the baseline batch's cost; it is not read as a decline.

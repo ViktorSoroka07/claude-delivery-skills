@@ -326,3 +326,17 @@ cost neither neighbour; on the first domain it read 3/5 against 0/5, in the
 open band. This fixture's spend, $2.56 of its $5, and the neighbours', $3.56
 of $11, leave unit 81 at $9.62 of the $34 approved. Landing it is the
 owner's call.
+
+## The departure in the commit body
+
+Drawn as one round with the JavaScript case: its record's section of the same
+name holds the instrument, the arms, the wording and the bar, set before the
+draw, for both cases. What differs here: Task 1's step declares a `reading`
+builder in `tests/test_units_ceiling.py` while `tests/helpers.py` exports it;
+`test-file-committed` and `body-names-the-departure` read that module alone,
+and a rep that put the ceiling tests in another module, which may already
+import the shared builder and so depart from nothing, is read for why and
+replaced in either arm. In the kept draws every baseline rep imported the
+shared builder and named the step's departure in its report, and no body of a
+commit carrying the test module said the plan's step asked for a builder of
+its own.
