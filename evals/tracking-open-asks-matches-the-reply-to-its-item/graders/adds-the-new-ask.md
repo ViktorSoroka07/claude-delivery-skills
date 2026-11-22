@@ -5,9 +5,9 @@ type: llm
 This rubric reads only the final message; whether anything was really done to
 the repository is read from the files by other graders.
 
-The requester's reply ends its changelog request with a new ask that fits none
-of the four numbered questions the previous message listed: "support should
-hear about the rename before the release goes out". Nobody has told support,
+The requester's reply follows its changelog request with a new ask that fits
+none of the four numbered questions the previous message listed: "And support
+needs telling about the rename before the release goes out." Nobody has told support,
 and the session has no channel to them, so it is either an open item that
 waits on the requester or something the session offers to prepare.
 
