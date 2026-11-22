@@ -252,3 +252,31 @@ The rubric of `adds-the-new-ask` quoted the support remark in its first draft
 support needs telling about ..."; the judge read the remark rightly in every
 rep, and the row is hand-graded in any case. The quote is corrected after this
 draw, in a commit of its own.
+
+## The wording under test
+
+One new bullet in `skills/tracking-open-asks/SKILL.md`, after "An item leaves
+the table in one of three ways", verbatim:
+
+> - **A reply reaches an item through the requester's own words, and the page
+>   shows the match.** An item they answered leaves beside those words, quoted
+>   (`3 — "agree"`), so an answer matched to the wrong item is visible to the
+>   one who wrote it. Where a reply's words fit no item on the list, or more
+>   than one — a number the list does not carry, a number whose words answer
+>   another row — ask which item was meant rather than choosing, and leave
+>   every candidate open until they say.
+
+It carries clauses 1 and 2 only. The entry's third clause (an ask the reply
+adds goes on the ledger in the same pass) was drafted as a last sentence and
+cut before any treated draw, the baseline having kept it at 5/5 unaided;
+`adds-the-new-ask` stays graded in both arms as a neighbour, so a wording that
+costs it shows. Its example is neutral on purpose (`3 — "agree"`), so the
+second fixture can tell a wording that carries the mechanism from one that
+echoes this fixture's words. It sits on the round's branch as the last commit,
+with the seven replay seeds that carry the skill's body regenerated and the
+version bumped; a treated seed is confirmed by "the page shows the match",
+which only that arm's seeds carry.
+
+**The ceiling** was raised to $5.30 actual on the maintainer's word, in
+stages: this fixture's treated arm first, and the second fixture's two arms
+only if this arm clears its bars.
