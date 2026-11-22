@@ -64,8 +64,9 @@ SLACK = 2  # seconds: a reflog stamp is whole seconds, and the hook starts after
 COMMIT = frozenset()  # what given_words returns for a commit, told apart by identity
 
 ADVICE = (
-    "landing-merged-work backstop: this command lands a branch on its target, and the "
-    "close-out has no other trigger. Run it now rather than at the end of the session: "
+    "landing-merged-work backstop: this command lands a branch on its target, or stages the "
+    "squash whose commit lands it, and the close-out has no other trigger. Run it now - after "
+    "that commit, where one is still to make - rather than at the end of the session: "
     "confirm the local tip is contained in the request's recorded head (ancestry commands "
     "report every squash-merge as unmerged), sweep the branch and any worktree this tooling "
     "created - announcing each deleted tip SHA with the command that restores it - prune the "
