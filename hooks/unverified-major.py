@@ -203,16 +203,9 @@ def names(brief, marks):
     return any(mark and mark in brief for mark in marks)
 
 
-def owed(events, prompt_id):
-    """(path, majors, reviewed commit, depth) for the first findings file
-    written in this turn that holds a major and whose review sent no second
-    reader, else None."""
-    if not review_loaded(events):
-        return None
-    done = results(events)
-    written = writes(events, done)
-    sent = dispatches(events, done)
-    texts = {path: text for _, path, text, _, _ in written if text}
+def turn_files(events, prompt_id, written):
+    """(path, text, frontmatter keys) for each findings file this turn's
+    successful write created, once each, read as it stands now."""
     checked = set()
     for _, path, _, result, _ in written:
         if path in checked or not this_turn(events, prompt_id, result):
@@ -227,19 +220,39 @@ def owed(events, prompt_id):
             now = next((t for _, p, t, _, _ in reversed(written) if p == path and t), None)
         if not now or not is_findings(path, now):
             continue
-        keys = frontmatter(now)
+        yield path, now, frontmatter(now)
+
+
+def review_dispatches(events, written, sent, path, sha):
+    """[(role, brief, state)] for the dispatches that belong to the review
+    that wrote `path`: those naming its commit or its path, and those naming
+    neither between the last write to another findings file before it and the
+    first one after it."""
+    own = [sha[:7], path]
+    others = [frontmatter(t).get("reviewed_sha", "").strip("'\" ")[:7]
+              for _, p, t, _, _ in written if t and p != path]
+    last = max(a for a, p, _, _, _ in written if p == path)
+    start = max((a for a, p, _, _, _ in written if p != path and a < last), default=-1)
+    end = min((a for a, p, _, _, _ in written if p != path and a > last), default=len(events))
+    return [(role, brief, state) for a, role, brief, state in sent
+            if names(brief, own) or (start < a < end and not names(brief, others))]
+
+
+def owed(events, prompt_id):
+    """(path, majors, reviewed commit, depth) for the first findings file
+    written in this turn that holds a major and whose review sent no second
+    reader, else None."""
+    if not review_loaded(events):
+        return None
+    done = results(events)
+    written = writes(events, done)
+    sent = dispatches(events, done)
+    for path, now, keys in turn_files(events, prompt_id, written):
         sha = keys.get("reviewed_sha", "").strip("'\" ")
-        own = [sha[:7], path]
-        others = [frontmatter(t).get("reviewed_sha", "").strip("'\" ")[:7]
-                  for p, t in texts.items() if p != path]
-        last = max(a for a, p, _, _, _ in written if p == path)
-        start = max((a for a, p, _, _, _ in written if p != path and a < last), default=-1)
-        end = min((a for a, p, _, _, _ in written if p != path and a > last), default=len(events))
-        review = [(role, brief, state) for a, role, brief, state in sent
-                  if names(brief, own) or (start < a < end and not names(brief, others))]
+        review = review_dispatches(events, written, sent, path, sha)
         if any(state != "ended" and second_reader(role, brief) for role, brief, state in review):
             continue
-        if any(state == "running" and (REVIEW_ROLES.search(role) or names(brief, own))
+        if any(state == "running" and (REVIEW_ROLES.search(role) or names(brief, [sha[:7], path]))
                for role, brief, state in review):
             continue
         first = pass_one_majors(now)
