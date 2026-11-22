@@ -300,7 +300,8 @@ instructions alone cannot:
   unsaid, at the end of a review that holds a major finding and sent no second
   reader the rule it skipped, when a run is polled one call at a time, what
   each check costs, and, after a subagent's shell call that outlasted its prompt
-  cache, that further waits are cut into slices.
+  cache, that further waits are cut into slices (to half the agents, by a hash
+  of the agent's id, so the other half is a control).
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
