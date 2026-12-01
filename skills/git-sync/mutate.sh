@@ -210,6 +210,18 @@ run_mutation "M21 the ignored-files guard is dropped" \
   'if false; then' \
   "the branch in the worktree holding ignored files keeps its tip"
 
+run_mutation "M22 the fetch runs with no time limit" \
+  'alarm $limit;' \
+  ':' \
+  "the FETCH-FAIL detail says the fetch timed out"
+
+# The transport's own child keeps the captured stderr open after git is killed,
+# so killing git alone ends nothing.
+run_mutation "M23 the timeout kills git but not its session" \
+  'kill "TERM", -$$, $pid;' \
+  'kill "TERM", $pid;' \
+  "the run ends near the timeout, not when the remote gives up"
+
 printf '\n-----------------------------------------\n'
 printf '%d killed, %d survived, %d misfired\n' "$KILLED" "$SURVIVED" "$MISFIRED"
 [ "$SURVIVED" -eq 0 ] && [ "$MISFIRED" -eq 0 ]

@@ -25,7 +25,8 @@ on invocation. Call it by absolute path from there:
     <skill dir>/git-sync.sh             # the current directory
 
 Flags: `--dry-run` (report only), `--fetch-only` (move no local branch),
-`--ask` (confirm before touching any repo with local changes), `-j N`, `-q`.
+`--ask` (confirm before touching any repo with local changes), `-j N`,
+`-t SECS` (per-repo fetch limit, default 90), `-q`.
 `-h` prints the full contract.
 
 `--prune` deletes local branches, so pass it only when the user asks to clear
@@ -84,7 +85,7 @@ do" on every repo that uses the other.
 | `IN-USE` | Default branch checked out in another worktree | sync it from that worktree, or leave it |
 | `LOCAL` | No remote configured | nothing; this is not an error |
 | `NO-BRANCH` | No local branch matching the remote's default | nothing automatic |
-| `FETCH-FAIL` | Remote unreachable or auth failed | check network or credentials |
+| `FETCH-FAIL` | Remote unreachable, auth failed, or the fetch passed its time limit | check network or credentials; a server that answers with an error and never closes the connection shows as `timed out` |
 | `WOULD-UPDATE` | `--dry-run` only | rerun without `--dry-run` |
 | `PRUNED` | `--prune` only: the branch's tip is on origin, so it was deleted, with any worktree on it | relay the row's restore command |
 | `WOULD-PRUNE` | `--prune` with `--dry-run` or `--fetch-only`: the branch would be deleted | rerun without them to delete |

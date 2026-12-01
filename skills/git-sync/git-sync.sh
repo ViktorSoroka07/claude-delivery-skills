@@ -5,7 +5,7 @@
 
 set -uo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 
 # test.sh compares this list against the statuses its own assertions cover,
 # so a status added here without a fixture fails the suite.
@@ -20,6 +20,7 @@ TARGET=""
 # connections at once, sshd drops new ones at random, and a dropped fetch
 # reads as a failed repo rather than a throttled one.
 JOBS=8
+FETCH_TIMEOUT=90
 ASK=0
 NO_WRITE=0
 DRY_RUN=0
@@ -38,6 +39,8 @@ usage: git-sync.sh [DIR] [options]
 options:
   -j, --jobs N        parallel fetches (default $JOBS, under sshd's default
                       limit of 10 unauthenticated connections to one host)
+  -t, --timeout SECS  give up on a repo whose fetch has not finished after
+                      SECS seconds and report it FETCH-FAIL (default $FETCH_TIMEOUT)
       --ask           ask before fast-forwarding any repo with local changes,
                       not only the ones git refuses on its own
       --fetch-only    fetch, dropping remote-tracking refs origin no longer
@@ -95,6 +98,8 @@ while [ $# -gt 0 ]; do
     --print-status-vocab) printf '%s\n' "$STATUS_VOCAB"; exit 0 ;;
     -j|--jobs) JOBS="${2:-8}"; shift 2; continue ;;
     --jobs=*) JOBS="${1#*=}" ;;
+    -t|--timeout) FETCH_TIMEOUT="${2:-}"; shift 2; continue ;;
+    --timeout=*) FETCH_TIMEOUT="${1#*=}" ;;
     --ask) ASK=1 ;;
     --fetch-only) NO_WRITE=1 ;;
     --dry-run) NO_WRITE=1; DRY_RUN=1 ;;
@@ -110,6 +115,7 @@ done
 
 case "$JOBS" in ''|*[!0-9]*) printf 'git-sync: --jobs needs a number\n' >&2; exit 2 ;; esac
 [ "$JOBS" -lt 1 ] && JOBS=1
+case "$FETCH_TIMEOUT" in ''|0|*[!0-9]*) printf 'git-sync: --timeout needs a number of seconds above 0\n' >&2; exit 2 ;; esac
 
 TARGET="${TARGET:-.}"
 if [ ! -d "$TARGET" ]; then printf 'git-sync: no such directory: %s\n' "$TARGET" >&2; exit 2; fi
@@ -195,6 +201,25 @@ overlapping_paths() { # dir before after
   git -C "$dir" diff --name-only "$before".."$after" 2>/dev/null | sort -u > "$i"
   comm -12 "$d" "$i" | grep -v '^$'
   rm -f "$d" "$i"
+}
+
+# A server can answer with an error and never close the connection, which holds
+# git forever. The command runs in a session of its own, so ssh has no terminal
+# to put a password prompt on that the progress line would hide, and the whole
+# session is killed at the limit, ssh included, or the capture stays open.
+bounded() {
+  perl -e '
+    use POSIX ();
+    POSIX::setsid();
+    my $limit = shift;
+    my $pid = fork;
+    defined $pid or die "fork: $!\n";
+    if ($pid == 0) { exec @ARGV or exit 127 }
+    $SIG{ALRM} = sub { local $SIG{TERM} = "IGNORE"; kill "TERM", -$$, $pid; exit 124 };
+    alarm $limit;
+    waitpid $pid, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+  ' "$FETCH_TIMEOUT" "$@"
 }
 
 contained() { git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null; }
@@ -299,13 +324,18 @@ prune_repo() { # dir name db
 
 sync_repo() {
   local dir="$1" name; name="$(basename "$dir")"
-  local db cur parked before after delta n_dirty overlap ferr fmsg cand ahead dirtylist shown
+  local db cur parked before after delta n_dirty overlap ferr frc fmsg cand ahead dirtylist shown
 
   if ! git -C "$dir" remote get-url origin >/dev/null 2>&1; then
     emit LOCAL "$name" "" "" NONE "no remote configured" "$dir"; return
   fi
 
-  if ! ferr="$(git -C "$dir" fetch --prune --quiet origin 2>&1)"; then
+  ferr="$(GIT_TERMINAL_PROMPT=0 bounded git -C "$dir" fetch --prune --quiet origin 2>&1)"; frc=$?
+  if [ "$frc" -eq 124 ]; then
+    fmsg="$(printf '%s\n' "$ferr" | sed -n 's/^remote: *//p' | head -1)"
+    emit FETCH-FAIL "$name" "" "" NONE "$(printf 'timed out after %ss%s' "$FETCH_TIMEOUT" "${fmsg:+: $fmsg}" | cut -c1-90)" "$dir"; return
+  fi
+  if [ "$frc" -ne 0 ]; then
     # The last line of a fetch failure is often the generic "make sure you have
     # the correct access rights" hint. The first fatal: line names the cause.
     fmsg="$(printf '%s\n' "$ferr" | grep -m1 '^fatal:')"

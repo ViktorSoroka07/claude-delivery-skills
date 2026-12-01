@@ -485,6 +485,27 @@ t_need_you() {
   assert_eq "$(printf '%s\n' "$out" | grep -c "need you")" "0" "DECLINED and LOCAL rows are not counted as needing the user"
 }
 
+t_hung_remote() {
+  say ""; say "== a remote that never answers is cut off at the timeout =="
+  local W="$ROOT/hung"
+  rm -rf "$W"; mkdir -p "$W/.origins" "$W/.scratch"
+  WS="$W"
+  new_repo current
+  new_repo hanging
+  gc "$W/hanging" config protocol.ext.allow always
+  gc "$W/hanging" remote set-url origin "ext::sleep 30"
+
+  local out start elapsed
+  start=$(date +%s)
+  out=$("$SYNC" "$W" --quiet --timeout 2 </dev/null 2>&1)
+  elapsed=$(( $(date +%s) - start ))
+  assert_status "$out" hanging FETCH-FAIL "a hung fetch is FETCH-FAIL"
+  assert_row_contains "$out" hanging "timed out after 2s" "the FETCH-FAIL detail says the fetch timed out"
+  assert_status "$out" current ok "a hung sibling does not hold up the other repos"
+  if [ "$elapsed" -lt 15 ]; then ok_ "the run ends near the timeout, not when the remote gives up (${elapsed}s)"
+  else no_ "the run ends near the timeout, not when the remote gives up" "took ${elapsed}s"; fi
+}
+
 t_single_repo() {
   say ""; say "== a repo as the target syncs only itself =="
   build_workspace
@@ -625,6 +646,7 @@ t_stash_decline
 t_conflict
 t_ask_flag
 t_need_you
+t_hung_remote
 t_single_repo
 t_no_recursion
 t_exotic_names
