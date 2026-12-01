@@ -442,11 +442,17 @@ running() { jobs -pr 2>/dev/null | grep -c . ; }
 progress() {
   [ "$QUIET" -eq 1 ] && return 0
   [ -t 2 ] || return 0
-  local done_ inflight
+  local done_ inflight head room
   done_=0
   for f in "$TMP"/res.*; do [ -e "$f" ] && done_=$((done_+1)); done
-  inflight=$(cat "$TMP"/run.* 2>/dev/null | tr '\n' ' ' | cut -c1-46)
-  printf '\r\033[K%s[%d/%d]%s fetching %s' "$C_DIM" "$done_" "$TOTAL" "$C_RST" "${inflight:-...}" >&2
+  head="$(printf '[%d/%d] fetching ' "$done_" "$TOTAL")"
+  # A line wider than the terminal wraps, and \r then rewrites only its last
+  # row, so the line is fitted to the width by whole names.
+  room=$(( $(tput cols 2>/dev/null || echo 80) - ${#head} - 1 ))
+  inflight=$(cat "$TMP"/run.* 2>/dev/null | awk -v room="$room" '
+    { n++; if (shown == "" || length(shown) + length($0) + 12 <= room) { shown = shown (shown == "" ? "" : " ") $0; k++ } }
+    END { if (n > k) shown = shown " +" (n - k) " more"; printf "%s", substr(shown, 1, room) }')
+  printf '\r\033[K%s%s%s%s' "$C_DIM" "$head" "$C_RST" "${inflight:-...}" >&2
 }
 
 i=0
@@ -456,7 +462,10 @@ while IFS= read -r repo; do
   i=$((i+1))
   (
     basename "$repo" > "$TMP/run.$i"
-    sync_repo "$repo" > "$TMP/res.$i"
+    # Written aside and renamed when complete: the redirect creates res.N as the
+    # worker starts, and the progress line counts res.N files as finished repos.
+    sync_repo "$repo" > "$TMP/part.$i"
+    mv "$TMP/part.$i" "$TMP/res.$i"
     rm -f "$TMP/run.$i"
   ) &
   progress

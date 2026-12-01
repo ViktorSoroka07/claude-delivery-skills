@@ -504,6 +504,31 @@ t_hung_remote() {
   assert_status "$out" current ok "a hung sibling does not hold up the other repos"
   if [ "$elapsed" -lt 15 ]; then ok_ "the run ends near the timeout, not when the remote gives up (${elapsed}s)"
   else no_ "the run ends near the timeout, not when the remote gives up" "took ${elapsed}s"; fi
+
+  # The progress line is drawn only on a terminal, so this run gets one.
+  local tty_out
+  tty_out=$(python3 - "$SYNC" "$W" <<'PY'
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", sys.argv[1], sys.argv[2], "--timeout", "3", "--no-color"])
+out = b""
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    out += chunk
+os.waitpid(pid, 0)
+sys.stdout.write(out.decode("utf-8", "replace"))
+PY
+)
+  assert_contains "$tty_out" "[1/2] fetching hanging" "the progress line names the repo still fetching"
+  if printf '%s' "$tty_out" | grep -qF "[2/2] fetching hanging"; then
+    no_ "the progress line counts a repo as done only once it has finished" "saw [2/2] while hanging was still fetching"
+  else ok_ "the progress line counts a repo as done only once it has finished"; fi
 }
 
 t_single_repo() {
