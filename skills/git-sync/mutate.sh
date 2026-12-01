@@ -222,6 +222,21 @@ run_mutation "M23 the timeout kills git but not its session" \
   'kill "TERM", $pid;' \
   "the run ends near the timeout, not when the remote gives up"
 
+run_mutation "M24 the command stays at the end of its row" \
+  'if (match(d, /; [a-z ,]+: git /))' \
+  'if (0 && match(d, /; [a-z ,]+: git /))' \
+  "a kept branch's command sits on its own line"
+
+run_mutation "M25 the summary counts the repos that need the user without naming them" \
+  'need you: ${att_names}' \
+  'need you' \
+  "the summary names the repos that need the user"
+
+run_mutation "M26 a fetch failure reports its first fatal: line before a refusal" \
+  "grep -m1 -e 'Permission denied' -e '^remote:'" \
+  "grep -m1 '^fatal:'" \
+  "a refused key's FETCH-FAIL names the refusal"
+
 printf '\n-----------------------------------------\n'
 printf '%d killed, %d survived, %d misfired\n' "$KILLED" "$SURVIVED" "$MISFIRED"
 [ "$SURVIVED" -eq 0 ] && [ "$MISFIRED" -eq 0 ]

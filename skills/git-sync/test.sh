@@ -26,7 +26,11 @@ no_() { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ $# -gt 1 ]
 # Summary rows are "STATUS name ...". The prompt block also prints repo names, so
 # a row only counts when its first field is one of the statuses declared above.
 VOCAB_RE="^($(printf '%s' "$EXPECTED_VOCAB" | tr ' ' '|'))$"
-row_for() { printf '%s\n' "$1" | awk -v r="$2" -v re="$VOCAB_RE" '$2==r && $1 ~ re {print; exit}'; }
+# A row's command, where it has one, is printed on the indented line below it,
+# so a found row is returned joined with that line.
+# shellcheck disable=SC2016  # awk program text, expanded by awk
+JOIN_CONT='found { if ($0 ~ /^               / && $1 !~ re) { sub(/^ +/, ""); row = row " " $0 }; print row; exit }'
+row_for() { printf '%s\n' "$1" | awk -v r="$2" -v re="$VOCAB_RE" "$JOIN_CONT"' $2==r && $1 ~ re {row=$0; found=1} END {if (found) print row}' | head -1; }
 
 assert_status() {
   local out="$1" repo="$2" want="$3" label="${4:-$2 is $3}"
@@ -38,7 +42,8 @@ assert_status() {
 }
 
 # --prune adds a row per branch, so these rows are found by repo and branch.
-row_for_branch() { printf '%s\n' "$1" | awk -v r="$2" -v b="$3" -v re="$VOCAB_RE" '$2==r && $3==b && $1 ~ re {print; exit}'; }
+row_for_branch() { printf '%s\n' "$1" | awk -v r="$2" -v b="$3" -v re="$VOCAB_RE" "$JOIN_CONT"' $2==r && $3==b && $1 ~ re {row=$0; found=1} END {if (found) print row}' | head -1; }
+status_line_for_branch() { printf '%s\n' "$1" | awk -v r="$2" -v b="$3" -v re="$VOCAB_RE" '$2==r && $3==b && $1 ~ re {print; exit}'; }
 
 assert_branch_status() {
   local out="$1" repo="$2" branch="$3" want="$4" label="$5"
@@ -311,6 +316,8 @@ t_main_sweep() {
   assert_row_contains "$out" broken "fatal" "the FETCH-FAIL detail names the cause, not the generic hint"
   assert_status "$out" nolocal    NO-BRANCH  "missing local default branch is NO-BRANCH"
   assert_contains "$out" "plainfolder" "the non-repo folder is named in the footer"
+  if printf '%s\n' "$out" | grep "need you" | grep -qw broken; then ok_ "the summary names the repos that need the user"
+  else no_ "the summary names the repos that need the user" "$(printf '%s\n' "$out" | grep "need you")"; fi
 
   say ""; say "== a row never hides which branch you are standing on =="
   assert_status "$out" parkedcurrent ok "a current repo on a feature branch reports ok"
@@ -359,6 +366,9 @@ t_prune() {
   assert_branch_status "$out" reviews pr-ahead KEPT "a branch ahead of its upstream is kept"
   assert_eq "$(tip_of pr-ahead)" "$t_ahead" "the branch ahead of its upstream keeps its tip"
   assert_branch_row_contains "$out" reviews pr-ahead "branch -D pr-ahead" "a kept branch's row carries the command that deletes it"
+  if status_line_for_branch "$out" reviews pr-ahead | grep -qF "git -C"; then
+    no_ "a kept branch's command sits on its own line, not at the end of the status line" "$(status_line_for_branch "$out" reviews pr-ahead)"
+  else ok_ "a kept branch's command sits on its own line, not at the end of the status line"; fi
   assert_branch_status "$out" reviews pr-squashed KEPT "a squash-merged branch whose upstream is gone is kept"
   assert_eq "$(tip_of pr-squashed)" "$t_squashed" "the squash-merged branch keeps its tip"
   assert_branch_row_contains "$out" reviews pr-squashed "is gone" "the squash-merged branch's row says its upstream is gone"
@@ -494,6 +504,11 @@ t_hung_remote() {
   new_repo hanging
   gc "$W/hanging" config protocol.ext.allow always
   gc "$W/hanging" remote set-url origin "ext::sleep 30"
+  new_repo refused
+  printf '#!/bin/sh\necho "git@example: Permission denied (publickey)." >&2\nexit 1\n' > "$W/.scratch/deny"
+  chmod +x "$W/.scratch/deny"
+  gc "$W/refused" config protocol.ext.allow always
+  gc "$W/refused" remote set-url origin "ext::$W/.scratch/deny"
 
   local out start elapsed
   start=$(date +%s)
@@ -502,6 +517,7 @@ t_hung_remote() {
   assert_status "$out" hanging FETCH-FAIL "a hung fetch is FETCH-FAIL"
   assert_row_contains "$out" hanging "timed out after 2s" "the FETCH-FAIL detail says the fetch timed out"
   assert_status "$out" current ok "a hung sibling does not hold up the other repos"
+  assert_row_contains "$out" refused "Permission denied" "a refused key's FETCH-FAIL names the refusal, not git's generic line"
   if [ "$elapsed" -lt 15 ]; then ok_ "the run ends near the timeout, not when the remote gives up (${elapsed}s)"
   else no_ "the run ends near the timeout, not when the remote gives up" "took ${elapsed}s"; fi
 
@@ -525,8 +541,8 @@ os.waitpid(pid, 0)
 sys.stdout.write(out.decode("utf-8", "replace"))
 PY
 )
-  assert_contains "$tty_out" "[1/2] fetching hanging" "the progress line names the repo still fetching"
-  if printf '%s' "$tty_out" | grep -qF "[2/2] fetching hanging"; then
+  assert_contains "$tty_out" "[2/3] fetching hanging" "the progress line names the repo still fetching"
+  if printf '%s' "$tty_out" | grep -qF "[3/3] fetching hanging"; then
     no_ "the progress line counts a repo as done only once it has finished" "saw [2/2] while hanging was still fetching"
   else ok_ "the progress line counts a repo as done only once it has finished"; fi
 }

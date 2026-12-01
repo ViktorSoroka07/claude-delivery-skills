@@ -5,7 +5,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 
 # test.sh compares this list against the statuses its own assertions cover,
 # so a status added here without a fixture fails the suite.
@@ -337,8 +337,10 @@ sync_repo() {
   fi
   if [ "$frc" -ne 0 ]; then
     # The last line of a fetch failure is often the generic "make sure you have
-    # the correct access rights" hint. The first fatal: line names the cause.
-    fmsg="$(printf '%s\n' "$ferr" | grep -m1 '^fatal:')"
+    # the correct access rights" hint, and over ssh the fatal: line is generic
+    # too. A refusal or a remote: line names the cause, else the first fatal:.
+    fmsg="$(printf '%s\n' "$ferr" | grep -m1 -e 'Permission denied' -e '^remote:')"
+    [ -n "$fmsg" ] || fmsg="$(printf '%s\n' "$ferr" | grep -m1 '^fatal:')"
     [ -n "$fmsg" ] || fmsg="$(printf '%s\n' "$ferr" | grep -v '^$' | tail -1)"
     emit FETCH-FAIL "$name" "" "" NONE "$(printf '%s' "$fmsg" | cut -c1-58)" "$dir"; return
   fi
@@ -596,8 +598,14 @@ awk -F"$SEP" -v grn="$C_GRN" -v yel="$C_YEL" -v red="$C_RED" -v blu="$C_BLU" \
       else if (s=="ok") c = dim
       else if (s=="LOCAL" || s=="IN-USE" || s=="DECLINED" || s=="KEPT") c = blu
       else if (s=="FETCH-FAIL" || s=="CONFLICT") c = red
+      # A detail ending in "; <label>: git ..." holds a command to copy, which
+      # goes on its own line under the row so it neither wraps the row nor gets
+      # cut by it; the label stays with it, which is how a reader finds it.
+      d = f[6]; cmd = ""
+      if (match(d, /; [a-z ,]+: git /)) { cmd = substr(d, RSTART + 2); d = substr(d, 1, RSTART - 1) }
       printf "  %s%-12s%s %s%*s %s%*s %-5s %s%s%s\n",
-             c, s, rst, f[3], wn - f[7] + 1, "", f[4], wb - f[8] + 1, "", f[5], dim, f[6], rst
+             c, s, rst, f[3], wn - f[7] + 1, "", f[4], wb - f[8] + 1, "", f[5], dim, d, rst
+      if (cmd != "") printf "%15s%s%s%s\n", "", dim, cmd, rst
     }
   }
 ' "$TMP/sorted"
@@ -610,7 +618,10 @@ n_att=$(( $(count BLOCKED) + $(count CONFLICT) + $(count DIVERGED) + $(count IN-
 summary="  ${TOTAL} repo(s)"
 [ "$n_moved" -gt 0 ] && summary="$summary, ${n_moved} updated"
 [ "$n_ok" -gt 0 ] && summary="$summary, ${n_ok} already current"
-[ "$n_att" -gt 0 ] && summary="$summary, ${C_YEL}${n_att} need you${C_RST}"
+if [ "$n_att" -gt 0 ]; then
+  att_names=$(awk -F"$SEP" '$2=="BLOCKED"||$2=="CONFLICT"||$2=="DIVERGED"||$2=="IN-USE"||$2=="NO-BRANCH"||$2=="FETCH-FAIL" {print $3}' "$TMP/sorted" | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g')
+  summary="$summary, ${C_YEL}${n_att} need you: ${att_names}${C_RST}"
+fi
 printf '\n%s\n' "$summary"
 
 if [ -n "$SKIPPED" ]; then
