@@ -64,7 +64,7 @@ HAND_BACK = (
     "the counts, and tell the requester what changed. Two cases are answered in one line instead: the "
     "requester told you to review this inline; or most of the count is generated, lock or vendored "
     "files that nobody reads line by line, where you write those files and the count left into the "
-    "findings file itself, in its summary, where the requester reads the review and not only in your "
+    "findings file itself, where the requester reads the review and not only in your "
     "reply, and keep the inline read only if that count is under the threshold. Tests, docs and "
     "source never qualify.")
 

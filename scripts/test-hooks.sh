@@ -3095,7 +3095,7 @@ contains "review-sized hook names the reviewed commit" "$msg" "(\`$SSPLIT_7\`)"
 contains "review-sized hook names the readers to dispatch" "$msg" "Dispatch the single-axis readers"
 contains "review-sized hook lets a requester's instruction stand" "$msg" "the requester told you to review this inline"
 contains "review-sized hook lets generated files be named and subtracted" "$msg" "generated, lock or vendored"
-contains "review-sized hook has the excluded files and the count left written into the findings file" "$msg" "into the findings file itself, in its summary"
+contains "review-sized hook has the excluded files and the count left written into the findings file" "$msg" "into the findings file itself, where the requester reads"
 contains "review-sized hook keeps tests, docs and source in the count" "$msg" "Tests, docs and source never qualify"
 out=$(sized_run "$WRITES")
 empty "review-sized hook hands a file back once in a conversation" "$out"
