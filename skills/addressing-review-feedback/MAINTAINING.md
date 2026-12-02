@@ -19,7 +19,8 @@ job. The script holds the list of exits so the session does not design it each
 time: a comment or review by another author, a failed check, the head moving,
 the request closing, removal from the merge queue, every check finishing
 during the wait, the time bound. It reads the forge and writes nothing but its
-own state file; the last test asserts that every call it makes is a read.
+own state file; the `reads_only` fixture asserts that every call it makes is
+a read.
 
 ## The two traps are state, and each has a fixture
 
@@ -33,14 +34,15 @@ own state file; the last test asserts that every call it makes is a read.
 
 ## The stand-in interprets; it never echoes
 
-`fake_gh.py` is installed first on `PATH` as `gh`. It keeps the request in
-`$FAKE_FORGE_DIR/model.json` and moves on a clock of its own: each GraphQL read
-of the request's state is one tick, and a fixture's `timeline` entries are
-applied when their tick is reached, so the fixture says what the forge looks
-like at the third poll and the script cannot outrun it. It honours `per_page`
-up to 100 as GitHub does, pages the check rollup by cursor, refuses flags
-`gh api` refuses, and answers a GraphQL query only if the query names every
-field the answer carries. Each call is logged to `calls.jsonl` before it is
+`fake_gh.py` is reached through a `gh` shim installed first on `PATH`. It keeps
+the request in `$FAKE_FORGE_DIR/model.json` and moves on a clock of its own:
+each GraphQL read of the request's state is one tick, and a fixture's
+`timeline` entries are applied when their tick is reached, so the fixture says
+what the forge looks like at the third poll and the script cannot outrun it. It
+honours `per_page` up to 100 as GitHub does, pages the check rollup by cursor,
+refuses flags `gh api` refuses, and refuses a GraphQL query that lacks any name
+on its own list of the fields the script reads (a match on the text, so a name
+inside a longer one passes). Each call is logged to `calls.jsonl` before it is
 handled. What it cannot check is the real schema: a field renamed on the
 forge's side shows only in a live read, which is why a change to the query is
 run once against a public request (`python3 watch-pr.py <number> --repo
@@ -48,9 +50,9 @@ OWNER/NAME --self nobody --timeout 15 --state <scratch file>`).
 
 Expected values in a fixture are literals, never read back from the script: a
 head, a count of polls, an exit name. Faults live in the model's `faults` map:
-`fail_reads` (a list; each entry fails `count` calls, with an optional
-`message`, once `after` polls have finished), `stall` (every call sleeps first),
-`unauthenticated`, `no_user`.
+`fail_reads` (a list; each entry fails `count` calls with its `status` and an
+optional `message`, once `after` state reads have been answered), `stall`
+(every call sleeps first), `unauthenticated`, `no_user`.
 
 ## The suite derives its own population
 
@@ -77,21 +79,23 @@ code a change touched by name; run the whole sweep before a push.
 ## The time bound, and what a failed read means
 
 The bound is on the wait: a read's patience is cut to what is left of it, and
-no retry starts past it, so a hung `gh` ends the wait within about a second of
-the bound. A bound reached with the last poll unread is `UNREADABLE`, never a
-quiet `TIMEOUT`: "nothing happened" is a claim about the request, and a watch
-that could not read it makes no such claim. Only a 401, a 404 or an
-unresolvable repository is fatal at once; a 403 may be a rate limit and gets
-the same five polls as a 5xx. Arguments that would spin or never end
-(`--interval` of zero or less, a negative, infinite or non-numeric
-`--timeout`) are refused before the first read.
+no retry starts past it, so a hung `gh` ends the wait within about a second,
+plus the pause before a retry, of the bound. A bound reached with the last poll
+unread is `UNREADABLE`, never a quiet `TIMEOUT`: "nothing happened" is a claim
+about the request, and a watch that could not read it makes no such claim. Only
+an authentication failure, a 404, an unresolvable repository or request, a `gh`
+that cannot be started or an answer missing the fields the script reads is
+fatal at once; a 403 may be a rate limit and gets the same five polls as a 5xx.
+Arguments that would spin or never end (`--interval` of zero or less, a
+negative, infinite or non-numeric `--timeout`) are refused before the first
+read.
 
 ## State and restarts
 
 The state file is `$XDG_STATE_HOME/delivery-skills/watch-pr/OWNER__NAME__N.json`
-(under `~/.local/state` where that is unset). It is rewritten after every poll,
-so a killed watch loses nothing that landed before its restart. A restart on
-the saved head resumes; on another head it is a new round, in which the ids
+(under `~/.local/state` where that is unset). It is rewritten after every poll
+that read the forge, so a killed watch loses nothing that landed before its
+restart. A restart on the saved head resumes; on another head it is a new round, in which the ids
 already seen stay seen and the head, the queue flag, the arming and the failed
 checks start over. A comment that landed while the session worked and that its
 push already handled is reported once more on that restart: dropping an unseen
@@ -116,5 +120,5 @@ lock it.
 ## Portability
 
 The script runs on Python 3.9, macOS's stock interpreter: no `match`, no
-runtime `X | Y` unions. Windows is out of scope: the stand-in is a shebang
-script `gh` cannot be replaced by there.
+runtime `X | Y` unions. Windows is out of scope: the `gh` shim is a shell
+script, which the script's `subprocess` call cannot start there.
