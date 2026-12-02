@@ -1312,14 +1312,17 @@ configurations, is owed before a push beside the sweeps, and per change where
 the change touches how the script reads git configuration.
 
 A sweep never runs beside another suite run, for the reason each
-`MAINTAINING.md` gives; the body-write sweep, which mutates a scratch copy and
-whose suite asserts nothing about time, is the exception.
-`scripts/test-hooks.sh` runs alone as well: its budget rows time a hook
-against the machine's load, and a row that reads `UNMEASURED` is owed a run on
-a quiet machine, not counted as a pass. The posting script's tiers in full,
-the per-mutation fixture among them, are in `skills/review-pr/MAINTAINING.md`,
-the watch script's in `skills/addressing-review-feedback/MAINTAINING.md` and
-the body-write script's in `skills/writing-pr-descriptions/MAINTAINING.md`.
+`MAINTAINING.md` gives. The body-write sweep, which mutates a scratch copy and
+whose suite asserts nothing about time, may run beside a suite that times
+nothing, but never beside the watch suite or git-sync's, whose fixtures time
+the script against the machine's load. `scripts/test-hooks.sh` runs alone as
+well: its budget rows time a hook against the machine's load, and a row that
+reads `UNMEASURED` is owed a run on a quiet machine, not counted as a pass.
+The posting script's tiers in full, the per-mutation fixture among them, are in
+`skills/review-pr/MAINTAINING.md`; the watch and body-write scripts' notes,
+with how each sweep works, are in
+`skills/addressing-review-feedback/MAINTAINING.md` and
+`skills/writing-pr-descriptions/MAINTAINING.md`.
 
 ## Versioning and releases
 
