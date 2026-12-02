@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 
 STATUSES = (
     "WRITTEN", "DRY-RUN",
@@ -106,6 +107,19 @@ def has_local_image(text):
     return any(local(url) for url in image_urls(text))
 
 
+def attached_files(attachments):
+    """The files --attach names, as the client opens them: from the working directory."""
+    return {os.path.abspath(item.partition("#")[0]) for item in attachments}
+
+
+def names_attachment(reference, body_file, files):
+    """The client's own match of a body reference: beside the body file first, then from the working
+    directory, percent-encoding read or not."""
+    folder = os.path.dirname(os.path.abspath(body_file))
+    return bool(reference) and any(os.path.abspath(os.path.join(folder, name)) in files or os.path.abspath(name) in files
+                                   for name in (reference, urllib.parse.unquote(reference)))
+
+
 def skeleton(text):
     """The text with each image address taken out, and the addresses in order."""
     urls = []
@@ -160,8 +174,8 @@ def load_record(path, repo, request):
             data = json.load(f)
         written, own = data["written"], data["own"]
         if (not isinstance(written, str) or not isinstance(data["repo"], str)
-                or not isinstance(own, list) or not all(isinstance(b, str) for b in own)):
-            raise ValueError("the fields are not text")
+                or type(data["request"]) is not int or not isinstance(own, list) or not all(isinstance(b, str) for b in own)):
+            raise ValueError("the fields are not what a record holds")
         if data["repo"].lower() != repo.lower() or data["request"] != request:
             raise ValueError("it belongs to %s#%s" % (data["repo"], data["request"]))
         return (written, own), ""
@@ -184,6 +198,23 @@ def own_blocks(before, stored, previous):
             continue
         out += [c] * min(n, max(0, n - live_before[c]) + min(had[c], live_before[c]))
     return sorted(out)
+
+
+def accounted_for(mine, sent):
+    """Of the blocks a write added, those the sent file accounts for: its own text, and an upload
+    standing where it holds a local reference. Where more uploads fit than the file has such
+    blocks, one of them is someone else's and none is taken."""
+    sent_blocks = collections.Counter(raw(b) for b in blocks(sent))
+    kept = [c for c in mine if c in sent_blocks]
+    shapes = {}
+    for block, n in sent_blocks.items():
+        if has_local_image(block):
+            shapes.setdefault(skeleton(block)[0], []).extend([block] * n)
+    for group in shapes.values():
+        uploads = [c for c in mine if c not in sent_blocks and any(rewritten(f, c) for f in group)]
+        if len(uploads) <= len(group):
+            kept += uploads
+    return sorted(kept)
 
 
 def save_record(path, repo, request, written, own):
@@ -240,38 +271,20 @@ def contained(text, whole):
 def foreign_blocks(live, file_text, own):
     """Live blocks the file does not carry and the script's own writes did not put there. Each file
     block and each owned copy covers one live block, so a duplicate is not carried by one copy. An
-    owned block takes its local-reference twin in the file with it, so a later upload of the same
-    alt text is not carried by that twin; a live block that is a forge upload otherwise is carried
-    by a file block with the same text and a local reference where the upload stands."""
+    upload no record holds is carried by its own address alone: a local reference says nothing
+    about whose image it would replace."""
     file_blocks = [raw(b) for b in blocks(file_text)]
     file_flat = raw(file_text)
-    live_blocks = blocks(live)
     used = [False] * len(file_blocks)
-    settled = [False] * len(live_blocks)
     own_left = collections.Counter(own)
-
-    def first_unused(match):
-        return next((i for i, f in enumerate(file_blocks) if not used[i] and match(f)), None)
-
-    for k, block in enumerate(live_blocks):
-        c = raw(block)
-        found = first_unused(lambda f, c=c: f == c)
-        if found is not None:
-            used[found], settled[k] = True, True
-        elif own_left[c] > 0:
-            own_left[c] -= 1
-            settled[k] = True
-            paired = first_unused(lambda f, c=c: rewritten(f, c))
-            if paired is not None:
-                used[paired] = True
     out = []
-    for k, block in enumerate(live_blocks):
+    for block in blocks(live):
         c = raw(block)
-        if settled[k]:
-            continue
-        found = first_unused(lambda f, c=c: rewritten(f, c))
+        found = next((i for i, f in enumerate(file_blocks) if not used[i] and f == c), None)
         if found is not None:
             used[found] = True
+        elif own_left[c] > 0:
+            own_left[c] -= 1
         elif not (len(c) > SHORT_BLOCK and contained(c, file_flat)):
             out.append(block)
     return out
@@ -309,10 +322,10 @@ def check_drops(foreign, drops):
     return left, dropped
 
 
-def verify(sent, stored, new, removed, attached=()):
-    for item in attached:
-        reference = item.partition("#")[0]
-        if reference in image_urls(sent) and reference in image_urls(stored):
+def verify(sent, stored, new, removed, attached=(), body_file=""):
+    files = attached_files(attached)
+    for reference in image_urls(sent):
+        if reference in image_urls(stored) and names_attachment(reference, body_file, files):
             raise Stop("READBACK-DIFFERS", "the attachment %s is still a local reference in the stored body" % reference)
     if comparable(sent) != comparable(stored):
         diff = "\n".join(list(difflib.unified_diff(lines_of(comparable(sent)), lines_of(comparable(stored)),
@@ -334,17 +347,26 @@ def list_dropped(verb, dropped):
 
 
 def remember(path, args, live, stored, own, sent=None):
-    """Keep what the forge now holds as the script's last write. When the read-back found it wrong
-    (sent is given), only the blocks the file carried are taken as authored: whatever else is live
-    may be someone's edit that landed meanwhile."""
+    """Keep what the forge now holds as the script's last write. When the write was not confirmed
+    (sent is given), only the blocks the file accounts for are taken as authored: whatever else is
+    live may be someone's edit that landed meanwhile."""
     mine = own_blocks(live, stored, own)
     if sent is not None:
-        sent_blocks = {raw(b) for b in blocks(sent)}
-        mine = [c for c in mine if c in sent_blocks]
+        mine = accounted_for(mine, sent)
     try:
         save_record(path, args.repo, args.request, stored, mine)
     except OSError as e:
         print("the record was not saved (%s): the next write reads as a first write" % e)
+
+
+def record_what_landed(path, args, live, own, sent):
+    """A client that exits non-zero may still have stored the body, a partly failed upload does."""
+    try:
+        stored = live_body(args.repo, args.request, args.timeout)
+    except Stop:
+        return
+    if raw(stored) != raw(live):
+        remember(path, args, live, stored, own, sent)
 
 
 def run(args):
@@ -370,7 +392,9 @@ def run(args):
                    "body, yet a change is claimed: the rewrite of the file did not land")
     check_phrases(args.new_phrase, args.removed_phrase, sent, live)
 
-    loose = sorted({u for u in image_urls(sent) if local(u)} - {a.partition("#")[0] for a in args.attach})
+    files = attached_files(args.attach)
+    loose = sorted({u for block in blocks(sent) if not FENCE.match(block) for u in image_urls(block)
+                    if u and local(u) and not names_attachment(u, args.file, files)})
     if loose:
         print("note: the file references local images that no --attach carries: %s" % ", ".join(loose))
     left, dropped = check_drops(foreign_blocks(live, sent, own), args.drop)
@@ -385,7 +409,12 @@ def run(args):
 
     if raw(live_body(args.repo, args.request, args.timeout)) != raw(live):
         raise Stop("LIVE-MOVED", "the live body changed while the checks ran; nothing was written, run again")
-    send_body(args.repo, args.request, args.file, args.attach, args.timeout)
+    try:
+        send_body(args.repo, args.request, args.file, args.attach, args.timeout)
+    except Stop:
+        list_dropped("dropped, if the write landed", dropped)
+        record_what_landed(path, args, live, own, sent)
+        raise
     list_dropped("dropped on purpose", dropped)
     try:
         stored = live_body(args.repo, args.request, args.timeout)
@@ -393,7 +422,7 @@ def run(args):
         raise Stop("READ-FAILED", "the write was sent and may have landed, but reading it back failed: "
                    + stop.message) from None
     try:
-        verify(sent, stored, args.new_phrase, args.removed_phrase, args.attach)
+        verify(sent, stored, args.new_phrase, args.removed_phrase, args.attach, args.file)
     except Stop:
         remember(path, args, live, stored, own, sent)
         raise

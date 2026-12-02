@@ -27,13 +27,21 @@ call cannot start there.
   script *authored*, counted (those not in the live body before the write,
   plus those it already owned). Text a write merely carried over, or merged
   into a block of its own, stays someone else's on every later write. The
-  record is kept also when the read-back found the stored body wrong, since
-  the body is live either way. Just before sending, the
+  record is kept also when the read-back found the stored body wrong, or the
+  client exited non-zero after storing, since the body is live either way. A
+  write left unconfirmed that way takes as authored only what the file
+  accounts for: its own blocks, and an upload standing where it holds a local
+  reference, none of them where more uploads fit than the file has such
+  blocks. An upload no record holds is carried by its own address alone: a
+  local reference in the file, even under the same alt text, says nothing
+  about whose image it would replace. Just before sending, the
   live body is read again and a change since the checks stops the write
   (`LIVE-MOVED`); the window that remains is the gap between that read and the
   forge's own update, which no precondition closes. Fixtures: `bot_section`,
   `what_counts_as_carried`, `own_text_may_go`, `own_text_through_two_writes`,
-  `carried_text_stays_protected`, `live_body_moves`, `records_are_per_request`.
+  `carried_text_stays_protected`, `live_body_moves`, `records_are_per_request`,
+  `unrecorded_uploads`, `write_that_landed_and_failed`,
+  `uploads_after_a_failed_readback`, `record_request_number`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a phrase the
@@ -45,15 +53,14 @@ call cannot start there.
   end, spaces at the end of a line, line endings, and an attached image's
   local reference rewritten to its upload address (a Markdown image
   reference and an `<img src>` tag alike).
-  Only a local path or a forge upload address is forgiven, and in the
-  foreign check only where the file block holds the local reference and the
-  live block the upload at the same place: an upload the file carries
-  verbatim must match verbatim, so a reviewer's pasted screenshot with the
-  same alt text is not the script's own. Any other image address, a bot's
-  badge among them, is text. An attachment that the forge left as a local
-  reference is a failed read-back. Fixtures: `readback`,
+  Only a local path or a forge upload address is forgiven; any other image
+  address, a bot's badge among them, is text. An attachment that the forge
+  left as a local reference is a failed read-back, the reference matched to
+  `--attach` as the client matches it: `--attach` paths read from the working
+  directory, a body reference beside the body file first and then from the
+  working directory, percent-encoding read or not. Fixtures: `readback`,
   `removed_phrase_survives_the_comparison`, `images_of_other_hosts_are_text`,
-  `image_addresses`, `duplicates_and_uploads`.
+  `image_addresses`, `duplicates_and_uploads`, `attachment_spellings`.
 
 ## The stand-in interprets; it never echoes
 
@@ -64,11 +71,11 @@ Faults are chosen per fixture in the model's `faults` map (the stand-in's
 docstring lists them): a read or a write that fails, reads that fail from the
 Nth on, text appended to the body before the Nth read (what `live_body_moves`
 rests on), an answer with no body, a write the forge reports done and does not
-store, a stored body altered, a trailing newline, an upload rewrite, an image
-swapped for an old upload. Every call is logged to `calls.jsonl` with the
-arguments and two environment values, so a refusal is asserted by "no write
-reached the stand-in", never by the printed status alone. Every expected
-value in a fixture is a literal.
+store, a write that stores and then exits non-zero, a stored body altered, a
+trailing newline, an upload rewrite, an image swapped for an old upload. Every
+call is logged to `calls.jsonl` with the arguments and two environment values,
+so a refusal is asserted by "no write reached the stand-in", never by the
+printed status alone. Every expected value in a fixture is a literal.
 
 ## The suite derives its own population
 
@@ -88,14 +95,9 @@ mutation, and counts a mutation killed only when its named assertion fails.
 Each verdict prints as it is reached. Assertion labels are the mutations'
 targets, matched exactly: renaming a label means editing its mutation.
 
-Two things the sweep does not pin. The first pass of the foreign check
-matches a verbatim file block before any rewrite. On an image block the order
-is held by the fixture `mixed_image_blocks`; on plain text it matters where the
-script owns a block the live body holds twice and the file carries once:
-without the first match the owned copy takes the file block as its twin, and
-the second copy is refused as foreign. No fixture holds that case yet. An
-unchanged-title mutation of `image_blind`
-(the read-back's own blinding) has no stand-in fault to exercise it.
+One thing the sweep leaves on purpose: an unchanged-title mutation of
+`image_blind` (the read-back's own blinding) has no stand-in fault to exercise
+it.
 
 ## What it does not cover
 
@@ -114,9 +116,15 @@ unchanged-title mutation of `image_blind`
   ids, a file whose text is unchanged is `STALE-FILE`, and the read-back sees
   an image only by its alt text and its place. An image-only edit is made by
   hand.
-- A person's replacement of one upload by another, where the file carries the
-  local reference, is not seen by the foreign check: the file block stands
-  for whatever upload is live there.
+- An upload no record holds stops the next write over it: a first write, a
+  lost record, a write whose read-back could not be made (`READ-FAILED` saves
+  none). The upload's address goes into the file, or `--drop` names it.
+- The client rewrites Markdown image and link references only (read from the
+  source of `gh` 2.106.0), not an `<img src>` tag, which the stand-in does
+  rewrite: with the real client such a tag stays local and the read-back
+  stops. A link to an attached file, a video, and an image reference with an
+  empty alt text are untried against the real client; each can end in a
+  `READBACK-DIFFERS` the write did not earn.
 - The dropped-block listing shows the first seventy characters of each
   block's first line, and its count of lines where it has more than one, not
   its content; a refusal prints the content in full.
@@ -128,4 +136,4 @@ unchanged-title mutation of `image_blind`
 
 `--dry-run` runs every check against the real forge's live body and writes
 nothing; it is the read-only live check. The write path is exercised only
-against the stand-in.
+against the stand-in: no run has written to a real request.

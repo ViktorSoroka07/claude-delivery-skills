@@ -11,18 +11,24 @@ Faults (model["faults"]), each read where the forge would misbehave:
   late_text      {"read": N, "append": TEXT}: the Nth `gh api` read finds TEXT appended to the body first
   fail_read_from {"read": N}: every `gh api` read from the Nth on exits non-zero
   fail_write     `gh pr edit` exits non-zero without storing anything, with a three-line message
+  fail_after_store  `gh pr edit` stores the body and then exits non-zero, as a partly failed upload does
   no_body_key    `gh api` answers without a "body" key at all
   drop_write     `gh pr edit` reports success and stores nothing
   alter_body     the stored body has its first "stored-as-sent" replaced by "stored-altered"
   newline        the stored body gets one trailing newline
   upload_images  an attached image's local reference is rewritten to its upload address
   keep_old_image every image in the stored body is swapped for the body's previous upload
+
+As the real client does, --attach paths are opened from the working directory,
+and a body reference matches one when it resolves to the same file beside the
+body file or else from the working directory.
 """
 
 import json
 import os
 import re
 import sys
+import urllib.parse
 import zlib
 
 
@@ -102,17 +108,26 @@ def edit(model, argv):
         return fail("gh: GraphQL: Something broke (updatePullRequest)\nrequest id: ABCD:1234\nplease retry later")
     with open(body_file, encoding="utf-8", newline="") as f:
         body = f.read()
+    uploads = {}
     for item in attach:
         path = item.partition("#")[0]
-        name = os.path.basename(path)
-        if not os.path.exists(os.path.join(os.path.dirname(body_file), path)) and not os.path.exists(path):
+        if not os.path.exists(path):
             return fail("gh: cannot read attachment %s" % path)
-        if faults.get("upload_images"):
-            upload = "https://github.com/user-attachments/assets/%s" % zlib.crc32(name.encode())
-            body = re.sub(r"!\[([^\]]*)\]\(\./%s\)" % re.escape(name),
-                          lambda m, upload=upload: "![%s](%s)" % (m.group(1), upload), body)
-            body = re.sub(r'(<img\b[^>]*\ssrc=")\./%s(")' % re.escape(name),
-                          lambda m, upload=upload: m.group(1) + upload + m.group(2), body)
+        name = os.path.basename(path)
+        uploads[os.path.abspath(path)] = "https://github.com/user-attachments/assets/%s" % zlib.crc32(name.encode())
+
+    def upload_for(reference):
+        folder = os.path.dirname(os.path.abspath(body_file))
+        for name in (reference, urllib.parse.unquote(reference)):
+            for candidate in (os.path.join(folder, name), name):
+                found = uploads.get(os.path.abspath(candidate)) if name else None
+                if found:
+                    return found
+        return reference
+
+    if faults.get("upload_images"):
+        body = re.sub(r"(!\[[^\]]*\]\()((?:[^()\s]|\([^()\s]*\))*)", lambda m: m.group(1) + upload_for(m.group(2)), body)
+        body = re.sub(r'(<img\b[^>]*\ssrc=")([^"]*)', lambda m: m.group(1) + upload_for(m.group(2)), body)
     if faults.get("keep_old_image"):
         body = re.sub(r"!\[([^\]]*)\]\([^)]*\)",
                       lambda m: "![%s](https://github.com/user-attachments/assets/old-asset-7)" % m.group(1), body)
@@ -124,6 +139,8 @@ def edit(model, argv):
         request["body"] = body
     save(model)
     print("https://github.com/%s/pull/%s" % (repo, number))
+    if faults.get("fail_after_store"):
+        return fail("gh: failed to upload 1 of 2 files")
     return 0
 
 

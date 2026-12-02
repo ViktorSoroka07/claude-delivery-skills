@@ -100,7 +100,7 @@ class Fixture:
     def run(self, path, *flags, repo=REPO, request=None):
         argv = [sys.executable, SCRIPT, "--repo", repo, "--request", str(request or self.request),
                 "--file", path] + list(flags)
-        proc = subprocess.run(argv, capture_output=True, env=self.env, timeout=120)
+        proc = subprocess.run(argv, capture_output=True, env=self.env, cwd=self.root, timeout=120)
         out = proc.stdout.decode("utf-8", "replace")
         status = out.strip().splitlines()[-1].split(" ", 1)[0] if out.strip() else ""
         SEEN.add(status)
@@ -247,7 +247,7 @@ def test_readback():
 def test_removed_phrase_survives_the_comparison():
     fx = Fixture(live="Intro.\n\n![a](https://github.com/user-attachments/assets/old-asset-7)",
                  faults={"keep_old_image": True})
-    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./new.png)\n"), "--removed-phrase", "old-asset-7")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./new.png)\n"), "--removed-phrase", "old-asset-7", "--drop", "old-asset-7")
     check("a removed phrase that the comparison cannot see still in the stored body: stops PHRASE-CHECK-FAILED",
           status == "PHRASE-CHECK-FAILED" and rc == 1, out)
 
@@ -333,12 +333,15 @@ def test_what_counts_as_carried():
     got = fx.run(fx.file("Intro.\n\nSecond block,\nin two lines.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
     check("line endings and trailing spaces do not make a block foreign", got[2] == "WRITTEN", got[1])
 
-    fx = Fixture(live="Intro.\n\n![frame](https://github.com/user-attachments/assets/123)\n")
-    got = fx.run(fx.file("Intro.\n\n![frame](./shot.png)\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
-    check("an uploaded image carried by its local reference is not foreign", got[2] == "WRITTEN", got[1])
-    fx = Fixture(live='Intro.\n\n<img src="https://github.com/user-attachments/assets/9" alt="a" width="100%">\n')
-    got = fx.run(fx.file('Intro.\n\n<img src="./a.png" alt="a" width="100%">\n\nNEW1 here.\n'), "--new-phrase", "NEW1")
-    check("an uploaded HTML image carried by its local reference is not foreign", got[2] == "WRITTEN", got[1])
+    for kind, shot, local_ref in (
+            ("an uploaded image", "![frame](https://github.com/user-attachments/assets/123)", "![frame](./shot.png)"),
+            ("an uploaded HTML image", '<img src="https://github.com/user-attachments/assets/9" alt="a" width="100%">',
+             '<img src="./a.png" alt="a" width="100%">')):
+        fx = Fixture(live="Intro.\n\n%s\n" % shot)
+        got = fx.run(fx.file("Intro.\n\n%s\n\nNEW1 here.\n" % local_ref), "--new-phrase", "NEW1")
+        refused("%s no record holds, a local reference in its place" % kind, fx, "FOREIGN-TEXT", got)
+        got = fx.run(fx.file("Intro.\n\n%s\n\nNEW1 here.\n" % shot, "kept.md"), "--new-phrase", "NEW1")
+        check("%s carried by its upload address is not foreign" % kind, got[2] == "WRITTEN", got[1])
 
     fx = Fixture(live="Intro.\n\n![frame](https://example.invalid/other.png)\n\nBot line.")
     got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
@@ -385,11 +388,8 @@ def test_counted_own_blocks():
 
 def test_mixed_image_blocks():
     up = "https://github.com/user-attachments/assets/"
-    fx = Fixture(live="Intro.\n\n![a](%sA1) ![b](%sB1)" % (up, up))
-    got = fx.run(fx.file("Intro.\n\n![a](./a.png) ![b](./b.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
-    check("a block of two uploads carried by two local references", got[2] == "WRITTEN", got[1])
     fx = Fixture(live="Intro.\n\n![a](%sA1) ![b](%sREVIEWER)" % (up, up))
-    got = fx.run(fx.file("Intro.\n\n![a](./a.png) ![b](%sB1)\n\nNEW1 x.\n" % up), "--new-phrase", "NEW1")
+    got = fx.run(fx.file("Intro.\n\n![a](%sA1) ![b](%sB1)\n\nNEW1 x.\n" % (up, up)), "--new-phrase", "NEW1")
     check("a block where a person replaced one upload the file carries verbatim: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
 
     fx = Fixture(live="")
@@ -428,24 +428,21 @@ def test_mixed_image_blocks():
 
 
 def test_image_addresses():
-    fx = Fixture(live="Intro.\n\n![x](https://github.com/user-attachments/assets/1)")
-    got = fx.run(fx.file("Intro.\n\n![x](/shot.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
-    check("a root-relative reference in the file is not a local attachment: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
-    got = fx.run(fx.file("Intro.\n\n![x](https://img.example.invalid/a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
-    check("an upload is not carried by a reference to another host: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
-    fx = Fixture(live='Intro.\n\n<img data-src="https://x.invalid/a" src="https://github.com/user-attachments/assets/1" alt="a">')
-    got = fx.run(fx.file('Intro.\n\n<img data-src="https://x.invalid/a" src="./a.png" alt="a">\n\nNEW1 a.\n'), "--new-phrase", "NEW1")
-    check("an img tag's src is the attribute that is rewritten, not data-src", got[2] == "WRITTEN", got[1])
-    for label, a in (("data", "data:image/png;base64,AAA"), ("protocol-relative", "//evil.example/a.svg"),
-                     ("root-relative", "/a.png"), ("lookalike host", "https://notgithubusercontent.com/a"),
-                     ("raw host", "https://raw.githubusercontent.com/o/r/main/a.svg"),
-                     ("upload path with dots", "https://github.com/user-attachments/../evil/a")):
-        fx = Fixture(live="Intro.\n\n![x](%s)" % a)
-        got = fx.run(fx.file("Intro.\n\n![x](./x.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
-        check("an image at a %s address that differs is text: stops FOREIGN-TEXT" % label, got[2] == "FOREIGN-TEXT", got[1])
-    fx = Fixture(live='Intro.\n\n![x](https://github.com/user-attachments/assets/1 "t1")')
-    got = fx.run(fx.file('Intro.\n\n![x](./x.png "t2")\n\nNEW1 a.\n'), "--new-phrase", "NEW1")
-    check("an upload whose title a person changed: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
+    for label, address in (("data", "data:image/png;base64,stored-as-sent"),
+                           ("protocol-relative", "//evil.example/stored-as-sent.svg"),
+                           ("root-relative", "/stored-as-sent.png"),
+                           ("lookalike host", "https://notgithubusercontent.com/stored-as-sent"),
+                           ("raw host", "https://raw.githubusercontent.com/o/r/main/stored-as-sent.svg"),
+                           ("dot-segment upload", "https://github.com/user-attachments/../stored-as-sent")):
+        fx = Fixture(live="", faults={"alter_body": True})
+        got = fx.run(fx.file("Intro.\n\n![x](%s)\n\nNEW1 a.\n" % address), "--new-phrase", "NEW1")
+        check("a %s address the forge altered: stops READBACK-DIFFERS" % label, got[2] == "READBACK-DIFFERS", got[1])
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    rc, out, status = fx.run(fx.file('Intro.\n\n<img data-src="https://x.invalid/a" src="./a.png" alt="a">\n\nNEW1 a.\n'),
+                             "--new-phrase", "NEW1", "--attach", "./a.png#a")
+    check("an img tag's src is the attribute that is rewritten, not data-src", status == "WRITTEN" and rc == 0, out)
     fx = Fixture(live="")
     open(os.path.join(fx.root, "a_(1).png"), "wb").write(b"png")
     fx.save(dict(fx.load(), faults={"upload_images": True}))
@@ -534,6 +531,126 @@ def test_edges():
     check("a record copied under another request's name is not trusted", got[2] == "FOREIGN-TEXT" and "belongs to" in got[1], got[1])
 
 
+def test_unrecorded_uploads_stay_theirs():
+    up = "https://github.com/user-attachments/assets/"
+    fx = Fixture(live="Intro.\n\n![screenshot](%sREVIEWER)" % up)
+    open(os.path.join(fx.root, "after.png"), "wb").write(b"png")
+    got = fx.run(fx.file("Intro.\n\n![screenshot](./after.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1", "--attach", "./after.png#screenshot")
+    refused("a reviewer's upload where the file adds its own image under the same alt text", fx, "FOREIGN-TEXT", got)
+
+    fx = Fixture(live="")
+    for name in ("a.png", "b.png"):
+        open(os.path.join(fx.root, name), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    check("two images: the first write lands", fx.run(fx.file("Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png#Image")[2] == "WRITTEN")
+    own = fx.live().split("\n\n")[1]
+    fx.set_live("Intro.\n\n![Image](%sREVIEWER)\n\n%s\n\nNEW1 a." % (up, own))
+    got = fx.run(fx.file("Intro.\n\n![Image](./a.png)\n\n![Image](./b.png)\n\nNEW1 a.\n\nNEW2 b.\n", "two.md"),
+                 "--new-phrase", "NEW2", "--attach", "./a.png#Image", "--attach", "./b.png#Image")
+    refused("a reviewer's upload where the file adds a second image under the same alt text", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+    fx = Fixture(live="Intro.\n\n![Image](%sREVIEWER)" % up)
+    got = fx.run(fx.file("Intro.\n\n![Image](docs/arch.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("a reviewer's upload where the file holds a path nothing attaches", fx, "FOREIGN-TEXT", got)
+
+
+def test_attachment_spellings():
+    for label, reference, attach in (("without ./", "./shot.png", "shot.png"), ("with ./", "shot.png", "./shot.png"),
+                                     ("by its full path", "./shot.png", None)):
+        fx = Fixture(live="")
+        shot = os.path.join(fx.root, "shot.png")
+        open(shot, "wb").write(b"png")
+        rc, out, status = fx.run(fx.file("Intro.\n\n![f](%s)\n\nNEW1 x.\n" % reference), "--new-phrase", "NEW1",
+                                 "--attach", (attach or shot) + "#f")
+        check("an attachment spelled %s that stays local: stops READBACK-DIFFERS" % label, status == "READBACK-DIFFERS" and rc == 1, out)
+        check("an attachment spelled %s is not called unattached" % label, "no --attach carries" not in out, out)
+
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "shot.png"), "wb").write(b"png")
+    os.mkdir(os.path.join(fx.root, "sub"))
+    rc, out, status = fx.run(fx.file("Intro.\n\n![f](shot.png)\n\nNEW1 x.\n", "sub/body.md"), "--new-phrase", "NEW1",
+                             "--attach", "shot.png#f")
+    check("an attachment found from the working directory that stays local: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "my shot.png"), "wb").write(b"png")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![f](my%20shot.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1",
+                             "--attach", "my shot.png#f")
+    check("a percent-encoded reference to an attachment is not called unattached", "no --attach carries" not in out, out)
+    check("a percent-encoded attachment that stays local: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+
+    fx = Fixture(live="")
+    rc, out, status = fx.run(fx.file("Intro.\n\n```\n![a](./example.png)\n```\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("a reference inside a fenced example is not named as unattached", "no --attach carries" not in out, out)
+    fx = Fixture(live="")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a]()\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("an empty image address is not named as unattached", "no --attach carries" not in out, out)
+
+
+def test_write_that_landed_and_failed():
+    fx = Fixture(live="Their block to drop.", faults={"fail_after_store": True})
+    rc, out, status = fx.run(fx.file("OLD1 mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Their block")
+    check("a write that exits non-zero after storing: stops WRITE-FAILED", status == "WRITE-FAILED" and rc == 1, out)
+    check("a write that exits non-zero after storing lists what it may have dropped", "dropped, if the write landed: Their block to drop." in out, out)
+    fx.save(dict(fx.load(), faults={}))
+    rc, out, status = fx.run(fx.file("NEW2 replaces it.\n", "two.md"), "--new-phrase", "NEW2")
+    check("after a write that landed and exited non-zero, its text is this script's", status == "WRITTEN" and rc == 0, out)
+
+    fx = Fixture(live="", faults={"fail_write": True})
+    fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a write the client refused outright keeps no record", fx.state_files() == [])
+
+
+def uploaded_then_dropped(label, body, status_wanted, **faults):
+    """A write with one attached image whose read-back fails under `faults`, then a write without the image."""
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults=dict(faults, upload_images=True)))
+    rc, out, status = fx.run(fx.file(body), "--new-phrase", "NEW1", "--attach", "./a.png#Image")
+    check("%s: the first write fails its read-back" % label, status == "READBACK-DIFFERS" and len(fx.edits()) == 1, out)
+    model = fx.load()
+    fx.save(dict(model, faults={}))
+    got = fx.run(fx.file("NEW2 replaces it.\n\nstored-altered.\n\nIntro.\n", "two.md"), "--new-phrase", "NEW2")
+    check(label, got[2] == status_wanted, got[1])
+
+
+def test_uploads_after_a_failed_readback():
+    uploaded_then_dropped("after a failed read-back, the script's own uploaded image is still its own",
+                          "Intro.\n\n![Image](./a.png)\n\nstored-as-sent.\n\nNEW1 a.\n", "WRITTEN",
+                          alter_body=True)
+    uploaded_then_dropped("a reviewer's image that landed beside the script's own is not taken as its own",
+                          "Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n", "FOREIGN-TEXT",
+                          late_text={"read": 3, "append": "\n\n![Image](https://github.com/user-attachments/assets/REVIEWER)"})
+    uploaded_then_dropped("an image whose title the forge changed is not taken as the script's own",
+                          'Intro.\n\n![Image](./a.png "stored-as-sent")\n\nNEW1 a.\n', "FOREIGN-TEXT", alter_body=True)
+    uploaded_then_dropped("an image address the file did not send is not taken as the script's own",
+                          "Intro.\n\n![Image](https://github.com/user-attachments/assets/1) ![Image](./a.png)\n\nstored-as-sent.\n\nNEW1 a.\n",
+                          "FOREIGN-TEXT", keep_old_image=True, alter_body=True)
+
+
+def test_owned_block_leaves_the_files_text_alone():
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    check("an owned image: the first write lands", fx.run(fx.file("![Image](./a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png#Image")[2] == "WRITTEN")
+    fx.set_live(fx.live().strip() + "\n\n![Image](./x.png)")
+    got = fx.run(fx.file("NEW1 a.\n\n![Image](./x.png)\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    check("a live local reference the file carries verbatim is not taken by an owned image", got[2] == "WRITTEN", got[1])
+
+
+def test_record_request_must_be_a_number():
+    fx = Fixture(live="")
+    check("a boolean request: the first write lands", fx.run(fx.file("Mine.\n\nNEW1 a.\n"), "--new-phrase", "NEW1")[2] == "WRITTEN")
+    record = os.path.join(fx.state, fx.state_files()[0])
+    with open(record, encoding="utf-8") as f:
+        data = json.load(f)
+    data["request"] = True
+    with open(record, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    got = fx.run(fx.file("NEW2 only.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("a record whose request is not a number is not trusted", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
 def test_corrupt_record():
     fx = Fixture(live="")
     with open(os.path.join(fx.state, "owner__repo__1.json"), "w") as f:
@@ -554,7 +671,11 @@ def coverage():
 
 
 TESTS = [
-    ("first_write", test_first_write), ("bot_section", test_bot_section),
+    ("first_write", test_first_write), ("unrecorded_uploads", test_unrecorded_uploads_stay_theirs),
+    ("attachment_spellings", test_attachment_spellings), ("write_that_landed_and_failed", test_write_that_landed_and_failed),
+    ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
+    ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
+    ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),
     ("removed_phrase_survives_the_comparison", test_removed_phrase_survives_the_comparison),
