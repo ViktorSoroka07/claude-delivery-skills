@@ -57,16 +57,24 @@ def lines_of(text):
     return [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
 
 
-def blocks(text):
-    """Blank-line-separated blocks; a fenced code block is one block whatever it holds."""
-    out, current, fence = [], [], None
+def marked_lines(text):
+    """Each line, and whether it is part of a fenced code block, the two fence lines among them."""
+    fence = None
     for line in lines_of(text):
         opener = FENCE.match(line)
+        code = fence is not None or opener is not None
         if fence is None and opener:
             fence = opener.group(1)[0] * len(opener.group(1))
         elif fence is not None and opener and line.strip().startswith(fence):
             fence = None
-        if not line.strip() and fence is None:
+        yield line, code
+
+
+def blocks(text):
+    """Blank-line-separated blocks; a fenced code block is one block whatever it holds."""
+    out, current = [], []
+    for line, code in marked_lines(text):
+        if not line.strip() and not code:
             if current:
                 out.append("\n".join(current))
             current = []
@@ -200,14 +208,14 @@ def own_blocks(before, stored, previous):
     return sorted(out)
 
 
-def accounted_for(mine, sent):
-    """Of the blocks a write added, those the sent file accounts for: its own text, and an upload
-    standing where it holds a local reference. Where more uploads fit than the file has such
-    blocks, one of them is someone else's and none is taken."""
+def accounted_for(mine, sent, stored):
+    """Of the blocks a write added, those the sent file accounts for, counted: its own text, and an
+    upload standing where it holds a local reference that did not land as sent. Where more uploads
+    fit than there are such references, one of them is someone else's and none is taken."""
     sent_blocks = collections.Counter(raw(b) for b in blocks(sent))
-    kept = [c for c in mine if c in sent_blocks]
+    kept = list((collections.Counter(mine) & sent_blocks).elements())
     shapes = {}
-    for block, n in sent_blocks.items():
+    for block, n in (sent_blocks - collections.Counter(raw(b) for b in blocks(stored))).items():
         if has_local_image(block):
             shapes.setdefault(skeleton(block)[0], []).extend([block] * n)
     for group in shapes.values():
@@ -278,20 +286,24 @@ def foreign_blocks(live, file_text, own):
     upload no record holds is carried by its own address alone: a local reference says nothing
     about whose image it would replace."""
     file_blocks = [raw(b) for b in blocks(file_text)]
-    file_flat = raw(file_text)
     used = [False] * len(file_blocks)
-    own_left = collections.Counter(own)
-    carried = collections.Counter()
-    out = []
+    unmatched = []
     for block in blocks(live):
         c = raw(block)
         found = next((i for i, f in enumerate(file_blocks) if not used[i] and f == c), None)
-        if found is not None:
+        if found is None:
+            unmatched.append(block)
+        else:
             used[found] = True
-            carried[c] += 1
-        elif own_left[c] > 0:
+    rest = "\n\n".join(f for i, f in enumerate(file_blocks) if not used[i])
+    own_left = collections.Counter(own)
+    carried = collections.Counter()
+    out = []
+    for block in unmatched:
+        c = raw(block)
+        if own_left[c] > 0:
             own_left[c] -= 1
-        elif len(c) > SHORT_BLOCK and carried[c] < copies(c, file_flat):
+        elif len(c) > SHORT_BLOCK and carried[c] < copies(c, rest):
             carried[c] += 1
         else:
             out.append(block)
@@ -360,7 +372,7 @@ def remember(path, args, live, stored, own, sent=None):
     live may be someone's edit that landed meanwhile."""
     mine = own_blocks(live, stored, own)
     if sent is not None:
-        mine = accounted_for(mine, sent)
+        mine = accounted_for(mine, sent, stored)
     try:
         save_record(path, args.repo, args.request, stored, mine)
     except OSError as e:
@@ -404,8 +416,8 @@ def run(args):
     check_phrases(args.new_phrase, args.removed_phrase, sent, live)
 
     files = attached_files(args.attach)
-    loose = sorted({u for block in blocks(sent) if not FENCE.match(block) for u in image_urls(block)
-                    if u and local(u) and not names_attachment(u, args.file, files)})
+    prose = "\n".join(line for line, code in marked_lines(sent) if not code)
+    loose = sorted({u for u in image_urls(prose) if u and local(u) and not names_attachment(u, args.file, files)})
     if loose:
         print("note: the file references local images that no --attach carries: %s" % ", ".join(loose))
     left, dropped = check_drops(foreign_blocks(live, sent, own), args.drop)

@@ -21,8 +21,8 @@ call cannot start there.
   lines: a short block such as `Done` would be found inside any long line and
   hide a bot's line, and a line that is only the start of a file line is a
   different line. Blocks are counted: each file block, each owned copy and,
-  for a long block, each place it sits in the file covers one live block, so a
-  duplicate is not carried by one copy. The record
+  for a long block, each place it sits in the file blocks no equal live block
+  took covers one live block, so a duplicate is not carried by one copy. The record
   keeps two things per request: the body last stored, and the blocks the
   script *authored*, counted (those not in the live body before the write,
   plus those it already owned). Text a write merely carried over, or merged
@@ -30,9 +30,9 @@ call cannot start there.
   record is kept also when the read-back found the stored body wrong, or the
   client exited non-zero after storing, since the body is live either way. A
   write left unconfirmed that way takes as authored only what the file
-  accounts for: its own blocks, and an upload standing where it holds a local
-  reference, none of them where more uploads fit than the file has such
-  blocks. An upload no record holds is carried by its own address alone: a
+  accounts for, counted: its own blocks, and an upload standing where it holds
+  a local reference that did not land as sent, none of them where more
+  uploads fit than there are such references. An upload no record holds is carried by its own address alone: a
   local reference in the file, even under the same alt text, says nothing
   about whose image it would replace. Just before sending, the
   live body is read again and a change since the checks stops the write
@@ -41,7 +41,8 @@ call cannot start there.
   `what_counts_as_carried`, `own_text_may_go`, `own_text_through_two_writes`,
   `carried_text_stays_protected`, `live_body_moves`, `records_are_per_request`,
   `unrecorded_uploads`, `write_that_landed_and_failed`, `long_duplicates`,
-  `uploads_after_a_failed_readback`, `record_request_number`.
+  `uploads_after_a_failed_readback`, `record_request_number`,
+  `unrewritten_reference`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a phrase the

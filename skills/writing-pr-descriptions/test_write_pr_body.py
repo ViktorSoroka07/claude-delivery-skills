@@ -586,6 +586,9 @@ def test_attachment_spellings():
     fx = Fixture(live="")
     rc, out, status = fx.run(fx.file("Intro.\n\n![a]()\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
     check("an empty image address is not named as unattached", "no --attach carries" not in out, out)
+    fx = Fixture(live="")
+    rc, out, status = fx.run(fx.file("```\ncode\n```\n![r](./result.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("an image on the line after a fence is named as unattached", "no --attach carries: ./result.png" in out, out)
 
 
 def test_write_that_landed_and_failed():
@@ -652,6 +655,34 @@ def test_long_duplicates():
     check("two copies of a long live block both folded into the file: written", status == "WRITTEN" and rc == 0, out)
 
 
+    fx = Fixture(live=note + "\n\nQuoted:\n" + note)
+    got = fx.run(fx.file("Quoted:\n" + note + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("a long block whose only copy in the file belongs to another live block", fx, "FOREIGN-TEXT", got)
+    fx = Fixture(live=note + "\n\n" + note)
+    rc, out, status = fx.run(fx.file(note + "\n\nFolded:\n" + note + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("two copies of a long live block, one kept whole and one folded: written", status == "WRITTEN" and rc == 0, out)
+
+    fx = Fixture(live="", faults={"late_text": {"read": 3, "append": "\n\n" + note}})
+    got = fx.run(fx.file(note + "\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+    check("a second copy added during the write: stops READBACK-DIFFERS", got[2] == "READBACK-DIFFERS", got[1])
+    got = fx.run(fx.file("NEW2 only.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("a copy someone added of a block the script sent is not the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
+def test_unrewritten_reference():
+    review = "\n\n![Image](https://github.com/user-attachments/assets/REVIEWER)"
+    for label, body, upload in (("nothing rewritten", "Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n", False),
+                                ("one of two rewritten", "Intro.\n\n![Image](./a.png)\n\n![Image](./b.png)\n\nNEW1 a.\n", True)):
+        fx = Fixture(live="")
+        open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+        fx.save(dict(fx.load(), faults={"upload_images": upload, "late_text": {"read": 3, "append": review}}))
+        got = fx.run(fx.file(body), "--new-phrase", "NEW1", "--attach", "./a.png#Image")
+        check("%s, a reviewer's image landing meanwhile: stops READBACK-DIFFERS" % label, got[2] == "READBACK-DIFFERS", got[1])
+        fx.save(dict(fx.load(), faults={}))
+        got = fx.run(fx.file(body + "\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+        refused("%s: the reviewer's image is not taken for the script's reference" % label, fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
 def test_other_host():
     fx = Fixture(live="")
     fx.extra["GH_HOST"] = "forge.example.invalid"
@@ -703,6 +734,7 @@ TESTS = [
     ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
     ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
     ("long_duplicates", test_long_duplicates), ("other_host", test_other_host),
+    ("unrewritten_reference", test_unrewritten_reference),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),
