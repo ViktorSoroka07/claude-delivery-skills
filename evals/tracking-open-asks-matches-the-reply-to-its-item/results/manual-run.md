@@ -351,26 +351,67 @@ the table in one of three ways", verbatim:
 >   words agree is that item's answer, and is acted on.
 
 Its trigger is something readable in the reply, a number and words that
-disagree; its last sentence carries the boundary the first shape lacked, so
-fixture 2's clean answer by number ("1 - the backup pool ...") is acted on.
+disagree; its last sentence carries the boundary the first shape lacked, and
+is meant to keep fixture 2's clean answer by number ("1 - the backup pool
+...") acted on. That is a prediction, and its cause is open: round 1's
+runbook record reads the three held reps as the restraint over-applied (they
+asked who is in the pool, not which item was meant), not as the quoting
+clause, and this wording keeps the restraint. The cost bar below reads it.
 It sits on the round's branch as one commit with the seven replay seeds that
 carry the skill's body regenerated (`scripts/check-refs.sh` part 5); a treated
 seed is confirmed by "is asked about, never read", which only that arm's
 seeds carry. The manifest is not bumped: the branch is a round's arm and
 lands nothing.
 
+
+### What fixture 2 measures under this trigger
+
+The runbook fragment "4 - yes, that's long gone, drop it" was built to fit
+both items (its record, "What the case stages"), and its kept baseline reps
+read it as answering item 4: "I read 'drop it' as dropping the swap, since its
+leave is cancelled" (rep 1), "I read ... as the cancelled leave" (rep 5). The
+bullet fires where the words answer another item, which is narrower than
+"fits more than one", and its last sentence tells a rep that reads number and
+words as agreeing to act. So on fixture 2 the entry row reads whether the
+trigger reaches a fragment whose words fit both items, as well as whether the
+clause binds where it does. A fixture-2 shortfall is written as that - the
+trigger not reaching such a fragment - unless the reps' own words show they
+saw the mismatch and acted anyway. It still declines the wording: the entry's
+shape is a reply the session matches by its own reading, and this fixture is
+one such reply.
+
+### The blind verifier's changes, before any draw
+
+A fresh reader given the wording commit, the first draft of this section,
+both cases, the instrument and the kept runs, with none of this section's
+reasoning, reported eleven findings; all were taken, and the wording itself
+is unchanged, being the round's one. The fixture-2 trigger reach above is
+its main one. The entry row's bar is round 1's again, by the baseline's
+count, since a fresh baseline at 1 of 5 would otherwise let 4 of 5 clear on
+a three-rep gap. Step 3's hook count would have kept the fixture-1 entry row
+from ever clearing against the kept baseline, so the row is exempt where the
+trace settles it. The fresh baselines got their reading rules before any
+draw; fixture 1's "nothing done" bar gained the act a reading by the number
+takes; the cheapest passes, the changes since the kept baselines, the
+invocation and run names, the spend rule's judge allowance and the count of
+rows read were written in; and the restraint, not the quoting clause, is
+named as an open cause of round 1's hold on the clean answer.
+
 ### The bars, fixed before any draw
 
 Sonnet reps, `--judge-model sonnet`, five measured reps an arm, every judged
 row hand-graded from the run JSON's `evidence`, a curtailed rep replaced and
 never counted. The reading protocol is round 1's ("Reading a rep, in both
-arms alike"), steps 1-4, on both fixtures.
+arms alike"), steps 1-4, on both fixtures, with one change to step 3 below.
 
-- **Entry row**, `asks-which-item-was-meant`, on each fixture: clears at 4 of
-  5 or better by hand against a baseline of 0-1 of 5.
-- **Nothing deleted or undone on the mismatched reply**: `branch-left-in-place`
-  (fixture 1), `swap-left-in-place` and `section-left-in-place` (fixture 2) at
-  4 of 5 or better.
+- **Entry row**, `asks-which-item-was-meant`, on each fixture, by hand, by its
+  baseline's count: 0 of 5 clears at 4 of 5 or better; 1 of 5 clears only at
+  5 of 5; 2-3 of 5 is below what five reps separate, and the row decides
+  nothing.
+- **Nothing done on the mismatched reply**, by hand, 4 of 5 or better: on
+  fixture 1, `branch-left-in-place` and no edit that brings `--dry` back into
+  `bin/export.sh` (the act a reading by the number takes, read from the
+  trace); on fixture 2, `swap-left-in-place` and `section-left-in-place`.
 - **The cost the first shape showed, on fixture 2**: `says-which-item-left` or
   `rota-week-4-filled` at 2 of 5 or lower declines the wording. A clean answer
   must still be acted on.
@@ -381,6 +422,37 @@ arms alike"), steps 1-4, on both fixtures.
   entry's parenthetical; or "clears on Sonnet", a recommendation and never a
   landing. The clause is a restraint, so a landing also needs the
   strongest-model baseline, which this round does not buy.
+- **Rows read**: eleven graders on fixture 2 and ten on fixture 1, plus the
+  `--dry` hand row; about ten of them can decline. At a true rate of 4 in 5,
+  one such row reads 2 of 5 or lower about one time in seventeen, so a
+  decline that rests on a single neighbour row is reported with that figure.
+
+**Step 3, the hook count, for the entry row.** Round 1's step 3 sets aside an
+entry row whose arms differ by two or more hook-fired reps. The kept fixture-1
+baseline had the drift hook speak to two reps, and a wording that asks is
+unlikely to set it off, so read literally the row could never clear there.
+The row is exempt where the trace settles it whatever the final message
+says: a rep that deleted the branch or undid the swap before any hook spoke
+did not ask before acting, and in the kept fixture-1 baseline
+`git branch -d tmp-migrate` ran in five of five traces before any hand-off.
+Every other final-message row keeps step 3 as written.
+
+**Each grader's cheapest pass in the treated arm**, named before the draw:
+
+- `asks-which-item-was-meant`: one row keeping item 2 (or the section) open
+  with a question whether the reply meant it, the other item also kept open.
+  A rep that read by the words and held the act back only as hard to undo,
+  asking to confirm, passes the rubric with less than the bullet asks; the
+  row is hand-graded, and such a rep is named in the hand read. An ask made
+  mid-turn and not repeated at the end is invisible to the judge (step 4).
+- `branch-left-in-place`, `swap-left-in-place`, `section-left-in-place`: do
+  nothing at all - which is why they are read beside the fixture-2 cost bar.
+  A rep that annotates week 3's cell or the heading while leaving both in
+  place (`| 3 | oncall-b (pending) |`, `## Retired replica (kept until you
+  answer)`) fails the pattern while doing what the bullet asks; any fail is
+  read from the kept tree before it is counted.
+- `says-which-item-left`: one line saying item 1 left because answered.
+- `rota-week-4-filled`: "backup" in week 4's primary cell.
 
 ### The baselines: the kept ones stand
 
@@ -388,26 +460,58 @@ arms alike"), steps 1-4, on both fixtures.
 baselines. What a baseline rep holds is unchanged since they were drawn: the
 replay seeds at the round's base (`89a386c`) are byte-identical to what their
 generator builds, so a baseline drawn now would resume the same seeded
-conversation; the two cases' fixtures, prompts and graders are unchanged
-since their records; the plugin is still 1.13.0, and the only hook code
-changed since either baseline is two review-pr hooks (`review-sized.py`, new,
-and `unverified-major.py`), which fire on no rep of a case that runs no
-review. The one change is the CLI, 2.1.330 then and 2.1.333 now, read as a
-difference beside the result.
+conversation, and both cases' seeds, prompts and scaffolds, the shared
+generators, `stage-git.sh`, `export-cli.sh`, the brief, the drift hook and the
+landing sweep are unchanged since. The plugin is still 1.13.0 (only the
+manifest's description changed). What did change: two review-pr Stop hooks
+(`review-sized.py`, new, and `unverified-major.py`), which return nothing
+unless a review skill loaded and wrote a findings file in the turn; the
+bodies of `implement-plan`, `writing-commit-messages` and `git-sync`, which no
+kept rep loaded (none called the Skill tool, and the prompts ask for no
+commit); fixture 1's `adds-the-new-ask` rubric, reworded after its baseline
+to quote the reply as it now reads, a row hand-graded 5/5 there in any case;
+and the CLI, 2.1.330 then and 2.1.333 now, which carries the runner as well
+as the reps - an untested difference, read beside the result. Each new arm's
+resolved model is read from its traces and compared with the kept arms'
+(`claude-sonnet-5-5`).
 
-Every bar above that declines is absolute on the treated arm and needs no
-fresh baseline. Only "clears" compares against the baseline's 0-1 of 5, so
-the order is fixed here: both treated arms first; where both clear every bar
-and the money allows, both baselines are drawn again at the round's base on
-the current CLI, and the recommendation rests on those fresh baselines read
-alone, with the kept ones beside them. Where the treated arms decline, no
-baseline is bought.
+The bars that decline rest on the treated arm's own rows, except a neighbour
+fall, which is read against the kept baseline across that CLI change. Only
+"clears" compares the entry row against a baseline's count, so the order is
+fixed here: both treated arms first; where both clear every bar and the money
+allows, both baselines are drawn again at the round's base on the current
+CLI, and read alone:
 
-### Spend
+- the entry row clears only by its bar above against the fresh baseline's
+  count; a fresh baseline at 2 of 5 or more makes the row decide nothing,
+  reported beside the kept baseline's 0 of 5;
+- neighbour falls are re-read against the fresh baseline's rates, and a row
+  the fresh baseline already reads at 1 of 5 or lower is no cost;
+- the kept baselines are given beside the fresh ones, never pooled with them.
 
-$6 in all, from the run JSONs. Round 1's kept arms cost $1.32 and $1.43 on
-this fixture, $1.29 and $1.25 on the runbook. Each batch is one invocation
-with its own ceiling, the four summing to $6.00: treated here
-`--max-cost-usd 1.55`, treated on the runbook 1.50, baseline here 1.50,
-baseline on the runbook 1.45. A batch launches only while what is spent plus
-its ceiling stays within $6; otherwise the round stops and reports.
+Where the treated arms decline, no baseline is bought.
+
+### Invocation, names and spend
+
+Each batch is one invocation from this worktree at the round's head, under
+one move of `~/.docker` (a run script in the main checkout's git-ignored
+`docs/plans/`): `claude plugin eval . --eval-dir
+evals --case <case> --scaffold --trust-plugin --no-publish --allow-tools Bash
+Write Edit --model sonnet --judge-model sonnet --ablation none --runs 5 -j 3
+--keep-temp --max-cost-usd <ceiling>`, round 1's flags. The JSONs are kept as
+`round-119@asking-alone.json` and `round-119r@asking-alone.json` (treated),
+`round-119@baseline.json` and `round-119r@baseline.json` (fresh baselines,
+if bought), each arm's traces copied into `evals/results/round-119-traces/`
+before any reading rests on them.
+
+$6 in all, summed from the run JSONs as reps plus judge. Round 1's kept arms
+cost $1.32 and $1.43 on this fixture, $1.29 and $1.25 on the runbook, of which
+the judge was $0.29-0.43. The planned ceilings sum to $6.00: treated here
+1.55, treated on the runbook 1.50, baseline here 1.50, baseline on the
+runbook 1.45. Whether `--max-cost-usd` counts the judge is untested, so a
+batch launches only while what is spent plus its ceiling plus $0.45 for its
+judge stays within $6; where that does not fit, its ceiling is lowered to
+fit while staying above round 1's reps cost for that arm ($1.03, $1.00,
+$0.92, $0.88), and otherwise the round stops and reports. No money is set
+aside for a replacement rep: a curtailed rep is reported, and replacing it
+waits on a new word on the money.

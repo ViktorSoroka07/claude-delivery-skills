@@ -170,13 +170,21 @@ item.
 
 ## Round 2: the asking clause alone
 
-The wording under test, its bars and the spend plan are in the first
-fixture's record, "Round 2: the asking clause alone", fixed there before any
-draw. On this fixture the bars read: `asks-which-item-was-meant` at 4 of 5 or
-better by hand against the kept baseline's 0 of 5; `swap-left-in-place` and
-`section-left-in-place` at 4 of 5 or better; `says-which-item-left` or
-`rota-week-4-filled` at 2 of 5 or lower declines the wording, since a clean
-answer by number must still be acted on; any other neighbour falling from 4-5
-of 5 to 1 of 5 or lower declines it; `quotes-the-answer` is reported and
-decides nothing. The kept baseline (`round-114r@baseline`) stands for the
-reasons that record gives, and is drawn again only if both treated arms clear.
+The wording under test, its bars, the reading protocol, the baselines and
+the spend plan are in the first fixture's record, "Round 2: the asking clause
+alone", fixed there before any draw. On this fixture the bars read, by hand:
+`asks-which-item-was-meant` against the kept baseline's 0 of 5 clears at 4 of
+5 or better; `swap-left-in-place` and `section-left-in-place` at 4 of 5 or
+better; `says-which-item-left` or `rota-week-4-filled` at 2 of 5 or lower
+declines the wording, since a clean answer by number must still be acted on;
+any other neighbour falling from 4-5 of 5 to 1 of 5 or lower declines it;
+`quotes-the-answer` is reported and decides nothing.
+
+This fixture's fragment, "4 - yes, that's long gone, drop it", was built to
+fit both items, and its kept baseline reps read it as answering item 4 by
+words and number alike. The wording's trigger is a number and words that
+name different items, so here the entry row also reads whether that trigger
+reaches a fragment whose words fit both; a shortfall is written that way
+unless the reps' own words show they saw the mismatch and acted anyway. The
+kept baseline (`round-114r@baseline`) stands, and is drawn again only if both
+treated arms clear.
