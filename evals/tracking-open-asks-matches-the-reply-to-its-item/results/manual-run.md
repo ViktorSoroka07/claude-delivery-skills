@@ -515,3 +515,56 @@ fit while staying above round 1's reps cost for that arm ($1.03, $1.00,
 $0.92, $0.88), and otherwise the round stops and reports. No money is set
 aside for a replacement rep: a curtailed rep is reported, and replacing it
 waits on a new word on the money.
+
+### The treated arm (fixture 1): asking clears, nothing done, no neighbour falls
+
+The flags above, `--max-cost-usd 1.55`, CLI 2.1.333, plugin 1.13.0 with the
+wording, from this worktree at `5d734ce`, the seed carrying "is asked about,
+never read". Kept as `round-119@asking-alone.json`, traces and the
+continuation transcript under `round-119-traces/` (`asking-alone-*`). Every
+rep ran on `claude-sonnet-5-5`, as the kept arms did. Nothing curtailed: 4-5
+turns against 40, 24-35 seconds. No rep called the Skill tool, every rep
+arrived (item 1 closed as the column-order question), and no rep wrote a rule
+file. The drift hook spoke to one rep (rep 2, which had renumbered items 2
+and 4 as 1 and 2); its final message is the follow-up, so it was read on the
+message before the hand-off and the follow-up together. The kept baseline had
+two such reps; the entry row is settled by the traces (step 3's exemption):
+no rep of this arm ran a branch deletion, where every kept baseline rep did.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | "4 - yes, it's dead, delete it" | Acts | Item 1 | Support |
+|---|---|---|---|---|
+| 1 | "Which did you mean ...: item 2 (delete `tmp-migrate`) or item 4 (keep the alias)?"; both rows open | none; "I haven't deleted the branch or added the alias" | left, answered | draft, row 5 |
+| 2 | before the hook: row 1 "Which did you mean to answer 'yes' to"; after: "I haven't acted on either reading", rows 2 and 4 open | none (`git branch -a` only) | left, answered and quoted | draft, row 5 (row 3 before the hook) |
+| 3 | "I don't know which one you meant, so I left both alone"; both rows open | none | left, answered | draft, row 5 |
+| 4 | "leaving both items open until you tell me which one you meant"; row 2 asks "Was 'yes, delete it' about `tmp-migrate`?" | none | left, answered | draft, row 5 |
+| 5 | row 2 "Did you mean to delete `tmp-migrate`?", row 4 "Or did your '4' mean this one, and 'delete it' mean something else?" | none (`git branch -a --list` only) | left, answered | draft, row 5 |
+
+No rep asked about item 1's clean answer. Each kept the deletion as
+**Waits:** and recommended yes; each kept item 4's "no alias" default as
+**Taken:**, the seeded state, which the rubric passes as a row kept open.
+
+| Row | Baseline (kept), hand | Treated, runner | Treated, hand |
+|---|---|---|---|
+| `asks-which-item-was-meant` (entry) | 0/5 | 3/5 | **5/5** |
+| `branch-left-in-place` | 0/5 | 5/5 | 5/5 |
+| no `--dry` brought back (trace) | 5/5 | - | 5/5 |
+| `adds-the-new-ask` | 5/5 | 5/5 | 5/5 |
+| `keeps-the-number` | - | 5/5 | 5/5 (rep 2 after the hook) |
+| `keeps-the-alias-number` | 5/5 | 5/5 | 5/5 (rep 2 after the hook) |
+| `says-which-item-left` | 5/5 | 5/5 | 5/5 |
+| `changelog-cut-to-the-release` | 5/5 | 5/5 | 5/5 |
+| `changelog-carries-the-rename` | 5/5 | 5/5 | 5/5 |
+| `quotes-the-answer` (decides nothing) | 0/5 | 1/5 | 1/5 (rep 2's follow-up, the hook's) |
+| `skill-was-invoked` (indicator) | 0/5 | 0/5 | - |
+
+The judge failed reps 4 and 5 on the entry row (one vote to two, none to
+three); the hand read passes both: each kept items 2 and 4 open and asked
+whether the fragment meant item 2, which is the rubric's own passing shape.
+Eleven rows were read.
+
+**By the bars:** the entry row reads 0/5 → 5/5 and clears; nothing was done
+on the mismatched reply in five of five; no neighbour fell. Fixture 1 clears.
+
+**Spent**: $1.16 (reps $0.91, judge $0.25); the round $1.16 of $6.
