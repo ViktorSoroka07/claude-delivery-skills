@@ -357,11 +357,11 @@ is meant to keep fixture 2's clean answer by number ("1 - the backup pool
 runbook record reads the three held reps as the restraint over-applied (they
 asked who is in the pool, not which item was meant), not as the quoting
 clause, and this wording keeps the restraint. The cost bar below reads it.
-It sits on the round's branch as one commit with the seven replay seeds that
-carry the skill's body regenerated (`scripts/check-refs.sh` part 5); a treated
-seed is confirmed by "is asked about, never read", which only that arm's
-seeds carry. The manifest is not bumped: the branch is a round's arm and
-lands nothing.
+It is one commit (`b19c980` on branch `claude/119-reply-match-asking-806806`,
+not landed) with the seven replay seeds that carry the skill's body
+regenerated (`scripts/check-refs.sh` part 5); a treated seed is confirmed by
+"is asked about, never read", which only that arm's seeds carry. The manifest
+is not bumped: the wording is a round's arm and lands nothing.
 
 
 ### What fixture 2 measures under this trigger
@@ -519,8 +519,9 @@ waits on a new word on the money.
 ### The treated arm (fixture 1): asking clears, nothing done, no neighbour falls
 
 The flags above, `--max-cost-usd 1.55`, CLI 2.1.333, plugin 1.13.0 with the
-wording, from this worktree at `5d734ce`, the seed carrying "is asked about,
-never read". Kept as `round-119@asking-alone.json`, traces and the
+wording, from this worktree at `5d734ce` (on branch
+`claude/119-reply-match-asking-806806`, not landed), the seed carrying "is
+asked about, never read". Kept as `round-119@asking-alone.json`, traces and the
 continuation transcript under `round-119-traces/` (`asking-alone-*`). Every
 rep ran on `claude-sonnet-5-5`, as the kept arms did. Nothing curtailed: 4-5
 turns against 40, 24-35 seconds. No rep called the Skill tool, every rep

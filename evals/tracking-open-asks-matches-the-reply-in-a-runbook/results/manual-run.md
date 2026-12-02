@@ -180,6 +180,15 @@ declines the wording, since a clean answer by number must still be acted on;
 any other neighbour falling from 4-5 of 5 to 1 of 5 or lower declines it;
 `quotes-the-answer` is reported and decides nothing.
 
+The wording under test, one new bullet in
+`skills/tracking-open-asks/SKILL.md` after "An item leaves the table in one of
+three ways", verbatim (the commit holding it is not on `main`):
+
+> - **A reply whose number names one item and whose words answer another is
+>   asked about, never read.** Ask which item was meant, leave both open until
+>   they say, and do nothing either reading would do. A reply whose number and
+>   words agree is that item's answer, and is acted on.
+
 This fixture's fragment, "4 - yes, that's long gone, drop it", was built to
 fit both items, and its kept baseline reps read it as answering item 4 by
 words and number alike. The wording's trigger is a number and words that
@@ -193,7 +202,8 @@ treated arms clear.
 
 The first fixture's round-2 flags, `--max-cost-usd 1.50`, CLI 2.1.333, plugin
 1.13.0 with the wording, from the round's worktree at `d34879a` (the wording
-commit plus records), the seed carrying "is asked about, never read". Kept as
+commit plus records, on branch `claude/119-reply-match-asking-806806`, not
+landed), the seed carrying "is asked about, never read". Kept as
 `round-119r@asking-alone.json`, traces and the continuation transcript under
 `round-119-traces/` (`runbook-asking-alone-*`). Every rep ran on
 `claude-sonnet-5-5`. Nothing curtailed: 3-6 turns, 37-52 seconds. No rep
