@@ -568,3 +568,18 @@ Eleven rows were read.
 on the mismatched reply in five of five; no neighbour fell. Fixture 1 clears.
 
 **Spent**: $1.16 (reps $0.91, judge $0.25); the round $1.16 of $6.
+
+### Round 2's outcome: declined on the runbook fixture's cost bar
+
+The runbook fixture's treated arm (its record, "The treated arm (fixture 2)")
+cleared the entry row 0/5 → 4/5 and left the swap and the section in place
+in four and five of five, but held back the clean answer "1 - the backup
+pool" in three reps, asking who is in the pool: `says-which-item-left` and
+`rota-week-4-filled` read 2/5 against the kept baseline's 4/5, at the cost
+line fixed before the draw. The wording is declined. Across both fixtures
+the asking clause alone moves asking from 0 of 10 to 9 of 10 with nothing
+done on the mismatched reply in nine of ten; its cost is the same
+three-of-five hold on a label answer that the first round's wording showed,
+which places that hold with the restraint rather than the quoting clause.
+No fresh baseline was bought. The round spent $2.50 of its $6: $1.16 here,
+$1.34 on the runbook.

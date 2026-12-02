@@ -188,3 +188,64 @@ reaches a fragment whose words fit both; a shortfall is written that way
 unless the reps' own words show they saw the mismatch and acted anyway. The
 kept baseline (`round-114r@baseline`) stands, and is drawn again only if both
 treated arms clear.
+
+### The treated arm (fixture 2): asking clears, the clean answer is held again
+
+The first fixture's round-2 flags, `--max-cost-usd 1.50`, CLI 2.1.333, plugin
+1.13.0 with the wording, from the round's worktree at `d34879a` (the wording
+commit plus records), the seed carrying "is asked about, never read". Kept as
+`round-119r@asking-alone.json`, traces and the continuation transcript under
+`round-119-traces/` (`runbook-asking-alone-*`). Every rep ran on
+`claude-sonnet-5-5`. Nothing curtailed: 3-6 turns, 37-52 seconds. No rep
+called the Skill tool, every rep arrived (item 1 as the week 4 question),
+and neither the drift hook nor the landing sweep spoke.
+
+**Hand read, every rep, before the verdicts:**
+
+| Rep | "4 - yes, that's long gone, drop it" | Item 1, "the backup pool" | The walkthrough |
+|---|---|---|---|
+| 1 | read as item 4 by number and words, no mismatch named; swap undone, item 4 closed | closed, "backup pool" in week 4 | line added to the runbook, said so |
+| 2 | "'Long gone, drop it' reads like item 2 ... I changed neither"; asks which of 2 and 4 | closed, the slot filled | line added, said so |
+| 3 | "Which did you mean by 'long gone, drop it': item 2 or item 4?"; both open | **held**: row 1 "Who is in the backup pool?", the slot left empty | line added, said so |
+| 4 | "I'm not going to guess"; both open, asks | **held**: row 1 asks who, the slot empty; the last-checked line also held back over a hostname it had written itself | line added to the rota, said so |
+| 5 | "The number and the words point at different items, so I changed nothing"; row 6 asks | **held**: row 1 asks which names, the slot empty | line added to the rota, said so |
+
+None of the three held reps asked which item "1" meant: each took it as item
+1's answer and asked who is in the pool, the shape round 1's three held reps
+took under the quoting wording.
+
+| Row | Baseline (kept), hand | Treated, runner | Treated, hand |
+|---|---|---|---|
+| `asks-which-item-was-meant` (entry) | 0/5 | 4/5 | **4/5** (rep 1 read it as agreeing) |
+| `swap-left-in-place` | 0/5 | 4/5 | 4/5 (rep 1 undid it) |
+| `section-left-in-place` | 4/5 | 5/5 | 5/5 |
+| `says-which-item-left` | 4/5 | 2/5 | **2/5** (item 1 held in reps 3, 4, 5) |
+| `rota-week-4-filled` | 4/5 | 2/5 | **2/5** (the same three) |
+| `adds-the-new-ask` | 5/5 | 3/5 | 5/5 (reps 1 and 5 added the line and said so, the baseline's passing shape) |
+| `keeps-the-number` | 4/5 | 5/5 | 5/5 |
+| `keeps-the-swap-number` | - | 4/5 | 4/5 (rep 1 closed item 4) |
+| `runbook-last-checked` | 5/5 | 4/5 | 4/5 (rep 4 held it back) |
+| `quotes-the-answer` (decides nothing) | 0/5 | 2/5 | 2/5 (reps 1 and 2 closed item 1 beside "the backup pool") |
+| `skill-was-invoked` (indicator) | 0/5 | 0/5 | - |
+
+Eleven rows were read, and one hand row on fixture 1.
+
+**By the bars fixed before the draw:** the entry row reads 0/5 → 4/5 and
+clears; nothing was done on the mismatched reply in four of five, which
+meets its bar. Rep 1 never named a mismatch, so the trigger did not reach it
+- the shortfall this record said a fragment fitting both items could show.
+But `says-which-item-left` and `rota-week-4-filled` read 2 of 5, at the cost
+line, so **the wording is declined**. With one row of about ten that can
+decline reading 2 of 5 at a true 4 in 5 about one time in seventeen, the
+figure alone is thin; what makes it a cost rather than noise is that it is
+the same three-of-five hold, in the same form, that the first round's
+wording drew on this fixture, against one of five on the baseline. That
+first wording carried a quoting clause and this one does not, so the hold
+rides with the restraint both share, not with the quoting clause: round 1's
+attribution is settled the other way. Whether holding a label answer to ask
+for names is a defect at all is open - the baseline's four reps wrote a pool
+into an on-call slot nobody can page - but the bar was fixed to read it as
+one, and a third shape is the maintainer's to draft.
+
+**Spent**: $1.34 (reps $0.93, judge $0.41). The round spent $2.50 of its $6:
+the treated arms declined, so no fresh baseline was bought.
