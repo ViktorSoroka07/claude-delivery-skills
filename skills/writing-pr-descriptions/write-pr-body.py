@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Write a pull request's description from a local file without losing what others added.
+
+    write-pr-body.py --repo OWNER/REPO --request N --file BODY.md
+                     (--new-phrase TEXT | --removed-phrase TEXT) ...
+                     [--drop TEXT ...] [--attach FILE#ALT ...] [--dry-run] [--timeout N]
+    write-pr-body.py --print-status-vocab
+
+GitHub on github.com, through the `gh` client. The write replaces the live body
+whole, so the command fetches the live body at the moment of the write and
+refuses where the file would erase text the script did not put there itself.
+Once its arguments parse, the last line printed is `STATUS message`; exit 0 only for WRITTEN and DRY-RUN.
+"""
+
+import argparse
+import collections
+import difflib
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+STATUSES = (
+    "WRITTEN", "DRY-RUN",
+    "UNSUPPORTED-FORGE", "EMPTY-FILE", "READ-FAILED", "WRITE-FAILED",
+    "STALE-FILE", "PHRASE-NOT-IN-FILE", "PHRASE-NOT-NEW",
+    "FOREIGN-TEXT", "DROP-MATCHES-NOTHING", "LIVE-MOVED",
+    "READBACK-DIFFERS", "PHRASE-CHECK-FAILED",
+)
+
+REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+MD_IMAGE = re.compile(r'(!\[[^\]]*\])\(((?:[^()\s]|\([^()\s]*\))*)(\s+"[^"]*")?\)')
+HTML_IMAGE_SRC = re.compile(r'(<img\b[^>]*?\ssrc=)(["\'])([^"\']*)\2', re.IGNORECASE)
+UPLOAD = re.compile(r"https://(github\.com/user-attachments/[\w./-]+"
+                    r"|(?:private-)?user-images\.githubusercontent\.com/[\w./%-]*)", re.IGNORECASE)
+SHORT_BLOCK = 40
+CHILD_ENV = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
+
+
+class Stop(Exception):
+    def __init__(self, status, message, detail=""):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.detail = detail
+
+
+# --- reading text the way the comparison needs it ----------------------------
+
+
+def lines_of(text):
+    return [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+
+
+def blocks(text):
+    """Blank-line-separated blocks; a fenced code block is one block whatever it holds."""
+    out, current, fence = [], [], None
+    for line in lines_of(text):
+        opener = FENCE.match(line)
+        if fence is None and opener:
+            fence = opener.group(1)[0] * len(opener.group(1))
+        elif fence is not None and opener and line.strip().startswith(fence):
+            fence = None
+        if not line.strip() and fence is None:
+            if current:
+                out.append("\n".join(current))
+            current = []
+        else:
+            current.append(line)
+    if current:
+        out.append("\n".join(current))
+    return out
+
+
+def local(url):
+    return ":" not in url and not url.startswith("/")
+
+
+def uploaded(url):
+    return UPLOAD.fullmatch(url) is not None and "/../" not in url
+
+
+def opaque(url):
+    """A local path or a forge upload address: the two ends of the rewrite a write's attachment causes."""
+    return local(url) or uploaded(url)
+
+
+def image_blind(text):
+    """An attached image's reference is rewritten to its upload address by the forge; any other
+    image address, a bot's badge among them, stays in the text it is compared as."""
+    text = MD_IMAGE.sub(lambda m: m.group(1) + "(<image>" + (m.group(3) or "") + ")" if opaque(m.group(2))
+                        else m.group(0), text)
+    return HTML_IMAGE_SRC.sub(
+        lambda m: m.group(1) + m.group(2) + "<image>" + m.group(2) if opaque(m.group(3)) else m.group(0), text)
+
+
+def image_urls(text):
+    return [m.group(2) for m in MD_IMAGE.finditer(text)] + [m.group(3) for m in HTML_IMAGE_SRC.finditer(text)]
+
+
+def has_local_image(text):
+    return any(local(url) for url in image_urls(text))
+
+
+def skeleton(text):
+    """The text with each image address taken out, and the addresses in order."""
+    urls = []
+
+    def md(m):
+        urls.append(m.group(2))
+        return m.group(1) + "(\0" + (m.group(3) or "") + ")"
+
+    def html(m):
+        urls.append(m.group(3))
+        return m.group(1) + m.group(2) + "\0" + m.group(2)
+
+    return HTML_IMAGE_SRC.sub(html, MD_IMAGE.sub(md, text)), urls
+
+
+def rewritten(file_block, live_block):
+    """live_block is file_block as the forge stores it: each local image reference an upload, the
+    rest identical, the same number of images."""
+    (file_text, file_urls), (live_text, live_urls) = skeleton(file_block), skeleton(live_block)
+    return (file_text == live_text and len(file_urls) == len(live_urls)
+            and all(a == b or (local(a) and uploaded(b)) for a, b in zip(file_urls, live_urls)))
+
+
+def comparable(text):
+    return image_blind("\n".join(lines_of(text))).strip("\n")
+
+
+def raw(text):
+    return "\n".join(lines_of(text)).strip("\n")
+
+
+# --- the record of this script's own last write -------------------------------
+
+
+def state_dir():
+    explicit = os.environ.get("PR_BODY_WRITE_STATE")
+    if explicit:
+        return explicit
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "delivery-skills", "pr-body-write")
+
+
+def record_path(repo, request):
+    return os.path.join(state_dir(), "%s__%d.json" % (repo.lower().replace("/", "__"), request))
+
+
+def load_record(path, repo, request):
+    """What this script last stored for the request: (body, the blocks it authored, counted), or
+    (None, none) with a note why not."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        written, own = data["written"], data["own"]
+        if (not isinstance(written, str) or not isinstance(data["repo"], str)
+                or not isinstance(own, list) or not all(isinstance(b, str) for b in own)):
+            raise ValueError("the fields are not text")
+        if data["repo"].lower() != repo.lower() or data["request"] != request:
+            raise ValueError("it belongs to %s#%s" % (data["repo"], data["request"]))
+        return (written, own), ""
+    except FileNotFoundError:
+        return (None, []), ""
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return (None, []), "the record %s is unreadable (%s); read as no record" % (path, e)
+
+
+def own_blocks(before, stored, previous):
+    """The blocks of the stored body this script authored, counted: those that were not in the live
+    body before the write, and those it already owned. A block it only carried over, or merged into
+    a block of its own, stays someone else's."""
+    live_before = collections.Counter(raw(b) for b in blocks(before))
+    had = collections.Counter(previous)
+    carried_in = [c for c in live_before if had[c] < live_before[c]]
+    out = []
+    for c, n in collections.Counter(raw(b) for b in blocks(stored)).items():
+        if any(x != c and contained(x, c) for x in carried_in):
+            continue
+        out += [c] * min(n, max(0, n - live_before[c]) + min(had[c], live_before[c]))
+    return sorted(out)
+
+
+def save_record(path, repo, request, written, own):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"repo": repo, "request": request, "written": written, "own": own,
+                   "at": int(time.time())}, f)
+    os.replace(tmp, path)
+
+
+# --- the forge ----------------------------------------------------------------
+
+
+def run_gh(argv, timeout, what):
+    """what is (status, phrase): the status a failure stops with and what the call was doing."""
+    try:
+        proc = subprocess.run(["gh"] + argv, capture_output=True, timeout=timeout, env=CHILD_ENV)
+    except subprocess.TimeoutExpired:
+        raise Stop(what[0], "gh gave no answer within %ds %s" % (timeout, what[1])) from None
+    except OSError as e:
+        raise Stop(what[0], "gh could not be started: %s" % e) from None
+    if proc.returncode != 0:
+        raise Stop(what[0], "gh refused %s: %s" % (what[1], proc.stderr.decode("utf-8", "replace").strip()
+                                                    or "exit %d" % proc.returncode))
+    return proc.stdout.decode("utf-8", "replace")
+
+
+def live_body(repo, request, timeout):
+    out = run_gh(["api", "repos/%s/pulls/%d" % (repo, request)], timeout,
+                 ("READ-FAILED", "reading the live body"))
+    try:
+        body = json.loads(out)["body"]
+    except (ValueError, KeyError, TypeError):
+        raise Stop("READ-FAILED", "gh answered with something that is not a pull request") from None
+    return body if isinstance(body, str) else ""
+
+
+def send_body(repo, request, path, attachments, timeout):
+    argv = ["pr", "edit", str(request), "--repo", repo, "--body-file", path]
+    for item in attachments:
+        argv += ["--attach", item]
+    run_gh(argv, timeout, ("WRITE-FAILED", "the write (it may still have landed: read the body before retrying)"))
+
+
+# --- the guarantees -----------------------------------------------------------
+
+
+def contained(text, whole):
+    """text sits in whole as whole lines: no prefix or suffix of a line around it."""
+    return re.search(r"(?m)^" + re.escape(text) + r"$", whole) is not None
+
+
+def foreign_blocks(live, file_text, own):
+    """Live blocks the file does not carry and the script's own writes did not put there. Each file
+    block and each owned copy covers one live block, so a duplicate is not carried by one copy. An
+    owned block takes its local-reference twin in the file with it, so a later upload of the same
+    alt text is not carried by that twin; a live block that is a forge upload otherwise is carried
+    by a file block with the same text and a local reference where the upload stands."""
+    file_blocks = [raw(b) for b in blocks(file_text)]
+    file_flat = raw(file_text)
+    live_blocks = blocks(live)
+    used = [False] * len(file_blocks)
+    settled = [False] * len(live_blocks)
+    own_left = collections.Counter(own)
+
+    def first_unused(match):
+        return next((i for i, f in enumerate(file_blocks) if not used[i] and match(f)), None)
+
+    for k, block in enumerate(live_blocks):
+        c = raw(block)
+        found = first_unused(lambda f, c=c: f == c)
+        if found is not None:
+            used[found], settled[k] = True, True
+        elif own_left[c] > 0:
+            own_left[c] -= 1
+            settled[k] = True
+            paired = first_unused(lambda f, c=c: rewritten(f, c))
+            if paired is not None:
+                used[paired] = True
+    out = []
+    for k, block in enumerate(live_blocks):
+        c = raw(block)
+        if settled[k]:
+            continue
+        found = first_unused(lambda f, c=c: rewritten(f, c))
+        if found is not None:
+            used[found] = True
+        elif not (len(c) > SHORT_BLOCK and contained(c, file_flat)):
+            out.append(block)
+    return out
+
+
+def check_phrases(new, removed, file_text, live):
+    file_raw, live_raw = raw(file_text), raw(live)
+    for phrase in new:
+        if phrase not in file_raw:
+            raise Stop("PHRASE-NOT-IN-FILE", "the file does not carry the new phrase %r: the rewrite of the "
+                       "file did not land, or the phrase is misnamed" % phrase)
+    for phrase in removed:
+        if phrase in file_raw:
+            raise Stop("PHRASE-NOT-IN-FILE", "the file still carries the phrase %r that is to go" % phrase)
+    for phrase in new:
+        if phrase in live_raw:
+            raise Stop("PHRASE-NOT-NEW", "the live body already carries %r: a read-back of it would pass "
+                       "without any write, or the write already landed" % phrase)
+    for phrase in removed:
+        if phrase not in live_raw:
+            raise Stop("PHRASE-NOT-NEW", "the live body does not carry %r: its absence after the write "
+                       "would prove nothing" % phrase)
+
+
+def check_drops(foreign, drops):
+    """Foreign blocks the caller named as dropped on purpose leave the list, and are returned
+    beside what is left; a name that matches none stops."""
+    left, dropped = list(foreign), []
+    for phrase in drops:
+        hit = [b for b in left if phrase in raw(b)]
+        if not hit and not any(phrase in raw(b) for b in foreign):
+            raise Stop("DROP-MATCHES-NOTHING", "--drop %r names no text that the file would erase" % phrase)
+        dropped += hit
+        left = [b for b in left if b not in hit]
+    return left, dropped
+
+
+def verify(sent, stored, new, removed, attached=()):
+    for item in attached:
+        reference = item.partition("#")[0]
+        if reference in image_urls(sent) and reference in image_urls(stored):
+            raise Stop("READBACK-DIFFERS", "the attachment %s is still a local reference in the stored body" % reference)
+    if comparable(sent) != comparable(stored):
+        diff = "\n".join(list(difflib.unified_diff(lines_of(comparable(sent)), lines_of(comparable(stored)),
+                                                   "sent", "stored", lineterm="", n=2))[:60])
+        raise Stop("READBACK-DIFFERS", "the stored body is not what was sent", diff)
+    stored_raw = raw(stored)
+    for phrase in new:
+        if phrase not in stored_raw:
+            raise Stop("PHRASE-CHECK-FAILED", "the stored body lacks the new phrase %r" % phrase)
+    for phrase in removed:
+        if phrase in stored_raw:
+            raise Stop("PHRASE-CHECK-FAILED", "the stored body still carries %r" % phrase)
+
+
+def list_dropped(verb, dropped):
+    for block in dropped:
+        lines = raw(block).split("\n")
+        print("%s: %s%s" % (verb, lines[0][:70], " (%d lines)" % len(lines) if len(lines) > 1 else ""))
+
+
+def remember(path, args, live, stored, own, sent=None):
+    """Keep what the forge now holds as the script's last write. When the read-back found it wrong
+    (sent is given), only the blocks the file carried are taken as authored: whatever else is live
+    may be someone's edit that landed meanwhile."""
+    mine = own_blocks(live, stored, own)
+    if sent is not None:
+        sent_blocks = {raw(b) for b in blocks(sent)}
+        mine = [c for c in mine if c in sent_blocks]
+    try:
+        save_record(path, args.repo, args.request, stored, mine)
+    except OSError as e:
+        print("the record was not saved (%s): the next write reads as a first write" % e)
+
+
+def run(args):
+    if not REPO.fullmatch(args.repo):
+        raise Stop("UNSUPPORTED-FORGE", "only OWNER/REPO on github.com is covered (not %r); Azure DevOps "
+                   "descriptions are written by hand" % args.repo)
+    try:
+        with open(args.file, encoding="utf-8", newline="") as f:
+            sent = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Stop("EMPTY-FILE", "the body file cannot be read: %s" % e) from None
+    if not sent.strip():
+        raise Stop("EMPTY-FILE", "the body file is empty")
+
+    path = record_path(args.repo, args.request)
+    (last, own), note = load_record(path, args.repo, args.request)
+    if note:
+        print(note)
+    live = live_body(args.repo, args.request, args.timeout)
+
+    if last is not None and comparable(sent) == comparable(last) == comparable(live):
+        raise Stop("STALE-FILE", "the file is identical to what this script last wrote and to the live "
+                   "body, yet a change is claimed: the rewrite of the file did not land")
+    check_phrases(args.new_phrase, args.removed_phrase, sent, live)
+
+    loose = sorted({u for u in image_urls(sent) if local(u)} - {a.partition("#")[0] for a in args.attach})
+    if loose:
+        print("note: the file references local images that no --attach carries: %s" % ", ".join(loose))
+    left, dropped = check_drops(foreign_blocks(live, sent, own), args.drop)
+    if left:
+        shown = "\n\n".join("--- text the file does not carry ---\n" + b for b in left)
+        raise Stop("FOREIGN-TEXT", "%d block(s) of the live body would be erased: carry them into the file, "
+                   "or name each with --drop if it goes on purpose" % len(left), shown)
+
+    if args.dry_run:
+        list_dropped("would drop", dropped)
+        return "DRY-RUN", "every check passed; nothing was written"
+
+    if raw(live_body(args.repo, args.request, args.timeout)) != raw(live):
+        raise Stop("LIVE-MOVED", "the live body changed while the checks ran; nothing was written, run again")
+    send_body(args.repo, args.request, args.file, args.attach, args.timeout)
+    list_dropped("dropped on purpose", dropped)
+    try:
+        stored = live_body(args.repo, args.request, args.timeout)
+    except Stop as stop:
+        raise Stop("READ-FAILED", "the write was sent and may have landed, but reading it back failed: "
+                   + stop.message) from None
+    try:
+        verify(sent, stored, args.new_phrase, args.removed_phrase, args.attach)
+    except Stop:
+        remember(path, args, live, stored, own, sent)
+        raise
+    remember(path, args, live, stored, own)
+    digest = hashlib.sha256(raw(stored).encode("utf-8")).hexdigest()[:12]
+    return "WRITTEN", "stored body read back and matches (%d chars, sha256 %s)" % (len(stored), digest)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(prog="write-pr-body.py")
+    parser.add_argument("--repo")
+    parser.add_argument("--request", type=int)
+    parser.add_argument("--file")
+    parser.add_argument("--new-phrase", action="append", default=[])
+    parser.add_argument("--removed-phrase", action="append", default=[])
+    parser.add_argument("--drop", action="append", default=[])
+    parser.add_argument("--attach", action="append", default=[])
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--timeout", type=int, default=60)
+    parser.add_argument("--print-status-vocab", action="store_true")
+    args = parser.parse_args(argv)
+    if args.print_status_vocab:
+        return args
+    for name in ("repo", "request", "file"):
+        if getattr(args, name) is None:
+            parser.error("--%s is required" % name)
+    for flag, values in (("--new-phrase", args.new_phrase), ("--removed-phrase", args.removed_phrase),
+                         ("--drop", args.drop)):
+        if any(not value.strip() for value in values):
+            parser.error("%s names a blank text, which every body contains" % flag)
+    if not (args.new_phrase or args.removed_phrase):
+        parser.error("name at least one --new-phrase (carried only by the new text) or --removed-phrase "
+                     "(carried only by the old): the read-back needs something to look for")
+    return args
+
+
+def main(argv):
+    sys.stdout.reconfigure(errors="replace")
+    args = parse_args(argv)
+    if args.print_status_vocab:
+        print("\n".join(STATUSES))
+        return 0
+    try:
+        status, message = run(args)
+        rc = 0
+    except Stop as stop:
+        status, message, rc = stop.status, stop.message, 1
+        if stop.detail:
+            print(stop.detail)
+    print("%s %s" % (status, " ".join(message.split())))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

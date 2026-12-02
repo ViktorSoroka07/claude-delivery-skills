@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""A GitHub stand-in for write-pr-body.py's suite: the two `gh` forms the script uses.
+
+Installed on PATH as a `gh` shim that execs this file. Every call loads
+$FAKE_GH_DIR/model.json, answers the way the real client does, saves the model
+and appends the argument list and two environment values to calls.jsonl. The
+model is {"requests": {"owner/repo#N": {"body": text}}, "faults": {...}}.
+
+Faults (model["faults"]), each read where the forge would misbehave:
+  fail_read      `gh api` exits non-zero
+  late_text      {"read": N, "append": TEXT}: the Nth `gh api` read finds TEXT appended to the body first
+  fail_read_from {"read": N}: every `gh api` read from the Nth on exits non-zero
+  fail_write     `gh pr edit` exits non-zero without storing anything, with a three-line message
+  no_body_key    `gh api` answers without a "body" key at all
+  drop_write     `gh pr edit` reports success and stores nothing
+  alter_body     the stored body has its first "stored-as-sent" replaced by "stored-altered"
+  newline        the stored body gets one trailing newline
+  upload_images  an attached image's local reference is rewritten to its upload address
+  keep_old_image every image in the stored body is swapped for the body's previous upload
+"""
+
+import json
+import os
+import re
+import sys
+import zlib
+
+
+def model_path():
+    return os.path.join(os.environ["FAKE_GH_DIR"], "model.json")
+
+
+def load():
+    with open(model_path(), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(model):
+    tmp = model_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(model, f, indent=1)
+    os.replace(tmp, model_path())
+
+
+def log(argv):
+    entry = {"argv": argv, "prompt_disabled": os.environ.get("GH_PROMPT_DISABLED"),
+             "home": os.environ.get("HOME")}
+    with open(os.path.join(os.environ["FAKE_GH_DIR"], "calls.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
+def fail(message):
+    sys.stderr.write(message + "\n")
+    return 1
+
+
+def api(model, argv):
+    reads = model.setdefault("reads", 0) + 1
+    model["reads"] = reads
+    late = model["faults"].get("late_text")
+    if late and late["read"] == reads:
+        for request in model["requests"].values():
+            request["body"] += late["append"]
+    save(model)
+    from_read = model["faults"].get("fail_read_from")
+    if model["faults"].get("fail_read") or (from_read and reads >= from_read["read"]):
+        return fail("gh: HTTP 502")
+    match = re.fullmatch(r"repos/([^/]+/[^/]+)/pulls/(\d+)", argv[0]) if argv else None
+    if not match:
+        return fail("gh: not a route the stand-in serves: %r" % argv)
+    request = model["requests"].get("%s#%s" % (match.group(1).lower(), match.group(2)))
+    if request is None:
+        return fail("gh: HTTP 404")
+    answer = {"number": int(match.group(2)), "state": "open", "body": request["body"]}
+    if model["faults"].get("no_body_key"):
+        del answer["body"]
+    print(json.dumps(answer))
+    return 0
+
+
+def edit(model, argv):
+    if not argv or not argv[0].isdigit():
+        return fail("gh: pr edit needs a number")
+    number, repo, body_file, attach = argv[0], None, None, []
+    rest = argv[1:]
+    while rest:
+        flag, value = rest[0], rest[1] if len(rest) > 1 else None
+        if flag == "--repo":
+            repo = value
+        elif flag in ("--body-file", "-F"):
+            body_file = value
+        elif flag == "--attach":
+            attach.append(value)
+        else:
+            return fail("gh: unknown flag %s" % flag)
+        rest = rest[2:]
+    request = model["requests"].get("%s#%s" % (repo.lower(), number))
+    if request is None:
+        return fail("gh: HTTP 404")
+    faults = model["faults"]
+    if faults.get("fail_write"):
+        return fail("gh: GraphQL: Something broke (updatePullRequest)\nrequest id: ABCD:1234\nplease retry later")
+    with open(body_file, encoding="utf-8", newline="") as f:
+        body = f.read()
+    for item in attach:
+        path = item.partition("#")[0]
+        name = os.path.basename(path)
+        if not os.path.exists(os.path.join(os.path.dirname(body_file), path)) and not os.path.exists(path):
+            return fail("gh: cannot read attachment %s" % path)
+        if faults.get("upload_images"):
+            upload = "https://github.com/user-attachments/assets/%s" % zlib.crc32(name.encode())
+            body = re.sub(r"!\[([^\]]*)\]\(\./%s\)" % re.escape(name),
+                          lambda m, upload=upload: "![%s](%s)" % (m.group(1), upload), body)
+            body = re.sub(r'(<img\b[^>]*\ssrc=")\./%s(")' % re.escape(name),
+                          lambda m, upload=upload: m.group(1) + upload + m.group(2), body)
+    if faults.get("keep_old_image"):
+        body = re.sub(r"!\[([^\]]*)\]\([^)]*\)",
+                      lambda m: "![%s](https://github.com/user-attachments/assets/old-asset-7)" % m.group(1), body)
+    if faults.get("alter_body"):
+        body = body.replace("stored-as-sent", "stored-altered", 1)
+    if faults.get("newline"):
+        body += "\n"
+    if not faults.get("drop_write"):
+        request["body"] = body
+    save(model)
+    print("https://github.com/%s/pull/%s" % (repo, number))
+    return 0
+
+
+def main(argv):
+    model = load()
+    log(argv)
+    if argv[:1] == ["api"]:
+        return api(model, argv[1:])
+    if argv[:2] == ["pr", "edit"]:
+        return edit(model, argv[2:])
+    return fail("gh: the stand-in serves `api` and `pr edit` only, got %r" % argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

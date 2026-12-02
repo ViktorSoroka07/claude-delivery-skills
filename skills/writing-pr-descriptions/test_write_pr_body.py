@@ -1,0 +1,591 @@
+#!/usr/bin/env python3
+"""Fixture suite for write-pr-body.py, run against fake_gh.py.
+
+    python3 test_write_pr_body.py           # every test, and the vocabulary check
+    python3 test_write_pr_body.py NAME ...  # the named tests only ("vocabulary" names the check)
+
+Prints one PASS or FAIL line per named assertion; mutate_write_pr_body.py reads
+those lines. WRITE_PR_BODY_SCRIPT names the script under test (default: the
+sibling), which is how the mutation sweep tests a scratch copy.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get("WRITE_PR_BODY_SCRIPT", os.path.join(HERE, "write-pr-body.py"))
+FORGE = os.path.join(HERE, "fake_gh.py")
+REPO = "owner/repo"
+
+EXPECTED_VOCAB = [
+    "WRITTEN", "DRY-RUN", "UNSUPPORTED-FORGE", "EMPTY-FILE", "READ-FAILED", "WRITE-FAILED",
+    "STALE-FILE", "PHRASE-NOT-IN-FILE", "PHRASE-NOT-NEW", "FOREIGN-TEXT", "DROP-MATCHES-NOTHING",
+    "LIVE-MOVED", "READBACK-DIFFERS", "PHRASE-CHECK-FAILED",
+]
+
+BOT = "<!-- bot:start -->\n## Release notes\n\n```\nnotes with a\n\nblank line inside\n```\n<!-- bot:end -->"
+CREATED = []
+SEEN = set()
+FAILURES = []
+
+
+def check(label, ok, detail=""):
+    print("%s %s" % ("PASS" if ok else "FAIL", label))
+    if not ok:
+        FAILURES.append(label)
+        if detail:
+            print("  " + detail.replace("\n", "\n  "))
+
+
+class Fixture:
+    def __init__(self, live="", request=1, faults=None):
+        self.root = tempfile.mkdtemp(prefix="write-pr-body-")
+        CREATED.append(self.root)
+        self.bin = os.path.join(self.root, "bin")
+        self.home = os.path.join(self.root, "home")
+        self.state = os.path.join(self.root, "state")
+        self.forge = os.path.join(self.root, "forge")
+        for d in (self.bin, self.home, self.state, self.forge, os.path.join(self.root, "tmp")):
+            os.makedirs(d)
+        shim = os.path.join(self.bin, "gh")
+        with open(shim, "w") as f:
+            f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, FORGE))
+        os.chmod(shim, 0o755)
+        self.request = request
+        self.save({"requests": {"%s#%d" % (REPO, request): {"body": live}}, "faults": faults or {}})
+
+    @property
+    def env(self):
+        return {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.home,
+                "XDG_STATE_HOME": os.path.join(self.root, "xdg"),
+                "PR_BODY_WRITE_STATE": self.state, "FAKE_GH_DIR": self.forge,
+                "TMPDIR": os.path.join(self.root, "tmp")}
+
+    def load(self):
+        with open(os.path.join(self.forge, "model.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def save(self, model):
+        with open(os.path.join(self.forge, "model.json"), "w", encoding="utf-8") as f:
+            json.dump(model, f)
+
+    def live(self, request=None):
+        return self.load()["requests"]["%s#%d" % (REPO, request or self.request)]["body"]
+
+    def set_live(self, text, request=None):
+        model = self.load()
+        model["requests"]["%s#%d" % (REPO, request or self.request)] = {"body": text}
+        self.save(model)
+
+    def calls(self):
+        try:
+            with open(os.path.join(self.forge, "calls.jsonl"), encoding="utf-8") as f:
+                return [json.loads(line) for line in f]
+        except FileNotFoundError:
+            return []
+
+    def edits(self):
+        return [c for c in self.calls() if c["argv"][:2] == ["pr", "edit"]]
+
+    def file(self, text, name="body.md"):
+        path = os.path.join(self.root, name)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        return path
+
+    def run(self, path, *flags, repo=REPO, request=None):
+        argv = [sys.executable, SCRIPT, "--repo", repo, "--request", str(request or self.request),
+                "--file", path] + list(flags)
+        proc = subprocess.run(argv, capture_output=True, env=self.env, timeout=120)
+        out = proc.stdout.decode("utf-8", "replace")
+        status = out.strip().splitlines()[-1].split(" ", 1)[0] if out.strip() else ""
+        SEEN.add(status)
+        return proc.returncode, out, status
+
+    def state_files(self):
+        return sorted(os.listdir(self.state))
+
+
+def refused(label, fx, status, got, edits_before=0):
+    rc, out, seen = got
+    check("%s: stops %s" % (label, status), seen == status and rc == 1, out)
+    check("%s: no write reached the stand-in" % label, len(fx.edits()) == edits_before)
+
+
+# --- the tests ----------------------------------------------------------------
+
+
+def test_first_write():
+    fx = Fixture(live="")
+    path = fx.file("# Title\n\nNEW1 the new behaviour.\n")
+    rc, out, status = fx.run(path, "--new-phrase", "NEW1")
+    check("a first write onto an empty body: written", status == "WRITTEN" and rc == 0, out)
+    check("a first write: the stored body is the file", fx.live().strip() == "# Title\n\nNEW1 the new behaviour.", fx.live())
+    check("a first write: the record is saved", len(fx.state_files()) == 1)
+    check("a first write: the client is told never to prompt", fx.calls()[-1]["prompt_disabled"] == "1")
+
+    fx = Fixture(live="The author's own first draft.\n\nCloses #5")
+    path = fx.file("Rewritten.\n\nNEW1 here.\n")
+    got = fx.run(path, "--new-phrase", "NEW1")
+    refused("a first write over text the file does not carry", fx, "FOREIGN-TEXT", got)
+    check("a first write over foreign text: the text is printed", "The author's own first draft." in got[1] and "Closes #5" in got[1], got[1])
+    check("a first write over foreign text: no record is saved", fx.state_files() == [])
+    rc, out, status = fx.run(path, "--new-phrase", "NEW1", "--drop", "first draft", "--drop", "Closes #5")
+    check("a first write with each block named as dropped: written", status == "WRITTEN" and rc == 0, out)
+    check("a dropped block is gone from the stored body", "first draft" not in fx.live())
+
+
+def test_bot_section():
+    fx = Fixture(live="")
+    path = fx.file("Intro.\n\nNEW1 first.\n")
+    check("a bot's section: the first write lands", fx.run(path, "--new-phrase", "NEW1")[2] == "WRITTEN")
+    fx.set_live(fx.live() + "\n\n" + BOT)
+    stale = fx.file("Intro.\n\nNEW1 first.\n\nNEW2 second.\n", "stale.md")
+    got = fx.run(stale, "--new-phrase", "NEW2")
+    refused("a rewrite from a copy older than the bot's section", fx, "FOREIGN-TEXT", got, edits_before=1)
+    check("a bot's section: the whole fenced block is printed, blank line inside it", "notes with a\n\nblank line inside" in got[1], got[1])
+    check("a bot's section: the live body is untouched", "bot:end" in fx.live())
+    fresh = fx.file("Intro.\n\nNEW1 first.\n\nNEW2 second.\n\n" + BOT + "\n", "fresh.md")
+    rc, out, status = fx.run(fresh, "--new-phrase", "NEW2")
+    check("a bot's section carried into the file: written", status == "WRITTEN" and rc == 0, out)
+    check("a bot's section: its tail is byte-identical after the write", fx.live().rstrip("\n").endswith(BOT), fx.live())
+
+    fx.set_live(fx.live() + "\n\nA reviewer pasted this line.")
+    own = fx.file("Intro.\n\nNEW1 first.\n\nNEW2 second.\n\nNEW3 third.\n\n" + BOT + "\n", "own.md")
+    got = fx.run(own, "--new-phrase", "NEW3")
+    refused("a person's edit made after the last write", fx, "FOREIGN-TEXT", got, edits_before=2)
+    check("a person's edit: their line is printed", "A reviewer pasted this line." in got[1], got[1])
+
+
+def test_own_text_may_go():
+    fx = Fixture(live="")
+    check("own text: the first write lands", fx.run(fx.file("Keep.\n\nOLD1 to be rewritten.\n"), "--new-phrase", "OLD1")[2] == "WRITTEN")
+    rc, out, status = fx.run(fx.file("Keep.\n\nNEW2 replaces it.\n", "two.md"), "--new-phrase", "NEW2", "--removed-phrase", "OLD1")
+    check("a block this script wrote may be rewritten away without --drop", status == "WRITTEN" and rc == 0, out)
+    check("a removed phrase is gone from the stored body", "OLD1" not in fx.live() and "NEW2" in fx.live())
+
+
+def test_own_text_through_two_writes():
+    fx = Fixture(live="")
+    check("two writes: the first lands", fx.run(fx.file("Keep.\n\nOLD1 to be rewritten.\n"), "--new-phrase", "OLD1")[2] == "WRITTEN")
+    check("two writes: the second keeps the block", fx.run(fx.file("Keep.\n\nOLD1 to be rewritten.\n\nNEW2 added.\n", "two.md"), "--new-phrase", "NEW2")[2] == "WRITTEN")
+    rc, out, status = fx.run(fx.file("Keep.\n\nNEW3 replaced it.\n", "three.md"), "--new-phrase", "NEW3", "--removed-phrase", "OLD1")
+    check("a block this script wrote, carried through a second write, may still be rewritten away", status == "WRITTEN" and rc == 0, out)
+
+
+def test_stale_file():
+    fx = Fixture(live="")
+    path = fx.file("Intro.\n\nNEW1 first.\n")
+    check("a stale file: the first write lands", fx.run(path, "--new-phrase", "NEW1")[2] == "WRITTEN")
+    got = fx.run(path, "--new-phrase", "NEW2")
+    refused("a file identical to the last write, a change claimed", fx, "STALE-FILE", got, edits_before=1)
+    got = fx.run(fx.file("Intro.\r\n\r\nNEW1 first.\r\n", "crlf.md"), "--new-phrase", "NEW2")
+    refused("the same file with other line endings", fx, "STALE-FILE", got, edits_before=1)
+    got = fx.run(fx.file("Intro.\n\nNEW1 first.\n\nAnother section.\n", "other.md"), "--new-phrase", "NEW2")
+    refused("a changed file that lacks the claimed phrase", fx, "PHRASE-NOT-IN-FILE", got, edits_before=1)
+    got = fx.run(fx.file("Intro.\n\nNEW1 first.\n\nNEW2 here.\n", "kept.md"), "--removed-phrase", "NEW1")
+    refused("a removed phrase the file still carries", fx, "PHRASE-NOT-IN-FILE", got, edits_before=1)
+
+
+def test_phrase_must_discriminate():
+    fx = Fixture(live="Intro.\n\nNEW1 already live.")
+    got = fx.run(fx.file("Intro.\n\nNEW1 already live.\n\nMore.\n"), "--new-phrase", "NEW1")
+    refused("a new phrase the live body already carries", fx, "PHRASE-NOT-NEW", got)
+    fx = Fixture(live="Intro.")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--removed-phrase", "GONE9")
+    refused("a removed phrase the live body never carried", fx, "PHRASE-NOT-NEW", got)
+
+
+def test_readback():
+    fx = Fixture(live="", faults={"alter_body": True})
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 stored-as-sent here.\n"), "--new-phrase", "NEW1")
+    check("a stored body that differs from what was sent: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+    check("a read-back that differs: the difference is printed", "-NEW1 stored-as-sent" in out and "+NEW1 stored-altered" in out, out)
+    check("a read-back that differs: the body now live is kept as the record", len(fx.state_files()) == 1)
+    fx.save(dict(fx.load(), faults={}))
+    got = fx.run(fx.file("Intro.\n\nNEW2 next.\n", "next.md"), "--new-phrase", "NEW2")
+    check("after a read-back that differed, the block the forge altered is not taken as the script's own", got[2] == "FOREIGN-TEXT", got[1])
+
+    fx = Fixture(live="", faults={"late_text": {"read": 3, "append": "\n\nReviewer's late comment, long enough to matter."}})
+    got = fx.run(fx.file("Intro.\n\nNEW1 first.\n"), "--new-phrase", "NEW1")
+    check("a person's edit that lands before the read-back: stops READBACK-DIFFERS", got[2] == "READBACK-DIFFERS", got[1])
+    fx.save(dict(fx.load(), faults={}))
+    got = fx.run(fx.file("Intro.\n\nNEW1 first.\n\nNEW2 second.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("the retry after it, from a file that lacks the person's edit", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+    fx = Fixture(live="Their first block.\n\nTheir second block.", faults={"alter_body": True})
+    rc, out, status = fx.run(fx.file("Mine.\n\nNEW1 stored-as-sent here.\n"), "--new-phrase", "NEW1", "--drop", "first", "--drop", "second")
+    check("a write that landed and failed its read-back still lists what it dropped", status == "READBACK-DIFFERS" and "dropped on purpose: Their first block." in out, out)
+
+    fx = Fixture(live="Old body.", faults={"drop_write": True})
+    rc, out, status = fx.run(fx.file("Old body.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a write the forge reported done and did not store: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+
+    fx = Fixture(live="", faults={"upload_images": True})
+    shot = os.path.join(fx.root, "shot.png")
+    open(shot, "wb").write(b"png")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![the frame](./shot.png)\n\nNEW1 here.\n"), "--new-phrase", "NEW1",
+                             "--attach", "./shot.png#the frame")
+    check("an image reference the forge rewrote to its upload: written", status == "WRITTEN" and rc == 0, out)
+    check("an attached image: the upload address is stored", "user-attachments/assets/" in fx.live())
+    check("an attached image: the attach flag reached the client", fx.edits()[0]["argv"][-2:] == ["--attach", "./shot.png#the frame"])
+
+    fx = Fixture(live="", faults={"newline": True})
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 here."), "--new-phrase", "NEW1")
+    check("a trailing newline the forge appended: written", status == "WRITTEN" and rc == 0, out)
+
+    fx = Fixture(live="", faults={"upload_images": True})
+    open(os.path.join(fx.root, "shot.png"), "wb").write(b"png")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![f](./shot.png)\n"), "--new-phrase", "./shot.png", "--attach", "./shot.png#f")
+    check("a new phrase that was the rewritten reference: stops PHRASE-CHECK-FAILED", status == "PHRASE-CHECK-FAILED" and rc == 1, out)
+
+
+def test_removed_phrase_survives_the_comparison():
+    fx = Fixture(live="Intro.\n\n![a](https://github.com/user-attachments/assets/old-asset-7)",
+                 faults={"keep_old_image": True})
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./new.png)\n"), "--removed-phrase", "old-asset-7")
+    check("a removed phrase that the comparison cannot see still in the stored body: stops PHRASE-CHECK-FAILED",
+          status == "PHRASE-CHECK-FAILED" and rc == 1, out)
+
+
+def test_drop_names_nothing():
+    fx = Fixture(live="Their text.")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "no such text")
+    refused("--drop that matches nothing the file would erase", fx, "DROP-MATCHES-NOTHING", got)
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Their")
+    check("--drop naming the block, no other foreign text: written", got[2] == "WRITTEN", got[1])
+    fx = Fixture(live="Their text.\n\nA second block of theirs.")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Their text")
+    refused("--drop covering one of two foreign blocks", fx, "FOREIGN-TEXT", got)
+    check("--drop covering one of two: the uncovered block is printed", "A second block of theirs." in got[1] and "Their text." not in got[1], got[1])
+
+
+def test_dry_run():
+    fx = Fixture(live="")
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run")
+    check("--dry-run: every check passes and says so", status == "DRY-RUN" and rc == 0, out)
+    check("--dry-run: nothing is written and no record kept", fx.edits() == [] and fx.state_files() == [] and fx.live() == "")
+    fx = Fixture(live="Their text.")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run")
+    refused("--dry-run still refuses foreign text", fx, "FOREIGN-TEXT", got)
+    fx = Fixture(live="Their text.\n\n```\nfenced\n\nbot log\n```")
+    rc, out, status = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run", "--drop", "Their", "--drop", "bot log")
+    check("--dry-run lists what it would drop", status == "DRY-RUN" and "would drop: Their text." in out and "would drop: ``` (5 lines)" in out, out)
+
+
+def test_refusals_before_the_forge():
+    fx = Fixture(live="")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", repo="forge.example.invalid/org/proj/_git/repo")
+    check("a repository that is not OWNER/REPO: stops UNSUPPORTED-FORGE", got[2] == "UNSUPPORTED-FORGE" and got[0] == 1, got[1])
+    check("an unsupported forge: the client is never called", fx.calls() == [])
+    got = fx.run(fx.file("  \n\n"), "--new-phrase", "NEW1")
+    check("an empty body file: stops EMPTY-FILE", got[2] == "EMPTY-FILE" and got[0] == 1, got[1])
+    got = fx.run(os.path.join(fx.root, "absent.md"), "--new-phrase", "NEW1")
+    check("a body file that does not exist: stops EMPTY-FILE", got[2] == "EMPTY-FILE" and got[0] == 1, got[1])
+    check("an empty file: the client is never called", fx.calls() == [])
+    proc = subprocess.run([sys.executable, SCRIPT, "--repo", REPO, "--request", "1", "--file", fx.file("x")],
+                          capture_output=True, env=fx.env)
+    check("no phrase named: a usage error, nothing called", proc.returncode == 2 and fx.calls() == [])
+    for flag in ("--new-phrase", "--removed-phrase", "--drop"):
+        proc = subprocess.run([sys.executable, SCRIPT, "--repo", REPO, "--request", "1", "--file", fx.file("x"),
+                               "--new-phrase", "NEW1", flag, " "], capture_output=True, env=fx.env)
+        check("a blank %s: a usage error, nothing called" % flag, proc.returncode == 2 and fx.calls() == [])
+
+
+def test_forge_failures():
+    fx = Fixture(live="", faults={"fail_read": True})
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    refused("a live body that cannot be read", fx, "READ-FAILED", got)
+    fx = Fixture(live="", faults={"fail_write": True})
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a write the client refuses: stops WRITE-FAILED", got[2] == "WRITE-FAILED" and got[0] == 1, got[1])
+    check("a refused write: no record is saved", fx.state_files() == [])
+    fx = Fixture(live="")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", request=99)
+    check("a request the forge does not know: stops READ-FAILED", got[2] == "READ-FAILED", got[1])
+
+
+def test_records_are_per_request():
+    fx = Fixture(live="")
+    check("per request: the first write lands", fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")[2] == "WRITTEN")
+    model = fx.load()
+    model["requests"]["%s#2" % REPO] = {"body": "Intro.\n\nNEW1 here."}
+    fx.save(model)
+    got = fx.run(fx.file("Different.\n\nNEW7 here.\n", "two.md"), "--new-phrase", "NEW7", request=2)
+    check("another request's body is not exempted by this one's record", got[2] == "FOREIGN-TEXT", got[1])
+    check("records are kept apart per request", len(fx.state_files()) == 1)
+    fx.run(fx.file("Different.\n\nNEW7 here.\n", "two.md"), "--new-phrase", "NEW7", "--drop", "Intro", "--drop", "NEW1", request=2)
+    check("two requests keep two records", len(fx.state_files()) == 2, str(fx.state_files()))
+
+
+def test_what_counts_as_carried():
+    fx = Fixture(live="Intro.\n\nDone\n\n" + "x" * 41 + " a long distinct block of live text")
+    path = fx.file("Intro.\n\nStatus:\nDone\ndusted.\n\nNEW1 here.\n" + "x" * 41 + " a long distinct block of live text\nfolded in.\n")
+    got = fx.run(path, "--new-phrase", "NEW1")
+    check("a short live block is carried only as a whole block", got[2] == "FOREIGN-TEXT" and "Done" in got[1], got[1])
+    check("a long live block folded into a longer block is carried", "long distinct" not in got[1], got[1])
+
+    fx = Fixture(live="Intro.  \r\n\r\nSecond block,\r\nin two lines.\r\n")
+    got = fx.run(fx.file("Intro.\n\nSecond block,\nin two lines.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("line endings and trailing spaces do not make a block foreign", got[2] == "WRITTEN", got[1])
+
+    fx = Fixture(live="Intro.\n\n![frame](https://github.com/user-attachments/assets/123)\n")
+    got = fx.run(fx.file("Intro.\n\n![frame](./shot.png)\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("an uploaded image carried by its local reference is not foreign", got[2] == "WRITTEN", got[1])
+    fx = Fixture(live='Intro.\n\n<img src="https://github.com/user-attachments/assets/9" alt="a" width="100%">\n')
+    got = fx.run(fx.file('Intro.\n\n<img src="./a.png" alt="a" width="100%">\n\nNEW1 here.\n'), "--new-phrase", "NEW1")
+    check("an uploaded HTML image carried by its local reference is not foreign", got[2] == "WRITTEN", got[1])
+
+    fx = Fixture(live="Intro.\n\n![frame](https://example.invalid/other.png)\n\nBot line.")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a live image the file does not carry at all is foreign", got[2] == "FOREIGN-TEXT" and "other.png" in got[1], got[1])
+
+
+def test_duplicates_and_uploads():
+    mine = "Reviewer X note here."
+    fx = Fixture(live="")
+    check("duplicates: the first write lands", fx.run(fx.file("A1.\n\n" + mine + "\n"), "--new-phrase", "A1")[2] == "WRITTEN")
+    fx.set_live(fx.live() + "\n\n" + mine)
+    got = fx.run(fx.file("A1.\n\nA2.\n", "two.md"), "--new-phrase", "A2")
+    refused("a bot's copy of a block the script also wrote", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+    fx = Fixture(live="")
+    shot = "![Image](./a.png)"
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    check("a pasted screenshot: the first write lands with an upload", fx.run(fx.file("Intro.\n\n" + shot + "\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png#Image")[2] == "WRITTEN")
+    own_upload = fx.live()
+    fx.set_live(own_upload + "\n\n![Image](https://github.com/user-attachments/assets/REVIEWER-OWN)")
+    got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("a reviewer's pasted screenshot with the same alt text", fx, "FOREIGN-TEXT", got, edits_before=1)
+    fx.set_live(own_upload)
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "three.md"), "--new-phrase", "NEW2")
+    check("an upload this script wrote may be rewritten away", status == "WRITTEN" and rc == 0, out)
+
+    fx = Fixture(live="Their note, said twice.\n\nTheir note, said twice.")
+    got = fx.run(fx.file("Mine.\n\nTheir note, said twice.\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+    refused("two identical live blocks where the file carries one", fx, "FOREIGN-TEXT", got)
+
+    fx = Fixture(live="Intro.\n\nbot long line that is clearly longer than forty chars ok")
+    check("a merged block: the first write carries the bot's line inside a block of its own", fx.run(fx.file("bot long line that is clearly longer than forty chars ok\nmine line\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--drop", "Intro")[2] == "WRITTEN")
+    got = fx.run(fx.file("Other.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("the bot's line after it was merged into a block the script wrote", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
+def test_counted_own_blocks():
+    fx = Fixture(live="")
+    check("short duplicates: the first write lands", fx.run(fx.file("A.\n\n---\n\nB.\n\n---\n\nNEW1 a.\n"), "--new-phrase", "NEW1")[2] == "WRITTEN")
+    rc, out, status = fx.run(fx.file("A.\n\nB.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    check("two identical short blocks the script wrote may both go", status == "WRITTEN" and rc == 0, out)
+
+
+def test_mixed_image_blocks():
+    up = "https://github.com/user-attachments/assets/"
+    fx = Fixture(live="Intro.\n\n![a](%sA1) ![b](%sB1)" % (up, up))
+    got = fx.run(fx.file("Intro.\n\n![a](./a.png) ![b](./b.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("a block of two uploads carried by two local references", got[2] == "WRITTEN", got[1])
+    fx = Fixture(live="Intro.\n\n![a](%sA1) ![b](%sREVIEWER)" % (up, up))
+    got = fx.run(fx.file("Intro.\n\n![a](./a.png) ![b](%sB1)\n\nNEW1 x.\n" % up), "--new-phrase", "NEW1")
+    check("a block where a person replaced one upload the file carries verbatim: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
+
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    check("an image of the script's own: the first write lands", fx.run(fx.file("Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png#Image")[2] == "WRITTEN")
+    own = fx.live().split("\n\n")[1]
+    fx.set_live("Intro.\n\n![Image](%sREVIEWER)\n\n%s\n\nNEW1 a." % (up, own))
+    got = fx.run(fx.file("Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("a reviewer's image with the same alt text placed before the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+    fx = Fixture(live="")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./a.png)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("a local image with no attachment is named before the write", "no --attach carries: ./a.png" in out, out)
+
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "shot.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    rc, out, status = fx.run(fx.file('Intro.\n\n<img src="./shot.png" alt="f">\n\nNEW1 x.\n'), "--new-phrase", "NEW1", "--attach", "./shot.png#f")
+    check("an img tag's local reference the forge rewrote to its upload: written", status == "WRITTEN" and rc == 0, out)
+    check("an img tag: the upload address is stored", "user-attachments/assets/" in fx.live())
+
+    fx = Fixture(live="", faults={"alter_body": True})
+    rc, out, status = fx.run(fx.file("Intro.\n\n![cov](https://img.example.invalid/stored-as-sent.svg)\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("a badge address the forge altered: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+    fx = Fixture(live="", faults={"alter_body": True})
+    rc, out, status = fx.run(fx.file('Intro.\n\n<img src="https://img.example.invalid/stored-as-sent.svg" alt="c">\n\nNEW1 x.\n'), "--new-phrase", "NEW1")
+    check("an html badge address the forge altered: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "shot.png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    rc, out, status = fx.run(fx.file("Intro.\n\n![f](./shot.png)\n\nThe file `./shot.png` is the frame.\n\nNEW1 x.\n"),
+                             "--new-phrase", "NEW1", "--attach", "./shot.png#f")
+    check("an attachment's name left in prose or a code span is not a local reference", status == "WRITTEN" and rc == 0, out)
+
+
+def test_image_addresses():
+    fx = Fixture(live="Intro.\n\n![x](https://github.com/user-attachments/assets/1)")
+    got = fx.run(fx.file("Intro.\n\n![x](/shot.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+    check("a root-relative reference in the file is not a local attachment: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
+    got = fx.run(fx.file("Intro.\n\n![x](https://img.example.invalid/a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+    check("an upload is not carried by a reference to another host: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
+    fx = Fixture(live='Intro.\n\n<img data-src="https://x.invalid/a" src="https://github.com/user-attachments/assets/1" alt="a">')
+    got = fx.run(fx.file('Intro.\n\n<img data-src="https://x.invalid/a" src="./a.png" alt="a">\n\nNEW1 a.\n'), "--new-phrase", "NEW1")
+    check("an img tag's src is the attribute that is rewritten, not data-src", got[2] == "WRITTEN", got[1])
+    for label, a in (("data", "data:image/png;base64,AAA"), ("protocol-relative", "//evil.example/a.svg"),
+                     ("root-relative", "/a.png"), ("lookalike host", "https://notgithubusercontent.com/a"),
+                     ("raw host", "https://raw.githubusercontent.com/o/r/main/a.svg"),
+                     ("upload path with dots", "https://github.com/user-attachments/../evil/a")):
+        fx = Fixture(live="Intro.\n\n![x](%s)" % a)
+        got = fx.run(fx.file("Intro.\n\n![x](./x.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+        check("an image at a %s address that differs is text: stops FOREIGN-TEXT" % label, got[2] == "FOREIGN-TEXT", got[1])
+    fx = Fixture(live='Intro.\n\n![x](https://github.com/user-attachments/assets/1 "t1")')
+    got = fx.run(fx.file('Intro.\n\n![x](./x.png "t2")\n\nNEW1 a.\n'), "--new-phrase", "NEW1")
+    check("an upload whose title a person changed: stops FOREIGN-TEXT", got[2] == "FOREIGN-TEXT", got[1])
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a_(1).png"), "wb").write(b"png")
+    fx.save(dict(fx.load(), faults={"upload_images": True}))
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./a_(1).png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a_(1).png#a")
+    check("a file name with parentheses is one image reference", status == "WRITTEN" and rc == 0, out)
+    fx = Fixture(live="")
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./a.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png#a")
+    check("an attachment the forge left as a local reference: stops READBACK-DIFFERS", status == "READBACK-DIFFERS" and rc == 1, out)
+
+
+def test_carried_text_stays_protected():
+    fx = Fixture(live="Intro.\n\nCoverage bot: 87.5 percent of lines are covered by the suite.")
+    bot = "Coverage bot: 87.5 percent of lines are covered by the suite."
+    check("carried text: the first write carries the bot's block", fx.run(fx.file("Mine.\n\nNEW1 a.\n\n" + bot + "\n"), "--new-phrase", "NEW1", "--drop", "Intro")[2] == "WRITTEN")
+    got = fx.run(fx.file("Mine.\n\nNEW1 a.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("a block an earlier write only carried, left out of a later file", fx, "FOREIGN-TEXT", got, edits_before=1)
+    check("carried text: the live body keeps the block", bot in fx.live())
+    check("carried text: the bot's block is printed", bot in got[1], got[1])
+
+
+def test_drops_are_reported():
+    fx = Fixture(live="Their first block.\n\nTheir second block.")
+    rc, out, status = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "first", "--drop", "second")
+    check("dropped blocks are listed before the status", status == "WRITTEN" and "dropped on purpose: Their first block." in out
+          and "dropped on purpose: Their second block." in out, out)
+
+
+def test_live_body_moves():
+    fx = Fixture(live="", faults={"late_text": {"read": 2, "append": "Late reviewer line."}})
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    refused("a body that changes between the check and the write", fx, "LIVE-MOVED", got)
+    check("a body that moved: the late text is still live", fx.live() == "Late reviewer line.")
+    fx = Fixture(live="", faults={"fail_read_from": {"read": 3}})
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a read-back that cannot be read says the write may have landed", status == "READ-FAILED" and "may have landed" in out and len(fx.edits()) == 1, out)
+    fx = Fixture(live="", faults={"no_body_key": True})
+    refused("an answer with no body key", fx, "READ-FAILED", fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1"))
+
+
+def test_images_of_other_hosts_are_text():
+    for kind, live, file in (
+            ("badge", "Intro.\n\n![cov](https://img.example.invalid/coverage-91.svg)",
+             "Intro.\n\n![cov](./coverage.svg)\n\nNEW1 here.\n"),
+            ("html badge", 'Intro.\n\n<img src="https://img.example.invalid/c-91.svg" alt="c">',
+             'Intro.\n\n<img src="./c.svg" alt="c">\n\nNEW1 here.\n')):
+        fx = Fixture(live=live)
+        refused("a %s whose address a person changed" % kind, fx, "FOREIGN-TEXT", fx.run(fx.file(file), "--new-phrase", "NEW1"))
+
+
+def test_edges():
+    fx = Fixture(live="Intro.\n\nPreview: https://pr-12.example.invalid/app/1 is the current preview")
+    got = fx.run(fx.file("Intro.\n\nPreview: https://pr-12.example.invalid/app/1 is the current preview-old\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    refused("a long live line that is only the start of a file line", fx, "FOREIGN-TEXT", got)
+
+    fx = Fixture(live="")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", repo="owner/repo\n")
+    check("a repository name with a trailing newline: stops UNSUPPORTED-FORGE", got[2] == "UNSUPPORTED-FORGE", got[1])
+
+    fx = Fixture(live="", faults={"fail_write": True})
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a client error of three lines: the status is still the last line", got[2] == "WRITE-FAILED" and "request id: ABCD:1234" in got[1].splitlines()[-1], got[1])
+
+    fx = Fixture(live="")
+    path = fx.file("Intro.\n\nNEW1 here.\n")
+    fx.run(path, "--new-phrase", "NEW1")
+    fx.set_live("Someone replaced the whole description.")
+    got = fx.run(path, "--new-phrase", "NEW1")
+    check("an unchanged file over a body that was replaced is not called stale", got[2] != "STALE-FILE", got[1])
+
+    fx = Fixture(live="Their \ud800 text, with a lone surrogate.")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a live body that cannot be printed whole still ends in its status", got[2] == "FOREIGN-TEXT" and got[0] == 1, got[1])
+
+    fx = Fixture(live="")
+    fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW2", repo="Owner/Repo")
+    check("the same repository spelled in another case keeps its record", got[2] == "STALE-FILE", got[1])
+    fx = Fixture(live="")
+    fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    shutil.copy(os.path.join(fx.state, "owner__repo__1.json"), os.path.join(fx.state, "owner__repo__2.json"))
+    model = fx.load()
+    model["requests"]["%s#2" % REPO] = {"body": "Intro.\n\nNEW1 here."}
+    fx.save(model)
+    got = fx.run(fx.file("Other.\n\nNEW5 here.\n", "o.md"), "--new-phrase", "NEW5", request=2)
+    check("a record copied under another request's name is not trusted", got[2] == "FOREIGN-TEXT" and "belongs to" in got[1], got[1])
+
+
+def test_corrupt_record():
+    fx = Fixture(live="")
+    with open(os.path.join(fx.state, "owner__repo__1.json"), "w") as f:
+        f.write("{not json")
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("an unreadable record is read as no record, and says so", status == "WRITTEN" and "unreadable" in out, out)
+
+
+def vocabulary():
+    proc = subprocess.run([sys.executable, SCRIPT, "--print-status-vocab"], capture_output=True)
+    printed = proc.stdout.decode().split()
+    check("the status vocabulary matches the expected list", printed == EXPECTED_VOCAB, "\n".join(printed))
+
+
+def coverage():
+    missing = [s for s in EXPECTED_VOCAB if s not in SEEN]
+    check("every status in the vocabulary was produced by a fixture", not missing, ", ".join(missing))
+
+
+TESTS = [
+    ("first_write", test_first_write), ("bot_section", test_bot_section),
+    ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
+    ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),
+    ("removed_phrase_survives_the_comparison", test_removed_phrase_survives_the_comparison),
+    ("drop_names_nothing", test_drop_names_nothing), ("dry_run", test_dry_run),
+    ("refusals_before_the_forge", test_refusals_before_the_forge), ("forge_failures", test_forge_failures),
+    ("records_are_per_request", test_records_are_per_request),
+    ("what_counts_as_carried", test_what_counts_as_carried), ("corrupt_record", test_corrupt_record),
+    ("carried_text_stays_protected", test_carried_text_stays_protected),
+    ("duplicates_and_uploads", test_duplicates_and_uploads), ("image_addresses", test_image_addresses),
+    ("counted_own_blocks", test_counted_own_blocks), ("mixed_image_blocks", test_mixed_image_blocks),
+    ("drops_are_reported", test_drops_are_reported), ("live_body_moves", test_live_body_moves),
+    ("images_of_other_hosts_are_text", test_images_of_other_hosts_are_text), ("edges", test_edges),
+]
+
+
+def main(argv):
+    wanted = argv or None
+    try:
+        for name, fn in TESTS:
+            if wanted is None or name in wanted:
+                fn()
+        if wanted is None or "vocabulary" in wanted:
+            vocabulary()
+        if wanted is None:
+            coverage()
+    finally:
+        for root in CREATED:
+            shutil.rmtree(root, ignore_errors=True)
+    print("%d failed" % len(FAILURES) if FAILURES else "all passed")
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
