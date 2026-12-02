@@ -1284,20 +1284,22 @@ written with no positional `$` (a `sed` expression, a named variable), or
 lives in a referenced file, which is read rather than loaded;
 `scripts/check-refs.sh` fails on any `$` followed by a digit in a skill body.
 
-**Which suite runs when.** Four suites guard the code the plugin ships:
+**Which suite runs when.** Five suites guard the code the plugin ships:
 `scripts/test-hooks.sh` for the hooks, git-sync's `test.sh`, review-pr's
-`test_post_review.py` for the posting script, and addressing-review-feedback's
-`test_watch_pr.py` for the watch script. The last three each carry a
+`test_post_review.py` for the posting script, addressing-review-feedback's
+`test_watch_pr.py` for the watch script, and writing-pr-descriptions'
+`test_write_pr_body.py` for the body-write script. The last four each carry a
 mutation sweep, git-sync's running for about forty minutes, the watch
-script's for about twenty and the posting script's for about two, and a sweep
-proves only that the checks can fail,
-which nothing changes until a check, its test or the code under it does. So
-each runs at these points, and is not rerun between them:
+script's for about twenty, the posting script's for about two and the
+body-write script's for under a minute, and a sweep proves only that the
+checks can fail, which nothing changes until a check, its test or the code
+under it does. So each runs at these points, and is not rerun between them:
 
 - **Per change:** the suites that read what the change touched, plus, where a
   suite has a sweep, the mutations of the code the change touched. The posting
-  and watch scripts' `mutate.py` take them by name; git-sync's `mutate.sh`
-  takes no names, so a change to one of git-sync's checks runs its whole sweep.
+  and watch scripts' `mutate.py` and the body-write script's
+  `mutate_write_pr_body.py` take them by name; git-sync's `mutate.sh` takes no
+  names, so a change to one of git-sync's checks runs its whole sweep.
 - **At a session's start:** the suite of the code the session will change,
   never a sweep.
 - **After a rebase:** a suite reruns only where the rebase changed a file it
@@ -1310,12 +1312,14 @@ configurations, is owed before a push beside the sweeps, and per change where
 the change touches how the script reads git configuration.
 
 A sweep never runs beside another suite run, for the reason each
-`MAINTAINING.md` gives, and `scripts/test-hooks.sh` runs alone as well: its
-budget rows time a hook against the machine's load, and a row that reads
-`UNMEASURED` is owed a run on a quiet machine, not counted as a pass. The
-posting script's tiers in full, the per-mutation fixture among them, are in
-`skills/review-pr/MAINTAINING.md`, and the watch script's in
-`skills/addressing-review-feedback/MAINTAINING.md`.
+`MAINTAINING.md` gives; the body-write sweep, which mutates a scratch copy and
+whose suite asserts nothing about time, is the exception.
+`scripts/test-hooks.sh` runs alone as well: its budget rows time a hook
+against the machine's load, and a row that reads `UNMEASURED` is owed a run on
+a quiet machine, not counted as a pass. The posting script's tiers in full,
+the per-mutation fixture among them, are in `skills/review-pr/MAINTAINING.md`,
+the watch script's in `skills/addressing-review-feedback/MAINTAINING.md` and
+the body-write script's in `skills/writing-pr-descriptions/MAINTAINING.md`.
 
 ## Versioning and releases
 
