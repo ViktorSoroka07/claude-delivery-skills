@@ -125,7 +125,8 @@ class Gh:
                     continue
             failure = err or "gh exited %d" % proc.returncode
             if re.search(r"HTTP 40[134]|gh auth login|authentication|Could not resolve", err):
-                raise unreadable("%s (check gh auth status)" % failure, fatal=True)
+                hint = " (check gh auth status)" if re.search(r"HTTP 401|gh auth login", err) else ""
+                raise unreadable(failure + hint, fatal=True)
         raise unreadable(failure)
 
     def login(self):
@@ -320,7 +321,7 @@ def evaluate(st, snap, me, ignore):
         now = counts(snap["checks"])
         if now["pending"]:
             st["armed"] = True
-        elif st["armed"] and snap["checks"]:
+        elif st["armed"]:
             add("CHECKS-DONE", "every check has finished: %d passed or ended without failing, %d failed" % (
                 now["done"], now["failed"]))
             st["armed"] = False
@@ -341,7 +342,7 @@ def ids_of(snap):
 def baseline_line(verb, owner, name, number, snap, args):
     now = counts(snap["checks"])
     return ("%s %s/%s#%d head=%s %s; %d review comments, %d reviews, %d request comments already on the "
-            "request; checks %d pending, %d failed, %d done; %s; for at most %ds, every %gs" % (
+            "request; checks %d pending, %d failed, %d done; %s; for at most %gs, every %gs" % (
                 verb, owner, name, number, snap["head"][:12], snap["state"].lower(),
                 len(snap["comments"]["review_comments"]), len(snap["comments"]["reviews"]),
                 len(snap["comments"]["issue_comments"]), now["pending"], now["failed"], now["done"],
@@ -405,7 +406,7 @@ def watch(args):
                 return finish(events)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            say("nothing happened within %ds" % args.timeout)
+            say("nothing happened within %gs" % args.timeout)
             say("EXIT TIMEOUT")
             return 0
         time.sleep(min(args.interval, remaining))

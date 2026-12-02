@@ -302,7 +302,7 @@ def check_failed(r):
 
     fx = Fixture(checks=[pending("lint")], timeline=[at(2, set={
         "checks": [run_check("lint", conclusion="CANCELLED")]})])
-    run = fx.run(*QUIET)
+    run = fx.run()
     r.exit("a cancelled check is not a failure", run, "CHECKS-DONE")
 
 
@@ -317,6 +317,29 @@ def check_failure_is_reported_once_per_failure(r):
         at(m["ticks"] + 3, set={"checks": [failed("lint")]})]))
     third = fx.run()
     r.exit("a check that recovered and fails again is reported again", third, "CHECK-FAILED")
+
+    fx = Fixture(checks=[failed("lint")])
+    fx.run()
+    fx.edit(lambda m: m.update(head=H2))
+    run = fx.run()
+    r.exit("a failure on a new head is reported though the old head's failure of the same name was",
+           run, "CHECK-FAILED")
+
+
+@test
+def a_push_starts_a_new_round(r):
+    fx = Fixture(checks=[pending("lint"), run_check("tests")],
+                 timeline=[at(2, append={"issue_comments": request_comment(80, "bob", "x")})])
+    r.exit("the round before the push ends on a comment", fx.run(), "COMMENT")
+    fx.edit(lambda m: m.update(head=H2, checks=[run_check("lint"), run_check("tests")]))
+    run = fx.run("--timeout", "1.5")
+    r.exit("the all-done trap holds across a push: a new head already all done is not a finish", run, "TIMEOUT")
+
+    fx = Fixture(in_queue=True, timeline=[at(2, append={"issue_comments": request_comment(81, "bob", "x")})])
+    r.exit("the round before the push ends on a comment while queued", fx.run(), "COMMENT")
+    fx.edit(lambda m: m.update(head=H2, in_queue=False))
+    run = fx.run(*QUIET)
+    r.exit("a push after the request was queued is not reported as a removal", run, "TIMEOUT")
 
 
 @test
@@ -435,6 +458,9 @@ def time_bound(r):
     r.eq("the time bound is a clean exit", run.rc, 0)
     r.check("the wait lasted the bound and no longer", 1.4 <= run.elapsed < 6, run.elapsed)
     r.check("the request was polled throughout", run.polls() >= 3, run.polls())
+    slow = fx.run("--interval", "5", "--timeout", "0.3")
+    r.check("the last sleep is cut to the time bound", slow.exit == "TIMEOUT" and slow.elapsed < 4,
+            (slow.exit, slow.elapsed))
     r.check("the first line says what was baselined",
             run.out.startswith("WATCHING acme/tickets#42 head=%s" % H1[:12]), run.out)
 
@@ -447,7 +473,8 @@ def a_restart_continues(r):
     r.exit("the first run ends on the comment that arrived", first, "COMMENT")
     r.check("the run records what it has seen under the state folder", os.path.exists(fx.state_file),
             fx.state_file)
-    r.eq("nothing is written under the home folder", os.listdir(os.path.join(fx.root, "home")), [])
+    r.eq("the script writes nothing under the home folder (macOS's stock python makes Library itself)",
+         [e for e in os.listdir(os.path.join(fx.root, "home")) if e != "Library"], [])
     fx.edit(lambda m: m["issue_comments"].append(request_comment(9, "carol", "arrived between runs")))
     second = fx.run()
     r.exit("the restart reports what arrived while no watch ran", second, "COMMENT")
@@ -514,18 +541,23 @@ def pagination(r):
 
 @test
 def unreadable_forge(r):
-    fx = Fixture(faults={"fail_reads": {"count": 1000, "status": 502}})
+    fx = Fixture(faults={"fail_reads": [{"count": 1000, "status": 502}]})
     run = fx.run("--max-failures", "2")
     r.exit("a forge that never answers stops the watch UNREADABLE", run, "UNREADABLE")
     r.eq("an unreadable forge is exit status 1", run.rc, 1)
     r.check("the stop says what the forge said", "502" in run.out, run.out)
     r.eq("each failed poll was retried three times", len(fx.calls()), 6)
 
-    fx = Fixture(faults={"fail_reads": {"count": 4, "status": 502}},
+    fx = Fixture(faults={"fail_reads": [{"count": 4, "status": 502}]},
                  timeline=[at(2, append={"issue_comments": request_comment(60, "bob", "after the outage")})])
     run = fx.run()
     r.exit("a forge that fails for a poll and recovers does not end the watch", run, "COMMENT")
     r.check("the comment that arrived during the outage is reported", "after the outage" in run.out, run.out)
+
+    fx = Fixture(faults={"fail_reads": [{"count": 3, "status": 502}, {"after": 2, "count": 3, "status": 502}]},
+                 timeline=[at(4, append={"issue_comments": request_comment(61, "bob", "between outages")})])
+    run = fx.run("--max-failures", "2")
+    r.exit("two failed polls with a good one between them do not stop the watch", run, "COMMENT")
 
     fx = Fixture(faults={"unauthenticated": True})
     run = fx.run()

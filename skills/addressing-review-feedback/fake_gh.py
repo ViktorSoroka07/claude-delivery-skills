@@ -66,10 +66,12 @@ def tick(model):
 
 
 def read_fault(model):
-    fault = model.get("faults", {}).get("fail_reads")
-    if fault and fault["count"] > 0:
-        fault["count"] -= 1
-        return fault["status"]
+    """A scripted server error: each entry of `fail_reads` fails `count` calls once `after` polls
+    have finished."""
+    for fault in model.get("faults", {}).get("fail_reads", []):
+        if fault["count"] > 0 and model.get("ticks", 0) >= fault.get("after", 0):
+            fault["count"] -= 1
+            return fault["status"]
     return None
 
 

@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Mutation harness for watch-pr.py.
+
+    python3 mutate.py            # every mutation
+    python3 mutate.py NAME ...   # the named ones
+
+Each mutation is applied to a scratch copy of the script, never to the real file: it must
+find its text exactly once and change the copy, and the test holding the mutation's target
+assertion must then fail on that assertion. Only that test runs per mutation; which test
+holds each assertion is read off a baseline run of the whole suite, which must be green
+first. The suite and every mutant run with a scratch home and state folder of their own, and
+each verdict is printed as it is reached.
+"""
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "watch-pr.py")
+SUITE = os.path.join(HERE, "test_watch_pr.py")
+
+# (name, text to find, replacement, target assertion)
+MUTATIONS = [
+    ("exit-vocab-entry-dropped",
+     '"CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",\n         "TIMEOUT", ',
+     '"CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",\n         ',
+     "the exit vocabulary matches the expected list"),
+
+    # The request and the forge.
+    ("remote-host-matched-by-prefix",
+     'github\\.com[:/]+"',
+     'github\\.com[^/:]*[:/]+"',
+     "an origin that is not github.com is refused: https://github.com.evil.example/acme/tickets"),
+    ("url-host-unchecked",
+     'if url.group(1) != "github.com":',
+     "if False:",
+     "a URL on another host is refused"),
+    ("request-number-matched-by-prefix",
+     'if not re.match(r"^\\d+$", target):',
+     'if not re.match(r"^\\d+", target):',
+     "a request that is no number or URL is refused: '42x'"),
+    ("repo-shape-unchecked",
+     "if len(parts) != 2 or not all(parts):",
+     "if False:",
+     "--repo that is not OWNER/NAME is refused"),
+    ("state-in-home-not-xdg",
+     'os.environ.get("XDG_STATE_HOME") or ',
+     "",
+     "the script writes nothing under the home folder (macOS's stock python makes Library itself)"),
+    ("calls-take-a-method",
+     '["gh", "api"] + argv',
+     '["gh", "api", "-X", "POST"] + argv',
+     "no call names a method, a body file or a mutation"),
+    ("surfaces-read-thirty-at-a-time",
+     'per_page=100&page=%d" % (template',
+     'per_page=30&page=%d" % (template',
+     "the surfaces are read at 100 an item"),
+    ("surface-listing-stops-at-the-first-page",
+     "if len(data) < 100:",
+     "if True:",
+     "a baseline of more than a page does not report its second page"),
+    ("rollup-stops-at-the-first-page",
+     'if not contexts["pageInfo"]["hasNextPage"]:',
+     "if True:",
+     "a pending check on the second page of the rollup arms the all-done exit"),
+    ("read-not-retried",
+     "READ_RETRIES = 3",
+     "READ_RETRIES = 1",
+     "each failed poll was retried three times"),
+    ("refused-credential-retried",
+     'if re.search(r"HTTP 40[134]|gh auth login|authentication|Could not resolve", err):',
+     "if False:",
+     "a refused credential is not retried"),
+    ("unresolvable-repository-polled-on",
+     "|authentication|Could not resolve",
+     "|authentication",
+     "a repository the forge cannot resolve is not polled again"),
+    ("failed-polls-never-stop-the-watch",
+     "failures >= args.max_failures",
+     "False",
+     "a forge that never answers stops the watch UNREADABLE"),
+    ("failed-polls-never-reset",
+     "            failures = 0\n        except Stop",
+     "            pass\n        except Stop",
+     "two failed polls with a good one between them do not stop the watch"),
+    ("unreadable-exit-status-zero",
+     'stop = Stop("UNREADABLE", message, 1)',
+     'stop = Stop("UNREADABLE", message, 0)',
+     "an unreadable forge is exit status 1"),
+
+    # The baseline and what has been seen.
+    ("baseline-ids-not-recorded",
+     '"seen": {key: sorted(ids[key]) for key in ids}',
+     '"seen": {key: [] for key in ids}',
+     "an inline review comment: nothing already on the request is reported"),
+    ("seen-ids-not-accumulated",
+     'st["seen"][surface] = sorted(seen | {i.get("id") for i in snap["comments"][surface]})',
+     'st["seen"][surface] = sorted(seen)',
+     "the restart reports only that"),
+    ("state-saved-only-on-an-event",
+     "            save_state(path, st)\n            if events:\n                return finish(events)",
+     "            if events:\n                save_state(path, st)\n                return finish(events)",
+     "the killed watch's baseline was kept: only the new comment is reported"),
+    ("restart-says-watching",
+     'say(baseline_line("RESUMED"',
+     'say(baseline_line("WATCHING"',
+     "the restart says it resumed"),
+    ("state-reset-ignored",
+     "st = None if args.reset else load_state(path, owner, name, number)",
+     "st = load_state(path, owner, name, number)",
+     "--reset discards the state file and takes a new baseline"),
+    ("state-validation-dropped",
+     "    if not ok:\n",
+     "    if False:\n",
+     "a state file that is not this watch's stops the run"),
+    ("state-repo-unchecked",
+     'st["repo"] == "%s/%s" % (owner, name) and ',
+     "",
+     "a state file of another repository stops the run"),
+
+    # The comment exit.
+    ("own-comments-reported",
+     'if (item.get("user") or {}).get("login") == me:',
+     "if False:",
+     "the session's own comments are not reported"),
+    ("pending-review-reported",
+     'if item.get("state") == "PENDING":',
+     "if False:",
+     "the author's own comments, a pending review and an empty comment review were passed over"),
+    ("empty-comment-review-reported",
+     'if item.get("state") == "COMMENTED" and not (item.get("body") or "").strip():',
+     "if False:",
+     "the author's own comments, a pending review and an empty comment review were passed over"),
+    ("author-not-named",
+     'who = (item.get("user") or {}).get("login", "?")',
+     'who = "?"',
+     "an inline review comment: the exit names the comment's author and text"),
+    ("reply-context-dropped",
+     'reply = " (reply to %s)" % item["in_reply_to_id"] if item.get("in_reply_to_id") else ""',
+     'reply = ""',
+     "a reply in an existing thread names the comment it answers"),
+
+    # The check exits.
+    ("failure-of-an-ignored-check-ends-the-wait",
+     'if kind == "failed" and n not in ignore)',
+     'if kind == "failed")',
+     "a failure named by --ignore-check does not end the wait"),
+    ("cancelled-run-counts-as-failed",
+     'FAILED_RUNS = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE")',
+     'FAILED_RUNS = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED")',
+     "a cancelled check is not a failure"),
+    ("status-error-not-a-failure",
+     'FAILED_STATUSES = ("FAILURE", "ERROR")',
+     'FAILED_STATUSES = ("FAILURE",)',
+     "a commit status in error counts as a failed check"),
+    ("failure-never-recorded",
+     'st["failed"] = failing',
+     'st["failed"] = st["failed"]',
+     "a restart does not report the failure it already reported"),
+    ("failure-never-forgotten",
+     'st["failed"] = failing',
+     'st["failed"] = sorted(set(st["failed"]) | set(failing))',
+     "a check that recovered and fails again is reported again"),
+    ("baseline-always-armed",
+     '"armed": counts(snap["checks"])["pending"] > 0, "failed": [],',
+     '"armed": True, "failed": [],',
+     "an all-done state already true at the baseline does not end the wait"),
+    ("finish-fires-without-arming",
+     'elif st["armed"]:',
+     "elif True:",
+     "an all-done state already true at the baseline does not end the wait"),
+    ("pending-does-not-arm",
+     'if now["pending"]:\n            st["armed"] = True',
+     'if now["pending"]:\n            pass',
+     "checks that register after the baseline and then finish end the wait"),
+    ("finish-stays-armed",
+     '            st["armed"] = False\n\n    for surface',
+     '            pass\n\n    for surface',
+     "a restart does not report the finish it already reported"),
+
+    # The request exits.
+    ("close-not-reported",
+     'if snap["state"] != "OPEN":',
+     "if False:",
+     "the request being merged ends the wait"),
+    ("head-move-not-reported",
+     'moved = snap["head"] != st["head"]',
+     "moved = False",
+     "the head moving ends the wait"),
+    ("checks-read-after-the-head-moved",
+     "    if not moved:\n        failing",
+     "    if True:\n        failing",
+     "checks of the new head are not reported as this round's"),
+    ("new-round-keeps-the-old-head",
+     '    st["head"] = snap["head"]\n    st["queued_seen"]',
+     '    st["queued_seen"]',
+     "a restart on the new head is a new round and does not report the move again"),
+    ("new-round-keeps-the-old-failures",
+     '    st["failed"] = []\n\n\n# --- the exits',
+     '\n\n# --- the exits',
+     "a failure on a new head is reported though the old head's failure of the same name was"),
+    ("new-round-keeps-the-old-arming",
+     '    st["armed"] = counts(snap["checks"])["pending"] > 0\n    st["failed"] = []',
+     '    st["failed"] = []',
+     "the all-done trap holds across a push: a new head already all done is not a finish"),
+    ("new-round-keeps-the-queue-flag",
+     '    st["queued_seen"] = snap["in_queue"]\n    st["armed"]',
+     '    st["armed"]',
+     "a push after the request was queued is not reported as a removal"),
+    ("new-head-not-announced",
+     'this round\'s push" % (st["head"][:12], snap["head"][:12]))',
+     'a push" % (st["head"][:12], snap["head"][:12]))',
+     "the restart says it took the new head as this round's push"),
+    ("queue-never-remembered",
+     '    if snap["in_queue"]:\n        st["queued_seen"] = True',
+     '    if snap["in_queue"]:\n        st["queued_seen"] = False',
+     "a removal from the merge queue ends the wait though state and head did not move"),
+    ("removal-reported-on-a-merge",
+     '        if snap["state"] == "OPEN":\n            add("DEQUEUED"',
+     '        if True:\n            add("DEQUEUED"',
+     "a merge is not also reported as a removal"),
+    ("removal-reported-again",
+     '            add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])\n        st["queued_seen"] = False',
+     '            add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])',
+     "a restart does not report the removal it already reported"),
+
+    # The time bound and the exit line.
+    ("time-bound-never-reached",
+     "if remaining <= 0:",
+     "if False:",
+     "nothing happening ends the wait at the time bound"),
+    ("last-sleep-not-cut",
+     "time.sleep(min(args.interval, remaining))",
+     "time.sleep(args.interval)",
+     "the last sleep is cut to the time bound"),
+    ("time-bound-exits-nonzero",
+     '            say("EXIT TIMEOUT")\n            return 0',
+     '            say("EXIT TIMEOUT")\n            return 1',
+     "the time bound is a clean exit"),
+    ("first-line-renamed",
+     'say(baseline_line("WATCHING"',
+     'say(baseline_line("STARTED"',
+     "the first line says what was baselined"),
+    ("exit-named-by-the-last-event",
+     "name = next(n for n in EVENTS if n in events)",
+     "name = [n for n in EVENTS if n in events][-1]",
+     "a close and a comment in one poll end the wait as the close"),
+]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run_suite(env, *names):
+    proc = subprocess.run([sys.executable, SUITE, *names], capture_output=True, timeout=1800, env=env)
+    return proc.returncode, proc.stdout.decode("utf-8", "replace")
+
+
+def owners(out):
+    """{assertion label: the test that holds it}, read off the suite's output, where each
+    test's name stands unindented above its PASS and FAIL lines."""
+    owner = {}
+    test = None
+    for line in out.splitlines():
+        if line and not line.startswith(" "):
+            test = line
+        elif line.startswith(("  PASS ", "  FAIL ")):
+            owner[line[len("  PASS "):]] = test
+    return owner
+
+
+def apply(original, find, replace):
+    text = original.decode("utf-8")
+    count = text.count(find)
+    if count != 1:
+        return None, "the target text appears %d times, expected 1" % count
+    mutated = text.replace(find, replace).encode("utf-8")
+    if mutated == original:
+        return None, "the edit did not change the file"
+    return mutated, ""
+
+
+def mutate(original, copy, env, name, find, replace, target, owner):
+    print("\n%s\n  target assertion: %s" % (name, target), flush=True)
+    if target not in owner:
+        print("  NOT APPLIED no test of the suite holds the target assertion", flush=True)
+        return "misfired"
+    mutated, problem = apply(original, find, replace)
+    if mutated is None:
+        print("  NOT APPLIED %s; the mutation proves nothing" % problem, flush=True)
+        return "misfired"
+    with open(copy, "wb") as f:
+        f.write(mutated)
+    rc, out = run_suite(env, owner[target])
+    failures = [line.strip()[len("FAIL "):] for line in out.splitlines() if line.strip().startswith("FAIL ")]
+    if rc == 0:
+        print("  SURVIVED %s still passes with the check broken" % owner[target], flush=True)
+        return "survived"
+    if target in failures:
+        print("  KILLED by: %s" % target, flush=True)
+        return "killed"
+    print("  WRONG REASON %s failed, but not on the target assertion:" % owner[target], flush=True)
+    for line in failures[:5]:
+        print("    %s" % line, flush=True)
+    return "misfired"
+
+
+def main(names):
+    known = {m[0] for m in MUTATIONS}
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        print("unknown mutation: %s" % ", ".join(unknown))
+        return 2
+    scratch = tempfile.mkdtemp(prefix="watch-pr-mutate-")
+    copy = os.path.join(scratch, "watch-pr.py")
+    for d in ("home", "state", "tmp"):
+        os.makedirs(os.path.join(scratch, d))
+    env = dict(os.environ, HOME=os.path.join(scratch, "home"), XDG_STATE_HOME=os.path.join(scratch, "state"),
+               TMPDIR=os.path.join(scratch, "tmp"), WATCH_PR_SCRIPT=copy)
+    try:
+        with open(SCRIPT, "rb") as f:
+            original = f.read()
+        shutil.copyfile(SCRIPT, copy)
+        rc, out = run_suite(env)
+        if rc != 0:
+            print("baseline: red - fix the suite before mutating")
+            print("\n".join(line for line in out.splitlines() if "FAIL" in line or "failed" in line))
+            return 2
+        print("baseline: green (the unmutated copy, with a scratch home and state folder)", flush=True)
+        owner = owners(out)
+        tally = {"killed": 0, "survived": 0, "misfired": 0}
+        for name, find, replace, target in MUTATIONS:
+            if names and name not in names:
+                continue
+            tally[mutate(original, copy, env, name, find, replace, target, owner)] += 1
+        with open(SCRIPT, "rb") as f:
+            if digest(f.read()) != digest(original):
+                print("  the script changed during the sweep")
+                return 2
+        print("\n%(killed)d killed, %(survived)d survived, %(misfired)d misfired" % tally)
+        return 0 if tally["survived"] == tally["misfired"] == 0 else 1
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
