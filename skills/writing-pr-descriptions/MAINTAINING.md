@@ -126,8 +126,9 @@ it.
   block's first line, and its count of lines where it has more than one, not
   its content; a refusal prints the content in full.
 - A `--repo` naming a host, as an Azure DevOps or GitHub Enterprise address
-  does, is refused (`UNSUPPORTED-FORGE`); `GH_HOST` is not read, so with it set
-  an `OWNER/REPO` goes to whichever host `gh` targets.
+  does, is refused (`UNSUPPORTED-FORGE`), and so is a `GH_HOST` naming a host
+  other than github.com; the fixture is `other_host`. A host `gh` takes from
+  its own configuration is not read.
 
 ## What a live run covers
 

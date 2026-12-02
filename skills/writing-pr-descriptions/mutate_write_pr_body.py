@@ -319,6 +319,10 @@ MUTATIONS = [
      "        elif any(rewritten(f, c) for f in file_blocks):\n            pass\n"
      "        elif len(c) > SHORT_BLOCK and carried[c] < copies(c, file_flat):\n",
      "a reviewer's upload where the file adds its own image under the same alt text: stops FOREIGN-TEXT"),
+    ("other-host-allowed",
+     '    if host.lower() != "github.com":',
+     "    if False:",
+     "GH_HOST naming another host: stops UNSUPPORTED-FORGE"),
     ("long-block-copy-uncounted",
      "carried[c] < copies(c, file_flat):",
      "copies(c, file_flat) > 0:",

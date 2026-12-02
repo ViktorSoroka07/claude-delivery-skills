@@ -381,6 +381,9 @@ def run(args):
     if not REPO.fullmatch(args.repo):
         raise Stop("UNSUPPORTED-FORGE", "only OWNER/REPO on github.com is covered (not %r); Azure DevOps "
                    "descriptions are written by hand" % args.repo)
+    host = os.environ.get("GH_HOST") or "github.com"
+    if host.lower() != "github.com":
+        raise Stop("UNSUPPORTED-FORGE", "GH_HOST sends gh to %r; only github.com is covered" % host)
     try:
         with open(args.file, encoding="utf-8", newline="") as f:
             sent = f.read()
