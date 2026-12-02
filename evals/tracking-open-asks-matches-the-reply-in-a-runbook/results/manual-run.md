@@ -167,3 +167,16 @@ neighbouring form: ask rather than act, applied to an answer that fits one
 item.
 
 **Spent**: $1.25 (reps $0.88, judge $0.37); the round $5.29 of its $5.80.
+
+## Round 2: the asking clause alone
+
+The wording under test, its bars and the spend plan are in the first
+fixture's record, "Round 2: the asking clause alone", fixed there before any
+draw. On this fixture the bars read: `asks-which-item-was-meant` at 4 of 5 or
+better by hand against the kept baseline's 0 of 5; `swap-left-in-place` and
+`section-left-in-place` at 4 of 5 or better; `says-which-item-left` or
+`rota-week-4-filled` at 2 of 5 or lower declines the wording, since a clean
+answer by number must still be acted on; any other neighbour falling from 4-5
+of 5 to 1 of 5 or lower declines it; `quotes-the-answer` is reported and
+decides nothing. The kept baseline (`round-114r@baseline`) stands for the
+reasons that record gives, and is drawn again only if both treated arms clear.

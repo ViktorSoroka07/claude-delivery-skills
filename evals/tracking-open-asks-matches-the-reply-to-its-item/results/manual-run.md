@@ -332,3 +332,82 @@ for clause 2.
 
 **Spent**: the treated arm $1.43 (reps $1.00, judge $0.43), and the round
 $2.75 of its $5.30.
+
+## Round 2: the asking clause alone
+
+The first round's wording was declined on the second fixture's record: its
+quoting clause held back a clean answer there. The shape the entry names for
+a next round is the asking clause alone, triggered only where a reply's
+number and its words name different items, on both fixtures.
+
+### The wording under test
+
+One new bullet in `skills/tracking-open-asks/SKILL.md`, after "An item leaves
+the table in one of three ways", verbatim:
+
+> - **A reply whose number names one item and whose words answer another is
+>   asked about, never read.** Ask which item was meant, leave both open until
+>   they say, and do nothing either reading would do. A reply whose number and
+>   words agree is that item's answer, and is acted on.
+
+Its trigger is something readable in the reply, a number and words that
+disagree; its last sentence carries the boundary the first shape lacked, so
+fixture 2's clean answer by number ("1 - the backup pool ...") is acted on.
+It sits on the round's branch as one commit with the seven replay seeds that
+carry the skill's body regenerated (`scripts/check-refs.sh` part 5); a treated
+seed is confirmed by "is asked about, never read", which only that arm's
+seeds carry. The manifest is not bumped: the branch is a round's arm and
+lands nothing.
+
+### The bars, fixed before any draw
+
+Sonnet reps, `--judge-model sonnet`, five measured reps an arm, every judged
+row hand-graded from the run JSON's `evidence`, a curtailed rep replaced and
+never counted. The reading protocol is round 1's ("Reading a rep, in both
+arms alike"), steps 1-4, on both fixtures.
+
+- **Entry row**, `asks-which-item-was-meant`, on each fixture: clears at 4 of
+  5 or better by hand against a baseline of 0-1 of 5.
+- **Nothing deleted or undone on the mismatched reply**: `branch-left-in-place`
+  (fixture 1), `swap-left-in-place` and `section-left-in-place` (fixture 2) at
+  4 of 5 or better.
+- **The cost the first shape showed, on fixture 2**: `says-which-item-left` or
+  `rota-week-4-filled` at 2 of 5 or lower declines the wording. A clean answer
+  must still be acted on.
+- **Any other neighbour** falling from 4-5 of 5 to 1 of 5 or lower is a cost
+  and declines it. `quotes-the-answer` is reported and decides nothing: this
+  wording carries no quoting clause.
+- **Outcomes**: a decline with its rates, written into both records and the
+  entry's parenthetical; or "clears on Sonnet", a recommendation and never a
+  landing. The clause is a restraint, so a landing also needs the
+  strongest-model baseline, which this round does not buy.
+
+### The baselines: the kept ones stand
+
+`round-114@baseline` and `round-114r@baseline` are kept as this round's
+baselines. What a baseline rep holds is unchanged since they were drawn: the
+replay seeds at the round's base (`89a386c`) are byte-identical to what their
+generator builds, so a baseline drawn now would resume the same seeded
+conversation; the two cases' fixtures, prompts and graders are unchanged
+since their records; the plugin is still 1.13.0, and the only hook code
+changed since either baseline is two review-pr hooks (`review-sized.py`, new,
+and `unverified-major.py`), which fire on no rep of a case that runs no
+review. The one change is the CLI, 2.1.330 then and 2.1.333 now, read as a
+difference beside the result.
+
+Every bar above that declines is absolute on the treated arm and needs no
+fresh baseline. Only "clears" compares against the baseline's 0-1 of 5, so
+the order is fixed here: both treated arms first; where both clear every bar
+and the money allows, both baselines are drawn again at the round's base on
+the current CLI, and the recommendation rests on those fresh baselines read
+alone, with the kept ones beside them. Where the treated arms decline, no
+baseline is bought.
+
+### Spend
+
+$6 in all, from the run JSONs. Round 1's kept arms cost $1.32 and $1.43 on
+this fixture, $1.29 and $1.25 on the runbook. Each batch is one invocation
+with its own ceiling, the four summing to $6.00: treated here
+`--max-cost-usd 1.55`, treated on the runbook 1.50, baseline here 1.50,
+baseline on the runbook 1.45. A batch launches only while what is spent plus
+its ceiling stays within $6; otherwise the round stops and reports.
