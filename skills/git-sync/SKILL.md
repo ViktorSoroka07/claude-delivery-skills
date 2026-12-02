@@ -37,7 +37,8 @@ worktrees on those that hold no change and no ignored file, so a branch just
 created goes too. Relay each `PRUNED`
 row's restore command, and each `KEPT` row's reason and its command, to the
 user; never run a `KEPT` command for them. A row's command is printed on the
-indented line below it, after its label (`restore:`, `to delete:`).
+indented line below it, after the label that ends the reason (`restore:`,
+`to delete:`, `to delete both:`, `to remove:`, `switch away, then rerun:`).
 
 **Target resolution.** A directory containing `.git` is treated as that one
 repo. Anything else sweeps its **direct children only**, never recursing, so
