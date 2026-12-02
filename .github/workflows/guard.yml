@@ -52,6 +52,15 @@ jobs:
         timeout-minutes: 15
         run: python3 skills/review-pr/test_post_review.py
 
+      # The watch script reads the forge only through `gh api`, which the
+      # suite's stand-in shim answers; the shim is a shebang script, so Windows
+      # is out for the same reason as above. The suite alone: mutate.py runs on
+      # a scratch copy but costs minutes.
+      - name: addressing-review-feedback watch suite
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
+        run: python3 skills/addressing-review-feedback/test_watch_pr.py
+
       # .leakwords.local never leaves the author's machine, so CI can check
       # only the committed shape patterns. The local pre-push scan, with the
       # full wordlist, remains the real gate.
