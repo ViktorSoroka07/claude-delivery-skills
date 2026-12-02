@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""Watch a pull request after a round's push; end on the first event a session would act on.
+
+    watch-pr.py REQUEST [--repo OWNER/NAME] [--timeout SECONDS] [--interval SECONDS]
+                [--ignore-check NAME ...] [--self LOGIN] [--state FILE] [--reset]
+    watch-pr.py --print-exit-vocab
+
+REQUEST is a number or a github.com pull request URL. The last line printed is
+`EXIT <NAME> ...`; the lines above it say what is new. Exit status: 0 when an
+event or the time bound ended the wait, 1 when the forge could not be read,
+2 on a refusal before any read.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",
+         "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE")
+EVENTS = EXITS[:6]
+
+SCHEMA = 1
+READ_RETRIES = 3
+GH_TIMEOUT = 60
+SURFACES = (
+    ("review_comments", "review comment", "repos/%s/%s/pulls/%d/comments"),
+    ("reviews", "review", "repos/%s/%s/pulls/%d/reviews"),
+    ("issue_comments", "request comment", "repos/%s/%s/issues/%d/comments"),
+)
+FAILED_RUNS = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE")
+FAILED_STATUSES = ("FAILURE", "ERROR")
+PENDING_STATUSES = ("PENDING", "EXPECTED")
+
+QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $after: String) { "
+    "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
+    "state headRefOid isInMergeQueue "
+    "commits(last: 1) { nodes { commit { statusCheckRollup { "
+    "contexts(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { __typename "
+    "... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }"
+)
+
+
+class Stop(Exception):
+    def __init__(self, name, message, code):
+        super().__init__(message)
+        self.name = name
+        self.message = message
+        self.code = code
+        self.fatal = False
+
+
+def unreadable(message, fatal=False):
+    stop = Stop("UNREADABLE", message, 1)
+    stop.fatal = fatal
+    return stop
+
+
+# --- the request ---------------------------------------------------------------
+
+
+def remote_repo(url):
+    """(owner, name) of a github.com remote URL in any of its spellings, else None."""
+    match = re.match(r"^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/]+@)github\.com[:/]+"
+                     r"([^/]+)/([^/]+?)(?:\.git)?/*$", url.strip())
+    return (match.group(1), match.group(2)) if match else None
+
+
+def resolve_request(args):
+    target = args.request.strip()
+    url = re.match(r"^https?://([^/]+)/([^/]+)/([^/]+)/pull/(\d+)(?:[/?#].*)?$", target)
+    if url:
+        if url.group(1) != "github.com":
+            raise Stop("UNSUPPORTED-FORGE", "only github.com requests are watched, not %s" % url.group(1), 2)
+        return url.group(2), url.group(3), int(url.group(4))
+    if not re.match(r"^\d+$", target):
+        raise Stop("BAD-REQUEST", "the request is a number or a github.com pull request URL, "
+                   "not %r" % target, 2)
+    if args.repo:
+        parts = args.repo.split("/")
+        if len(parts) != 2 or not all(parts):
+            raise Stop("BAD-REQUEST", "--repo is OWNER/NAME, not %r" % args.repo, 2)
+        return parts[0], parts[1], int(target)
+    proc = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True)
+    remote = proc.stdout.decode("utf-8", "replace").strip()
+    if proc.returncode != 0 or not remote:
+        raise Stop("BAD-REQUEST", "no origin remote to read the repository from; pass --repo OWNER/NAME", 2)
+    repo = remote_repo(remote)
+    if repo is None:
+        raise Stop("UNSUPPORTED-FORGE", "origin is not on github.com, and only GitHub is watched", 2)
+    return repo[0], repo[1], int(target)
+
+
+# --- the forge -----------------------------------------------------------------
+
+
+class Gh:
+    def __init__(self, retry_pause):
+        self.retry_pause = retry_pause
+
+    def api(self, argv):
+        """The parsed JSON `gh api` prints, read up to READ_RETRIES times."""
+        failure = ""
+        for attempt in range(READ_RETRIES):
+            if attempt:
+                time.sleep(self.retry_pause)
+            try:
+                proc = subprocess.run(["gh", "api"] + argv, capture_output=True, timeout=GH_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                failure = "no answer within %ds" % GH_TIMEOUT
+                continue
+            except OSError as e:
+                raise unreadable("gh cannot be run: %s" % e, fatal=True) from e
+            err = proc.stderr.decode("utf-8", "replace").strip()
+            if proc.returncode == 0:
+                try:
+                    return json.loads(proc.stdout.decode("utf-8", "replace"))
+                except ValueError:
+                    failure = "gh printed something that is not JSON"
+                    continue
+            failure = err or "gh exited %d" % proc.returncode
+            if re.search(r"HTTP 40[134]|gh auth login|authentication|Could not resolve", err):
+                raise unreadable("%s (check gh auth status)" % failure, fatal=True)
+        raise unreadable(failure)
+
+    def login(self):
+        try:
+            data = self.api(["user"])
+        except Stop as stop:
+            stop.message += " (pass --self LOGIN to skip reading the user)"
+            raise
+        if not isinstance(data, dict) or not isinstance(data.get("login"), str):
+            raise unreadable("the authenticated user has no login; pass --self LOGIN", fatal=True)
+        return data["login"]
+
+    def listing(self, template, owner, name, number):
+        items = []
+        page = 1
+        while True:
+            data = self.api(["%s?per_page=100&page=%d" % (template % (owner, name, number), page)])
+            if not isinstance(data, list):
+                raise unreadable("%s is not a list" % (template % (owner, name, number)))
+            items += data
+            if len(data) < 100:
+                return items
+            page += 1
+
+    def request_state(self, owner, name, number):
+        """(state, head, in_queue, checks) with checks a list of (name, "pending"|"failed"|"done")."""
+        checks = []
+        after = None
+        state = None
+        while True:
+            argv = ["graphql", "-f", "query=" + QUERY, "-f", "owner=" + owner, "-f", "name=" + name,
+                    "-F", "number=%d" % number]
+            if after:
+                argv += ["-f", "after=" + after]
+            data = self.api(argv)
+            try:
+                pull = data["data"]["repository"]["pullRequest"]
+                if state is None:
+                    state = (pull["state"], pull["headRefOid"], bool(pull["isInMergeQueue"]))
+                nodes = pull["commits"]["nodes"]
+                rollup = nodes[0]["commit"]["statusCheckRollup"] if nodes else None
+            except (KeyError, IndexError, TypeError) as e:
+                raise unreadable("the request %s/%s#%d could not be read: %s" % (
+                    owner, name, number, json.dumps(data.get("errors", data))[:300] if isinstance(data, dict)
+                    else "not an object"), fatal=True) from e
+            if rollup is None:
+                return state + ([],)
+            contexts = rollup["contexts"]
+            checks += [classify(node) for node in contexts["nodes"]]
+            if not contexts["pageInfo"]["hasNextPage"]:
+                return state + (checks,)
+            after = contexts["pageInfo"]["endCursor"]
+
+
+def classify(node):
+    if node.get("__typename") == "CheckRun":
+        if node.get("status") != "COMPLETED":
+            return node.get("name", "?"), "pending"
+        return node.get("name", "?"), "failed" if node.get("conclusion") in FAILED_RUNS else "done"
+    state = node.get("state")
+    if state in PENDING_STATUSES:
+        return node.get("context", "?"), "pending"
+    return node.get("context", "?"), "failed" if state in FAILED_STATUSES else "done"
+
+
+def snapshot(gh, owner, name, number):
+    state, head, in_queue, checks = gh.request_state(owner, name, number)
+    comments = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}
+    return {"state": state, "head": head, "in_queue": in_queue, "checks": checks, "comments": comments}
+
+
+# --- what has been seen --------------------------------------------------------
+
+
+def state_path(args, owner, name, number):
+    if args.state:
+        return args.state
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "delivery-skills", "watch-pr", "%s__%s__%d.json" % (owner, name, number))
+
+
+def load_state(path, owner, name, number):
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise Stop("STATE-UNREADABLE", "%s cannot be read (%s); pass --reset to start over" % (path, e), 2) from e
+    try:
+        st = json.loads(raw)
+        ok = (st["schema"] == SCHEMA and st["repo"] == "%s/%s" % (owner, name) and st["request"] == number
+              and isinstance(st["head"], str) and isinstance(st["queued_seen"], bool)
+              and isinstance(st["armed"], bool) and isinstance(st["failed"], list)
+              and all(isinstance(st["seen"][k], list) for k, _, _ in SURFACES))
+    except (ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise Stop("STATE-UNREADABLE", "%s is not this watch's state file; pass --reset to start over" % path, 2)
+    return st
+
+
+def save_state(path, st):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    handle, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".watch-pr-")
+    with os.fdopen(handle, "w", encoding="utf-8") as f:
+        json.dump(st, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def counts(checks):
+    return {kind: sum(1 for _, k in checks if k == kind) for kind in ("pending", "failed", "done")}
+
+
+def new_state(owner, name, number, snap, ids):
+    """The baseline: every id already on a surface counts as seen, the head is the live head, and
+    the all-done exit is armed only if a check is pending now."""
+    return {"schema": SCHEMA, "repo": "%s/%s" % (owner, name), "request": number, "head": snap["head"],
+            "queued_seen": snap["in_queue"], "armed": counts(snap["checks"])["pending"] > 0, "failed": [],
+            "seen": {key: sorted(ids[key]) for key in ids}}
+
+
+def rebase_round(st, snap):
+    """A restart on a head that is not the saved one is a new round: what belonged to the old head
+    (checks, queue) starts over; the ids already seen stay seen."""
+    st["head"] = snap["head"]
+    st["queued_seen"] = snap["in_queue"]
+    st["armed"] = counts(snap["checks"])["pending"] > 0
+    st["failed"] = []
+
+
+# --- the exits -----------------------------------------------------------------
+
+
+def one_line(text, limit=160):
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def describe(surface, item):
+    who = (item.get("user") or {}).get("login", "?")
+    if surface == "review_comments":
+        where = "%s:%s" % (item.get("path", "?"), item.get("line") or item.get("original_line") or "?")
+        reply = " (reply to %s)" % item["in_reply_to_id"] if item.get("in_reply_to_id") else ""
+        return "review comment %s by %s on %s%s: %s" % (item.get("id"), who, where, reply,
+                                                         one_line(item.get("body")))
+    if surface == "reviews":
+        return "review %s by %s, %s: %s" % (item.get("id"), who, item.get("state", "?"),
+                                            one_line(item.get("body")) or "(no body)")
+    return "request comment %s by %s: %s" % (item.get("id"), who, one_line(item.get("body")))
+
+
+def is_news(surface, item, me, seen):
+    if item.get("id") in seen:
+        return False
+    if (item.get("user") or {}).get("login") == me:
+        return False
+    if surface == "reviews":
+        if item.get("state") == "PENDING":
+            return False
+        if item.get("state") == "COMMENTED" and not (item.get("body") or "").strip():
+            return False
+    return True
+
+
+def evaluate(st, snap, me, ignore):
+    """What happened since `st`, as {exit name: [lines]}; `st` is brought up to date in place."""
+    events = {}
+
+    def add(name, line):
+        events.setdefault(name, []).append(line)
+
+    if snap["state"] != "OPEN":
+        add("CLOSED", "the request is %s at %s" % (snap["state"].lower(), snap["head"][:12]))
+    moved = snap["head"] != st["head"]
+    if moved:
+        add("HEAD-MOVED", "head %s -> %s" % (st["head"][:12], snap["head"][:12]))
+
+    if snap["in_queue"]:
+        st["queued_seen"] = True
+    elif st["queued_seen"]:
+        if snap["state"] == "OPEN":
+            add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])
+        st["queued_seen"] = False
+
+    if not moved:
+        failing = sorted(n for n, kind in snap["checks"] if kind == "failed" and n not in ignore)
+        for check in failing:
+            if check not in st["failed"]:
+                add("CHECK-FAILED", "check failed: %s" % check)
+        st["failed"] = failing
+        now = counts(snap["checks"])
+        if now["pending"]:
+            st["armed"] = True
+        elif st["armed"] and snap["checks"]:
+            add("CHECKS-DONE", "every check has finished: %d passed or ended without failing, %d failed" % (
+                now["done"], now["failed"]))
+            st["armed"] = False
+
+    for surface, _, _ in SURFACES:
+        seen = set(st["seen"][surface])
+        for item in snap["comments"][surface]:
+            if is_news(surface, item, me, seen):
+                add("COMMENT", describe(surface, item))
+        st["seen"][surface] = sorted(seen | {i.get("id") for i in snap["comments"][surface]})
+    return events
+
+
+def ids_of(snap):
+    return {key: {i.get("id") for i in snap["comments"][key]} for key, _, _ in SURFACES}
+
+
+def baseline_line(verb, owner, name, number, snap, args):
+    now = counts(snap["checks"])
+    return ("%s %s/%s#%d head=%s %s; %d review comments, %d reviews, %d request comments already on the "
+            "request; checks %d pending, %d failed, %d done; %s; for at most %ds, every %gs" % (
+                verb, owner, name, number, snap["head"][:12], snap["state"].lower(),
+                len(snap["comments"]["review_comments"]), len(snap["comments"]["reviews"]),
+                len(snap["comments"]["issue_comments"]), now["pending"], now["failed"], now["done"],
+                "in the merge queue" if snap["in_queue"] else "not in the merge queue",
+                args.timeout, args.interval))
+
+
+# --- the run -------------------------------------------------------------------
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def finish(events):
+    name = next(n for n in EVENTS if n in events)
+    for event in EVENTS:
+        for line in events.get(event, []):
+            say("new %s: %s" % (event, line))
+    say("EXIT %s" % name)
+    return 0
+
+
+def watch(args):
+    owner, name, number = resolve_request(args)
+    path = state_path(args, owner, name, number)
+    gh = Gh(args.retry_pause)
+    st = None if args.reset else load_state(path, owner, name, number)
+    me = args.self_login
+    ignore = set(args.ignore_check)
+    deadline = time.monotonic() + args.timeout
+    failures = 0
+    announced = False
+    while True:
+        try:
+            me = me or gh.login()
+            snap = snapshot(gh, owner, name, number)
+            failures = 0
+        except Stop as stop:
+            if stop.name != "UNREADABLE":
+                raise
+            failures += 1
+            sys.stderr.write("poll failed (%d of %d): %s\n" % (failures, args.max_failures, stop.message))
+            if stop.fatal or failures >= args.max_failures:
+                raise
+            snap = None
+        if snap is not None:
+            if st is None:
+                st = new_state(owner, name, number, snap, ids_of(snap))
+                say(baseline_line("WATCHING", owner, name, number, snap, args))
+            elif not announced:
+                if snap["head"] != st["head"]:
+                    say("NOTE the request's head was %s when this watch last ran and is %s now: taken as "
+                        "this round's push" % (st["head"][:12], snap["head"][:12]))
+                    rebase_round(st, snap)
+                say(baseline_line("RESUMED", owner, name, number, snap, args))
+            announced = True
+            events = evaluate(st, snap, me, ignore)
+            save_state(path, st)
+            if events:
+                return finish(events)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            say("nothing happened within %ds" % args.timeout)
+            say("EXIT TIMEOUT")
+            return 0
+        time.sleep(min(args.interval, remaining))
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(description="Watch a pull request after a round's push.")
+    parser.add_argument("request", nargs="?")
+    parser.add_argument("--repo", help="OWNER/NAME; default: origin's")
+    parser.add_argument("--timeout", type=float, default=3600, help="seconds until the time bound (default 3600)")
+    parser.add_argument("--interval", type=float, default=60, help="seconds between polls (default 60)")
+    parser.add_argument("--ignore-check", action="append", default=[], metavar="NAME",
+                        help="a check whose failure is known and does not end the wait")
+    parser.add_argument("--self", dest="self_login", metavar="LOGIN",
+                        help="whose comments are not news; default: the signed-in user")
+    parser.add_argument("--state", help="the state file; default: under $XDG_STATE_HOME")
+    parser.add_argument("--reset", action="store_true", help="discard the state file and take a new baseline")
+    parser.add_argument("--max-failures", type=int, default=5, help=argparse.SUPPRESS)
+    parser.add_argument("--retry-pause", type=float, default=2, help=argparse.SUPPRESS)
+    parser.add_argument("--print-exit-vocab", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv):
+    args = parse_args(argv)
+    if args.print_exit_vocab:
+        say("\n".join(EXITS))
+        return 0
+    try:
+        if not args.request:
+            raise Stop("BAD-REQUEST", "name the request: a number, or a github.com pull request URL", 2)
+        return watch(args)
+    except Stop as stop:
+        sys.stderr.write("%s\n" % stop.message)
+        say("EXIT %s %s" % (stop.name, stop.message))
+        return stop.code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

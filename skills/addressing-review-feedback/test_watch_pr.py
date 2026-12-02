@@ -1,0 +1,665 @@
+#!/usr/bin/env python3
+"""Fixture suite for watch-pr.py, run against fake_gh.py.
+
+    python3 test_watch_pr.py           # every test, and the vocabulary check
+    python3 test_watch_pr.py NAME ...  # the named tests only ("vocabulary" names the check)
+
+Prints one PASS or FAIL line per named assertion; mutate.py reads those lines.
+$WATCH_PR_SCRIPT names the copy of the script to test, which is how mutate.py
+runs a mutant without touching the real file.
+"""
+
+import concurrent.futures
+import json
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get("WATCH_PR_SCRIPT") or os.path.join(HERE, "watch-pr.py")
+FORGE = os.path.join(HERE, "fake_gh.py")
+
+EXPECTED_EXITS = [
+    "CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE", "TIMEOUT",
+    "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE",
+]
+
+HOSTILE_GIT_CONFIG = """\
+[color]
+\tui = always
+[core]
+\tquotePath = true
+[url "ssh://git@github.com/"]
+\tinsteadOf = https://github.com/
+"""
+
+H1 = "1" * 40
+H2 = "2" * 40
+CREATED = []
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+# --- model helpers -------------------------------------------------------------
+
+
+def run_check(name, status="COMPLETED", conclusion="SUCCESS"):
+    return {"type": "CheckRun", "name": name, "status": status,
+            "conclusion": None if status != "COMPLETED" else conclusion}
+
+
+def pending(name):
+    return run_check(name, status="IN_PROGRESS")
+
+
+def failed(name):
+    return run_check(name, conclusion="FAILURE")
+
+
+def status_context(name, state):
+    return {"type": "StatusContext", "context": name, "state": state}
+
+
+def review_comment(ident, login, body, path="src/app.py", line=3, reply=None):
+    return {"id": ident, "login": login, "body": body, "path": path, "line": line, "in_reply_to_id": reply}
+
+
+def review(ident, login, state, body=""):
+    return {"id": ident, "login": login, "state": state, "body": body}
+
+
+def request_comment(ident, login, body):
+    return {"id": ident, "login": login, "body": body}
+
+
+def at(tick, set=None, append=None):
+    return {"at": tick, "set": set or {}, "append": append or {}}
+
+
+def default_model():
+    return {
+        "repo": "acme/tickets", "number": 42, "login": "author", "state": "OPEN", "head": H1,
+        "in_queue": False, "checks": [run_check("lint"), run_check("tests")],
+        "review_comments": [], "reviews": [], "issue_comments": [], "timeline": [], "faults": {},
+    }
+
+
+# --- fixtures ------------------------------------------------------------------
+
+
+class Run:
+    def __init__(self, proc, elapsed, fx):
+        self.out = proc.stdout.decode("utf-8", "replace")
+        self.err = proc.stderr.decode("utf-8", "replace")
+        self.rc = proc.returncode
+        self.elapsed = elapsed
+        self.fx = fx
+        lines = [line for line in self.out.splitlines() if line.strip()]
+        self.last = lines[-1] if lines else ""
+        self.exit = self.last.split()[1] if self.last.startswith("EXIT ") else None
+
+    def polls(self):
+        return self.fx.model().get("ticks", 0)
+
+
+class Fixture:
+    def __init__(self, **overrides):
+        self.root = tempfile.mkdtemp(prefix="watch-pr-test-")
+        CREATED.append(self.root)
+        for d in ("bin", "forge", "state", "home", "work"):
+            os.makedirs(os.path.join(self.root, d))
+        python = shlex.quote(sys.executable)
+        write(os.path.join(self.root, "bin", "gh"),
+              "#!/bin/sh\nexec %s %s \"$@\"\n" % (python, shlex.quote(FORGE)))
+        os.chmod(os.path.join(self.root, "bin", "gh"), 0o755)
+        write(os.path.join(self.root, "hostile.gitconfig"), HOSTILE_GIT_CONFIG)
+        model = default_model()
+        model.update(overrides)
+        self.save(model)
+        self.state_file = os.path.join(self.root, "state", "delivery-skills", "watch-pr", "acme__tickets__42.json")
+
+    def env(self):
+        keep = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
+        keep.update(
+            PATH=os.path.join(self.root, "bin") + os.pathsep + os.environ.get("PATH", ""),
+            HOME=os.path.join(self.root, "home"), XDG_STATE_HOME=os.path.join(self.root, "state"),
+            FAKE_FORGE_DIR=os.path.join(self.root, "forge"),
+            GIT_CONFIG_GLOBAL=os.path.join(self.root, "hostile.gitconfig"), GIT_CONFIG_NOSYSTEM="1")
+        return keep
+
+    def model(self):
+        with open(os.path.join(self.root, "forge", "model.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def save(self, model):
+        write(os.path.join(self.root, "forge", "model.json"), json.dumps(model))
+
+    def edit(self, change):
+        model = self.model()
+        change(model)
+        self.save(model)
+
+    def calls(self):
+        try:
+            with open(os.path.join(self.root, "forge", "calls.jsonl"), encoding="utf-8") as f:
+                return [json.loads(line) for line in f if line.strip()]
+        except OSError:
+            return []
+
+    def argv(self, request, extra, repo="acme/tickets", me="author"):
+        base = ["--interval", "0.05", "--retry-pause", "0", "--timeout", "10"]
+        if repo:
+            base += ["--repo", repo]
+        if me:
+            base += ["--self", me]
+        return [sys.executable, SCRIPT, request] + base + list(extra)
+
+    def run(self, *extra, request="42", cwd=None, repo="acme/tickets", me="author", timeout=60):
+        started = time.monotonic()
+        proc = subprocess.run(self.argv(request, extra, repo, me), capture_output=True, env=self.env(),
+                              cwd=cwd or os.path.join(self.root, "work"), timeout=timeout)
+        return Run(proc, time.monotonic() - started, self)
+
+
+class Results:
+    def __init__(self, name):
+        self.name = name
+        self.rows = []
+        self.covered = set()
+
+    def check(self, label, ok, detail=""):
+        self.rows.append((label, bool(ok), detail))
+
+    def eq(self, label, got, want):
+        self.check(label, got == want, "wanted %r, got %r" % (want, got))
+
+    def exit(self, label, run, want):
+        self.covered.add(want)
+        self.check(label, run.exit == want, "wanted EXIT %s, got %r | out: %s | err: %s" % (
+            want, run.exit, run.out[-500:], run.err[-300:]))
+
+
+TESTS = []
+
+
+def test(fn):
+    TESTS.append(fn)
+    return fn
+
+
+def run_test(fn):
+    results = Results(fn.__name__)
+    try:
+        fn(results)
+    except Exception as e:  # a crashing test reports as a failure of that test, not of the run
+        results.check("%s ran to the end" % fn.__name__, False, "%s: %s" % (type(e).__name__, e))
+    return results
+
+
+QUIET = ("--timeout", "0.5")
+
+
+# --- the comment exit ----------------------------------------------------------
+
+
+@test
+def comment_on_each_surface(r):
+    seen = dict(review_comments=[review_comment(1, "bob", "old inline")],
+                reviews=[review(2, "bob", "COMMENTED", "old review")],
+                issue_comments=[request_comment(3, "bot", "old note")])
+    cases = (
+        ("an inline review comment", {"review_comments": review_comment(11, "alice", "please rename x")},
+         "please rename x"),
+        ("a request-level comment", {"issue_comments": request_comment(12, "carol", "what about docs?")},
+         "what about docs?"),
+        ("a review with a body", {"reviews": review(13, "dave", "CHANGES_REQUESTED", "needs a test")},
+         "needs a test"),
+    )
+    for label, append, text in cases:
+        fx = Fixture(timeline=[at(3, append=append)], **seen)
+        run = fx.run()
+        r.exit("%s by another author ends the wait" % label, run, "COMMENT")
+        r.check("%s: the exit names the comment's author and text" % label,
+                text in run.out and list(append.values())[0]["login"] in run.out, run.out)
+        r.check("%s: nothing already on the request is reported" % label,
+                not any(t in run.out for t in ("old inline", "old review", "old note")), run.out)
+        r.eq("%s: the wait ended on the poll that showed it" % label, run.polls(), 3)
+        r.eq("%s: the exit status is 0" % label, run.rc, 0)
+    fx = Fixture(timeline=[at(3, append={"review_comments": review_comment(14, "alice", "reply", reply=1)})],
+                 **seen)
+    run = fx.run()
+    r.check("a reply in an existing thread names the comment it answers", "reply to 1" in run.out, run.out)
+
+
+@test
+def own_and_empty_reviews_do_not_end_the_wait(r):
+    fx = Fixture(timeline=[
+        at(2, append={"review_comments": review_comment(20, "author", "my own reply")}),
+        at(2, append={"issue_comments": request_comment(21, "author", "my own note")}),
+        at(3, append={"reviews": review(22, "dave", "PENDING", "")}),
+        at(3, append={"reviews": review(23, "dave", "COMMENTED", "")}),
+        at(5, append={"reviews": review(24, "erin", "APPROVED", "")}),
+    ])
+    run = fx.run()
+    r.exit("only a review by another author that says something ends the wait", run, "COMMENT")
+    r.eq("the author's own comments, a pending review and an empty comment review were passed over",
+         run.polls(), 5)
+    r.check("an approval with no body is reported as a review by its author",
+            "review 24 by erin, APPROVED" in run.out, run.out)
+    r.check("the session's own comments are not reported", "my own" not in run.out, run.out)
+
+
+@test
+def self_is_read_from_the_forge(r):
+    fx = Fixture(timeline=[at(2, append={"review_comments": review_comment(30, "author", "mine")}),
+                           at(4, append={"review_comments": review_comment(31, "alice", "theirs")})])
+    run = fx.run(me=None)
+    r.exit("with no --self the signed-in user is read from the forge", run, "COMMENT")
+    r.eq("the signed-in user's own comment did not end the wait", run.polls(), 4)
+    fx = Fixture(faults={"no_user": True})
+    run = fx.run(me=None)
+    r.exit("a token that cannot read the user stops the watch UNREADABLE", run, "UNREADABLE")
+    r.check("the refusal says to pass --self", "--self" in run.out, run.out)
+
+
+# --- the check exits -----------------------------------------------------------
+
+
+@test
+def check_failed(r):
+    fx = Fixture(checks=[pending("lint"), pending("tests")], timeline=[at(3, set={
+        "checks": [failed("lint"), pending("tests")]})])
+    run = fx.run()
+    r.exit("a check failing during the wait ends it", run, "CHECK-FAILED")
+    r.check("the exit names the failed check and not the passing one",
+            "check failed: lint" in run.out and "tests" not in run.out.replace("EXIT", ""), run.out)
+    r.eq("the wait ended on the poll that showed the failure", run.polls(), 3)
+
+    fx = Fixture(checks=[failed("lint"), run_check("tests")])
+    run = fx.run()
+    r.exit("a check already failed when the watch starts ends it at once", run, "CHECK-FAILED")
+    r.eq("a failure at the baseline is reported on the first poll", run.polls(), 1)
+
+    fx = Fixture(checks=[failed("windows"), run_check("tests")],
+                 timeline=[at(3, append={"issue_comments": request_comment(40, "bob", "hi")})])
+    run = fx.run("--ignore-check", "windows")
+    r.exit("a failure named by --ignore-check does not end the wait", run, "COMMENT")
+    r.eq("the ignored failure was passed over on every poll", run.polls(), 3)
+
+    fx = Fixture(checks=[status_context("ci/legacy", "PENDING")],
+                 timeline=[at(2, set={"checks": [status_context("ci/legacy", "ERROR")]})])
+    run = fx.run()
+    r.exit("a commit status in error counts as a failed check", run, "CHECK-FAILED")
+
+    fx = Fixture(checks=[pending("lint")], timeline=[at(2, set={
+        "checks": [run_check("lint", conclusion="CANCELLED")]})])
+    run = fx.run(*QUIET)
+    r.exit("a cancelled check is not a failure", run, "CHECKS-DONE")
+
+
+@test
+def check_failure_is_reported_once_per_failure(r):
+    fx = Fixture(checks=[pending("lint")], timeline=[at(2, set={"checks": [failed("lint")]})])
+    first = fx.run()
+    r.exit("the first failure ends the wait", first, "CHECK-FAILED")
+    again = fx.run(*QUIET)
+    r.exit("a restart does not report the failure it already reported", again, "TIMEOUT")
+    fx.edit(lambda m: m.update(checks=[run_check("lint")], timeline=m["timeline"] + [
+        at(m["ticks"] + 3, set={"checks": [failed("lint")]})]))
+    third = fx.run()
+    r.exit("a check that recovered and fails again is reported again", third, "CHECK-FAILED")
+
+
+@test
+def checks_done(r):
+    fx = Fixture(checks=[pending("lint"), pending("tests")], timeline=[
+        at(2, set={"checks": [run_check("lint"), pending("tests")]}),
+        at(4, set={"checks": [run_check("lint"), run_check("tests")]})])
+    run = fx.run()
+    r.exit("every check finishing during the wait ends it", run, "CHECKS-DONE")
+    r.eq("it waited for the slowest check, not the first", run.polls(), 4)
+
+    fx = Fixture()
+    run = fx.run("--timeout", "1.5")
+    r.exit("an all-done state already true at the baseline does not end the wait", run, "TIMEOUT")
+    r.check("the all-done baseline was polled several times", run.polls() >= 3, run.polls())
+
+    fx = Fixture(checks=[], timeline=[at(2, set={"checks": [pending("lint")]}),
+                                     at(4, set={"checks": [run_check("lint")]})])
+    run = fx.run()
+    r.exit("checks that register after the baseline and then finish end the wait", run, "CHECKS-DONE")
+    r.eq("the empty baseline did not end the wait", run.polls(), 4)
+
+    fx = Fixture(timeline=[at(3, set={"checks": [pending("lint"), run_check("tests")]}),
+                           at(5, set={"checks": [run_check("lint"), run_check("tests")]})])
+    run = fx.run()
+    r.exit("a rerun that starts after an all-done baseline ends the wait when it finishes", run,
+           "CHECKS-DONE")
+    r.eq("the all-done baseline stayed quiet until the rerun finished", run.polls(), 5)
+
+    fx = Fixture(checks=[pending("lint"), pending("tests")],
+                 timeline=[at(2, set={"checks": [failed("lint"), run_check("tests")]})])
+    run = fx.run()
+    r.exit("a failure and the last check finishing in one poll end the wait as the failure", run,
+           "CHECK-FAILED")
+    r.check("the finish is printed beside the failure",
+            "new CHECKS-DONE" in run.out and "new CHECK-FAILED" in run.out, run.out)
+
+    fx = Fixture(checks=[pending("lint")], timeline=[at(2, set={"checks": [run_check("lint")]})])
+    fx.run()
+    run = fx.run(*QUIET)
+    r.exit("a restart does not report the finish it already reported", run, "TIMEOUT")
+
+
+# --- the request exits ---------------------------------------------------------
+
+
+@test
+def head_moved(r):
+    fx = Fixture(timeline=[at(3, set={"head": H2, "checks": [failed("lint")]})])
+    run = fx.run()
+    r.exit("the head moving ends the wait", run, "HEAD-MOVED")
+    r.check("the exit names the old and the new head", H1[:12] in run.out and H2[:12] in run.out, run.out)
+    r.check("checks of the new head are not reported as this round's", "check failed" not in run.out, run.out)
+    r.eq("the wait ended on the poll that showed the move", run.polls(), 3)
+    fx.edit(lambda m: m.update(timeline=[]))
+    again = fx.run("--ignore-check", "lint", *QUIET)
+    r.exit("a restart on the new head is a new round and does not report the move again", again, "TIMEOUT")
+    r.check("the restart says it took the new head as this round's push",
+            "this round's push" in again.out, again.out)
+    third = fx.run(*QUIET)
+    r.exit("a new round reports a check already failing on its head", third, "CHECK-FAILED")
+
+
+@test
+def request_closed(r):
+    for state, word in (("MERGED", "merged"), ("CLOSED", "closed")):
+        fx = Fixture(timeline=[at(3, set={"state": state})])
+        run = fx.run()
+        r.exit("the request being %s ends the wait" % word, run, "CLOSED")
+        r.check("the %s exit says which" % word, "is %s" % word in run.out, run.out)
+        r.eq("the %s wait ended on the poll that showed it" % word, run.polls(), 3)
+    fx = Fixture(state="CLOSED")
+    run = fx.run()
+    r.exit("a request already closed at the baseline ends the wait at once", run, "CLOSED")
+    r.eq("a request closed at the baseline is reported on the first poll", run.polls(), 1)
+    fx = Fixture(timeline=[at(2, set={"state": "MERGED"}, append={"issue_comments": request_comment(50, "bob", "x")})])
+    run = fx.run()
+    r.exit("a close and a comment in one poll end the wait as the close", run, "CLOSED")
+    r.check("the comment is printed beside the close", "new COMMENT" in run.out, run.out)
+
+
+@test
+def removal_from_the_merge_queue(r):
+    fx = Fixture(in_queue=True, timeline=[at(3, set={"in_queue": False})])
+    run = fx.run()
+    r.exit("a removal from the merge queue ends the wait though state and head did not move", run,
+           "DEQUEUED")
+    r.check("the removal exit is the only event", "new CLOSED" not in run.out and "new HEAD-MOVED" not in run.out,
+            run.out)
+    r.eq("the removal ended the wait on the poll that showed it", run.polls(), 3)
+    fx = Fixture(timeline=[at(2, set={"in_queue": True}), at(4, set={"in_queue": False})])
+    run = fx.run()
+    r.exit("a request that entered the queue during the wait and left it ends the wait", run, "DEQUEUED")
+    r.eq("it ended when the request left, not when it entered", run.polls(), 4)
+    fx = Fixture()
+    run = fx.run(*QUIET)
+    r.exit("a request never in the queue is not reported as removed from it", run, "TIMEOUT")
+    fx = Fixture(in_queue=True, timeline=[at(3, set={"in_queue": False, "state": "MERGED"})])
+    run = fx.run()
+    r.exit("a request that leaves the queue by merging ends the wait as closed", run, "CLOSED")
+    r.check("a merge is not also reported as a removal", "new DEQUEUED" not in run.out, run.out)
+    fx = Fixture(in_queue=True, timeline=[at(2, set={"in_queue": False})])
+    fx.run()
+    run = fx.run(*QUIET)
+    r.exit("a restart does not report the removal it already reported", run, "TIMEOUT")
+
+
+# --- the time bound, restarts and state ----------------------------------------
+
+
+@test
+def time_bound(r):
+    fx = Fixture()
+    run = fx.run("--timeout", "1.5")
+    r.exit("nothing happening ends the wait at the time bound", run, "TIMEOUT")
+    r.eq("the time bound is a clean exit", run.rc, 0)
+    r.check("the wait lasted the bound and no longer", 1.4 <= run.elapsed < 6, run.elapsed)
+    r.check("the request was polled throughout", run.polls() >= 3, run.polls())
+    r.check("the first line says what was baselined",
+            run.out.startswith("WATCHING acme/tickets#42 head=%s" % H1[:12]), run.out)
+
+
+@test
+def a_restart_continues(r):
+    fx = Fixture(review_comments=[review_comment(1, "bob", "first batch")],
+                 timeline=[at(2, append={"review_comments": review_comment(2, "alice", "second batch")})])
+    first = fx.run()
+    r.exit("the first run ends on the comment that arrived", first, "COMMENT")
+    r.check("the run records what it has seen under the state folder", os.path.exists(fx.state_file),
+            fx.state_file)
+    r.eq("nothing is written under the home folder", os.listdir(os.path.join(fx.root, "home")), [])
+    fx.edit(lambda m: m["issue_comments"].append(request_comment(9, "carol", "arrived between runs")))
+    second = fx.run()
+    r.exit("the restart reports what arrived while no watch ran", second, "COMMENT")
+    r.check("the restart reports only that", "arrived between runs" in second.out
+            and "second batch" not in second.out and "first batch" not in second.out, second.out)
+    r.check("the restart says it resumed", second.out.startswith("RESUMED"), second.out)
+    third = fx.run(*QUIET)
+    r.exit("a restart after both reports has nothing new", third, "TIMEOUT")
+
+    fx = Fixture()
+    proc = subprocess.Popen(fx.argv("42", ["--timeout", "30"]), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env=fx.env(), cwd=os.path.join(fx.root, "work"))
+    deadline = time.monotonic() + 15
+    while not os.path.exists(fx.state_file) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(timeout=10)
+    fx.edit(lambda m: m["review_comments"].append(review_comment(77, "alice", "landed while killed")))
+    run = fx.run()
+    r.exit("a watch killed mid-wait loses nothing that landed before its restart", run, "COMMENT")
+    r.check("the killed watch's baseline was kept: only the new comment is reported",
+            "landed while killed" in run.out and run.out.count("new COMMENT") == 1, run.out)
+
+
+@test
+def state_file_trouble(r):
+    fx = Fixture()
+    write(fx.state_file, "{not json")
+    run = fx.run()
+    r.exit("a state file that is not this watch's stops the run", run, "STATE-UNREADABLE")
+    r.eq("a refused state file is exit status 2", run.rc, 2)
+    r.eq("a refused state file makes no call to the forge", fx.calls(), [])
+    write(fx.state_file, json.dumps({"schema": 1, "repo": "other/repo", "request": 42, "head": H1,
+                                     "queued_seen": False, "armed": False, "failed": [],
+                                     "seen": {"review_comments": [], "reviews": [], "issue_comments": []}}))
+    run = fx.run()
+    r.exit("a state file of another repository stops the run", run, "STATE-UNREADABLE")
+    run = fx.run("--reset", *QUIET)
+    r.exit("--reset discards the state file and takes a new baseline", run, "TIMEOUT")
+    r.check("the state file is rewritten as this watch's", json.load(open(fx.state_file))["repo"] == "acme/tickets")
+
+
+@test
+def pagination(r):
+    many = [review_comment(i, "bob", "old %d" % i) for i in range(1, 131)]
+    fx = Fixture(review_comments=many,
+                 timeline=[at(2, append={"review_comments": review_comment(999, "alice", "the new one")})])
+    run = fx.run()
+    r.exit("a baseline of more than a page does not report its second page", run, "COMMENT")
+    r.check("only the comment that arrived is reported", run.out.count("new COMMENT") == 1
+            and "the new one" in run.out, run.out)
+    r.eq("it did not end before the comment arrived", run.polls(), 2)
+    checks = [run_check("job-%03d" % i) for i in range(150)]
+    checks[140] = pending("job-140")
+    done = [run_check("job-%03d" % i) for i in range(150)]
+    fx = Fixture(checks=checks, timeline=[at(3, set={"checks": done})])
+    run = fx.run()
+    r.exit("a pending check on the second page of the rollup arms the all-done exit", run, "CHECKS-DONE")
+    r.eq("and its finishing ended the wait", run.polls(), 3)
+    fx = Fixture(checks=[run_check("job-%03d" % i) for i in range(149)] + [failed("job-149")])
+    run = fx.run()
+    r.exit("a failure on the second page of the rollup is seen", run, "CHECK-FAILED")
+
+
+@test
+def unreadable_forge(r):
+    fx = Fixture(faults={"fail_reads": {"count": 1000, "status": 502}})
+    run = fx.run("--max-failures", "2")
+    r.exit("a forge that never answers stops the watch UNREADABLE", run, "UNREADABLE")
+    r.eq("an unreadable forge is exit status 1", run.rc, 1)
+    r.check("the stop says what the forge said", "502" in run.out, run.out)
+    r.eq("each failed poll was retried three times", len(fx.calls()), 6)
+
+    fx = Fixture(faults={"fail_reads": {"count": 4, "status": 502}},
+                 timeline=[at(2, append={"issue_comments": request_comment(60, "bob", "after the outage")})])
+    run = fx.run()
+    r.exit("a forge that fails for a poll and recovers does not end the watch", run, "COMMENT")
+    r.check("the comment that arrived during the outage is reported", "after the outage" in run.out, run.out)
+
+    fx = Fixture(faults={"unauthenticated": True})
+    run = fx.run()
+    r.exit("a refused credential stops the watch at the first poll", run, "UNREADABLE")
+    r.eq("a refused credential is not retried", len(fx.calls()), 1)
+
+    fx = Fixture()
+    run = fx.run("--repo", "acme/missing")
+    r.exit("a repository the forge cannot resolve stops the watch at the first poll", run, "UNREADABLE")
+    r.check("a repository the forge cannot resolve is not polled again", len(fx.calls()) <= 3, fx.calls())
+
+
+# --- the request, the forge, the shape of the calls ----------------------------
+
+
+def with_origin(fx, url):
+    work = os.path.join(fx.root, "work")
+    env = dict(fx.env())
+    subprocess.run(["git", "init", "-q", work], check=True, capture_output=True, env=env)
+    subprocess.run(["git", "-C", work, "remote", "add", "origin", url], check=True, capture_output=True,
+                   env=env)
+    return work
+
+
+@test
+def request_forms(r):
+    for url in ("https://github.com/acme/tickets.git", "https://github.com/acme/tickets",
+                "git@github.com:acme/tickets.git", "ssh://git@github.com/acme/tickets.git"):
+        fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(70, "bob", "found it")})])
+        run = fx.run(repo=None, cwd=with_origin(fx, url))
+        r.exit("the repository is read from origin spelled %s" % url, run, "COMMENT")
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(71, "bob", "by url")})])
+    run = fx.run(request="https://github.com/acme/tickets/pull/42?x=1", repo=None)
+    r.exit("a pull request URL names the repository and the number", run, "COMMENT")
+    for url in ("https://gitlab.com/acme/tickets.git", "https://github.com.evil.example/acme/tickets"):
+        fx = Fixture()
+        run = fx.run(repo=None, cwd=with_origin(fx, url))
+        r.exit("an origin that is not github.com is refused: %s" % url, run, "UNSUPPORTED-FORGE")
+        r.eq("a refused forge is exit status 2: %s" % url, run.rc, 2)
+        r.eq("a refused forge makes no call: %s" % url, fx.calls(), [])
+    fx = Fixture()
+    run = fx.run(request="https://gitlab.com/acme/tickets/pull/42", repo=None)
+    r.exit("a URL on another host is refused", run, "UNSUPPORTED-FORGE")
+    for bad in ("forty-two", "42x", ""):
+        fx = Fixture()
+        r.exit("a request that is no number or URL is refused: %r" % bad, fx.run(request=bad), "BAD-REQUEST")
+    fx = Fixture()
+    r.exit("--repo that is not OWNER/NAME is refused", fx.run("--repo", "acme"), "BAD-REQUEST")
+    r.eq("a refused request makes no call", fx.calls(), [])
+    fx = Fixture()
+    r.exit("no origin and no --repo is refused", fx.run(repo=None), "BAD-REQUEST")
+
+
+@test
+def reads_only(r):
+    fx = Fixture(in_queue=True, review_comments=[review_comment(1, "bob", "x")],
+                 timeline=[at(3, append={"review_comments": review_comment(2, "alice", "y")})])
+    fx.run()
+    calls = fx.calls()
+    flags = {a for call in calls for a in call if a.startswith("-")}
+    r.check("every call is a `gh api` call", all(c[0] == "api" for c in calls), calls)
+    r.check("no call names a method, a body file or a mutation",
+            not (flags & {"-X", "--method", "--input"}) and not any("mutation" in " ".join(c) for c in calls),
+            flags)
+    r.check("the only POST-style call is the GraphQL read", all(
+        c[1] == "graphql" or c[1] == "user" or c[1].startswith("repos/acme/tickets/") for c in calls), calls)
+    r.check("the surfaces are read at 100 an item", all("per_page=100" in c[1] for c in calls
+                                                       if c[1].startswith("repos/")), calls)
+
+
+@test
+def stand_in(r):
+    fx = Fixture(review_comments=[review_comment(i, "bob", "x") for i in range(1, 151)],
+                 timeline=[at(2, set={"head": H2})])
+
+    def gh(*args):
+        return subprocess.run(["gh"] + list(args), capture_output=True, env=fx.env())
+
+    page = json.loads(gh("api", "repos/acme/tickets/pulls/42/comments?per_page=1000&page=1").stdout)
+    r.eq("the stand-in caps a page at a hundred as GitHub does", len(page), 100)
+    page = json.loads(gh("api", "repos/acme/tickets/pulls/42/comments?per_page=100&page=2").stdout)
+    r.eq("the stand-in's second page holds the rest", len(page), 50)
+    r.eq("the stand-in refuses a flag gh refuses", gh("api", "--bogus", "user").returncode, 1)
+    r.eq("the stand-in refuses a method it does not serve", gh("api", "-X", "POST", "user").returncode, 1)
+    short = gh("api", "graphql", "-f", "query=query { x }", "-f", "owner=acme", "-f", "name=tickets",
+               "-F", "number=42")
+    r.check("the stand-in refuses a query that does not name the fields it answers with",
+            short.returncode == 1 and b"doesn't exist" in short.stderr, short.stderr)
+    r.eq("no timeline entry is applied before a state read", fx.model()["head"], H1)
+
+
+# --- the vocabulary ------------------------------------------------------------
+
+
+def vocabulary_check(covered, every_test_ran):
+    results = Results("vocabulary")
+    proc = subprocess.run([sys.executable, SCRIPT, "--print-exit-vocab"], capture_output=True)
+    printed = proc.stdout.decode().split()
+    results.eq("the exit vocabulary matches the expected list", printed, EXPECTED_EXITS)
+    if not every_test_ran:
+        return results
+    uncovered = set(EXPECTED_EXITS) - covered
+    results.check("every exit has a fixture", not uncovered, "without a fixture: %s" % sorted(uncovered))
+    return results
+
+
+def main(names):
+    unknown = sorted(set(names) - {fn.__name__ for fn in TESTS} - {"vocabulary"})
+    if unknown:
+        print("unknown test: %s" % ", ".join(unknown))
+        return 2
+    passed = failed_rows = 0
+    covered = set()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(run_test, [fn for fn in TESTS if not names or fn.__name__ in names]))
+    if not names or "vocabulary" in names:
+        outcomes.append(vocabulary_check(set().union(*(o.covered for o in outcomes)), not names))
+    for outcome in outcomes:
+        print(outcome.name)
+        covered |= outcome.covered
+        for label, ok, detail in outcome.rows:
+            if ok:
+                passed += 1
+                print("  PASS %s" % label)
+            else:
+                failed_rows += 1
+                print("  FAIL %s" % label)
+                if detail:
+                    print("       %s" % str(detail)[:700])
+    print("%d passed, %d failed" % (passed, failed_rows))
+    for root in CREATED:
+        shutil.rmtree(root, ignore_errors=True)
+    return 1 if failed_rows else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
