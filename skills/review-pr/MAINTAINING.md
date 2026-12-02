@@ -11,6 +11,14 @@ into the script in place, so a concurrent run tests whichever mutation happens
 to be applied. After an interrupted sweep, check `git status --short` before
 trusting the script's bytes.
 
+## Who else loads it
+
+`../addressing-review-feedback/reply-thread.py` imports this script for its
+transport (`Transport`, `read`, `classify_create`, `parse_reply`,
+`forge_message`, `write_payload`, `dig`, `Stop`). A change to any of them runs
+that script's suite too (`test_reply_thread.py`), and `mutate.py` never runs
+beside it.
+
 ## What runs when
 
 - **Per mutation:** its own fixture. `mutate.py` runs the whole suite once as

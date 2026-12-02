@@ -122,3 +122,129 @@ lock it.
 The script runs on Python 3.9, macOS's stock interpreter: no `match`, no
 runtime `X | Y` unions. Windows is out of scope: the `gh` shim is a shell
 script, which the script's `subprocess` call cannot start there.
+
+# Maintaining reply-thread.py
+
+    python3 test_reply_thread.py [TEST ...]       # a fixture per pass and per refusal
+    python3 mutate_reply_thread.py [MUTATION ...] # breaks each check in turn, confirms its assertion fails
+    /usr/bin/python3 test_reply_thread.py         # the same suite on macOS's stock 3.9
+
+Run them from this directory or by path; each finds its siblings itself.
+
+## What the script is for
+
+A session reads the review threads at its inventory and replies much later.
+Whoever can act on a thread may answer or resolve it in between, and the late
+reply then duplicates theirs or contradicts it. The script is handed what the
+session last read, lists the thread at the moment of the send and posts nothing
+where that is no longer the thread. GitHub only.
+
+**Any later comment refuses, whoever wrote it.** A session posts under its
+user's login, so the user's own answer and the session's carry one author, and
+a filter on "someone else" would pass exactly the case the script exists for.
+That also covers a rerun: once a reply has landed, the same `--seen` refuses.
+
+**"Later" is by publication, not by place.** A draft in a pending review keeps
+the time it was begun at after it is submitted, days later in a live case, so
+comments are ordered by `publishedAt` and `--seen` names the one published last
+among those read. A draft still unsubmitted can only be the signed-in
+account's, and refuses on its own (`DRAFT-ON-THREAD`): it is that account's
+answer in progress.
+
+**Resolved state is compared, not dated.** The forge gives who resolved a
+thread and not when, so the caller says what it saw (`--saw-resolved`) and
+either direction of change refuses.
+
+## What a caller can trust
+
+- **The client's environment.** `CLICOLOR_FORCE` and `GH_FORCE_TTY` colour
+  `gh`'s header lines, which the borrowed transport then reads as a refused
+  credential, so the script drops both from the child's environment. `GH_HOST`
+  it sets to `github.com` instead of removing: without it the client takes the
+  host its own configuration holds, which need not be that one.
+- **A cut-off run.** Output is line-buffered and the script says it is sending
+  before it sends, so a run killed mid-way leaves that line behind. No status
+  after it means the reply may be posted, or may still be on its way: a rerun
+  at once can list the thread before the send lands and post a second copy.
+  List the thread after a pause and rerun only if the reply is still absent;
+  the line itself says so, as `UNCERTAIN` does.
+- **A reader that has gone.** With the output piped into something that stops
+  reading, the send is still read back; the exit is non-zero, since nobody saw
+  how it ended. A reader that is only slow has not gone: stdout is made
+  blocking first, or a full non-blocking pipe raises as a closed one does. With
+  stdout closed from the start nothing is sent.
+- **"Nothing was posted"** is in the status line of a listing that fails before
+  the send, because `UNVERIFIED` also names a reply posted and not read back.
+- **An origin the resolver cannot read** (an SSH host alias, say) is not called
+  another forge: the message names `--repo` and the URL first, so the caller
+  does not reply by hand without the check.
+- **`POSTED-CROSSED`** also covers a thread that could not be listed again:
+  a caller that branches on the status word must not resolve on it.
+- **Text from the forge** is quoted line by line, or folded to one line where
+  it sits in a line of the script's own (a path, a login, the status message),
+  with control characters removed. A path keeps its spacing. The `gh` client's
+  own error text is folded too, behind words of the script's own.
+
+## What it borrows
+
+The forge call with its status line, the retried read, the classification of a
+create's answer and the payload file are `../review-pr/post-review.py`'s
+(`Transport`, `read`, `classify_create`, `parse_reply`, `forge_message`,
+`write_payload`, `dig`, `Stop`); the request argument is read by
+`watch-pr.py`'s `resolve_request`. Neither is copied, so renaming one of those
+or changing its contract breaks this script, and its suite is what says so: it
+runs with the change, whichever of the three files was touched. The posting
+script's `mutate.py` rewrites `post-review.py` in place, so this suite and its
+sweep never run beside it. `post-review.py` has no reply or resolve of its own;
+resolving stays the platform reference's command, after this script's
+read-back.
+
+## The stand-in interprets; it never echoes
+
+`fake_reply_gh.py` is installed first on `PATH` as a `gh` shim and serves the
+three forms the script calls: the thread listing and a thread's later comments
+through GraphQL, the reply's create, and a comment read by id. It pages by
+`page_size`, refuses a query that lacks a field the script reads, and logs
+every call with its payload, so "nothing was posted" is asserted from the
+calls and never from the printed status. Its faults are listed in its
+docstring. It cannot check the real schema or what the real forge does to a
+posted body: the query is run once against a public request after a change
+(`--dry-run`, which posts nothing), and no suite posts to a real request.
+
+## Changing a check means mutating it
+
+`mutate_reply_thread.py` runs the unmutated copy first, requires each
+mutation's text to appear once, and counts a mutation as killed only when the
+assertion it names fails. It copies the script and its two neighbours into a
+scratch tree of the same shape with a scratch home, so the real files are never
+written.
+
+## Not covered
+
+- **A resolve after the reply.** The script does not resolve; a reply that
+  lands between its read-back and the resolve is not seen.
+- **The caller's stdout flag.** The script leaves its stdout blocking and does
+  not put it back; a caller that shares that descriptor and relied on it not
+  blocking would see the change. No such caller is known, and a restore would
+  not cover a killed run.
+- **An edited comment.** An earlier comment rewritten in place moves no id and
+  does not refuse.
+- **Request-level comments and review bodies.** They are not threads.
+- **The window of the send itself.** A comment landing between the last listing
+  and the forge storing the reply cannot be refused, only reported
+  (`POSTED-CROSSED`).
+- **Another forge.** Azure DevOps and GitLab replies stay by hand.
+- **A rate limit** answered with 403 reads as `AUTH-REFUSED`, the borrowed
+  transport's classification; the hint says it may be one. Nothing about
+  whether a reply was posted depends on it.
+- **A thread whose first comment was deleted**, should the forge keep the
+  later replies pointing at it, would read back as `READBACK-DIFFERS` with the
+  reply posted. No such thread has been seen.
+- **A token whose login the listing spells otherwise** (an app's `[bot]`
+  suffix) never matches a lost answer, which then ends `UNCERTAIN`.
+- **A comment published in the same second** as the one `--seen` names, and
+  listed before it, counts as read. Treating a tie as newer would make two
+  tied comments each refuse the other, so no `--seen` would ever pass.
+
+The script runs on Python 3.9: no `match`, no runtime `X | Y` unions. Windows
+is out of scope for the reason the watch script's is.

@@ -69,6 +69,14 @@ jobs:
         timeout-minutes: 15
         run: python3 skills/writing-pr-descriptions/test_write_pr_body.py
 
+      # The reply script's stand-in `gh` is a shebang shim as well. The suite
+      # alone: its mutation sweep runs on a scratch copy and is run by hand
+      # before a push.
+      - name: addressing-review-feedback reply suite
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
+        run: python3 skills/addressing-review-feedback/test_reply_thread.py
+
       # .leakwords.local never leaves the author's machine, so CI can check
       # only the committed shape patterns. The local pre-push scan, with the
       # full wordlist, remains the real gate.
