@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("WATCH_PR_SCRIPT") or os.path.join(HERE, "watch-pr.py")
@@ -165,8 +166,11 @@ class Fixture:
 
     def run(self, *extra, request="42", cwd=None, repo="acme/tickets", me="author", timeout=60):
         started = time.monotonic()
-        proc = subprocess.run(self.argv(request, extra, repo, me), capture_output=True, env=self.env(),
-                              cwd=cwd or os.path.join(self.root, "work"), timeout=timeout)
+        try:
+            proc = subprocess.run(self.argv(request, extra, repo, me), capture_output=True, env=self.env(),
+                                  cwd=cwd or os.path.join(self.root, "work"), timeout=timeout)
+        except subprocess.TimeoutExpired as e:  # a script that outlives its own bound reads as a failed run
+            proc = types.SimpleNamespace(stdout=e.stdout or b"", stderr=e.stderr or b"", returncode=-9)
         return Run(proc, time.monotonic() - started, self)
 
 
@@ -585,6 +589,7 @@ def with_origin(fx, url):
 @test
 def request_forms(r):
     for url in ("https://github.com/acme/tickets.git", "https://github.com/acme/tickets",
+                "https://GitHub.com/acme/tickets.git",
                 "git@github.com:acme/tickets.git", "ssh://git@github.com/acme/tickets.git"):
         fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(70, "bob", "found it")})])
         run = fx.run(repo=None, cwd=with_origin(fx, url))
@@ -647,6 +652,139 @@ def stand_in(r):
     r.check("the stand-in refuses a query that does not name the fields it answers with",
             short.returncode == 1 and b"doesn't exist" in short.stderr, short.stderr)
     r.eq("no timeline entry is applied before a state read", fx.model()["head"], H1)
+
+
+# --- found by a reader who did not write the script ----------------------------
+
+
+@test
+def an_unread_end_is_not_a_quiet_one(r):
+    fx = Fixture(faults={"fail_reads": [{"count": 1000, "status": 502}]})
+    run = fx.run("--timeout", "0.5", "--interval", "0.2", "--max-failures", "100")
+    r.exit("a time bound reached with the last poll unread is UNREADABLE, not a quiet TIMEOUT", run,
+           "UNREADABLE")
+    r.eq("a time bound reached with the last poll unread is exit status 1", run.rc, 1)
+    fx = Fixture(faults={"fail_reads": [{"after": 2, "count": 1000, "status": 502}]},
+                 timeline=[at(3, append={"issue_comments": request_comment(90, "bob", "never read")})])
+    run = fx.run("--timeout", "3", "--interval", "0.3", "--max-failures", "100")
+    r.exit("an outage over the last polls of the wait does not read as nothing happening", run,
+           "UNREADABLE")
+    fx = Fixture(faults={"stall": {"seconds": 8}})
+    run = fx.run("--timeout", "0.5", "--max-failures", "100")
+    r.exit("a gh that hangs ends the wait unreadable", run, "UNREADABLE")
+    r.check("a hung gh does not carry the wait far past its time bound", run.elapsed < 2.4, run.elapsed)
+
+
+@test
+def the_last_line_is_one_exit_line(r):
+    message = "Server Error (HTTP 500)\nrequest id abc123\n\tmore detail"
+    fx = Fixture(faults={"fail_reads": [{"count": 1000, "status": 500, "message": message}]})
+    run = fx.run("--max-failures", "1")
+    r.exit("an error that spans lines still ends on one EXIT line", run, "UNREADABLE")
+    r.check("the whole error is on that line", "request id abc123 more detail" in run.last, run.last)
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(91, "bob", "a \x1b[2J b\x07c")})])
+    run = fx.run()
+    r.exit("a comment with control characters ends the wait", run, "COMMENT")
+    r.check("control characters in a comment body do not reach the output",
+            "\x1b" not in run.out and "\x07" not in run.out and "a [2J b c" in run.out, run.out)
+
+
+@test
+def arguments_are_checked_before_the_first_read(r):
+    for flags in (("--interval", "0"), ("--interval", "-1"), ("--timeout", "nan"), ("--timeout", "inf"),
+                  ("--timeout", "-5"), ("--interval", "nan")):
+        fx = Fixture()
+        run = fx.run(*flags, timeout=8)
+        r.exit("%s %s is refused" % flags, run, "BAD-REQUEST")
+        r.eq("%s %s is refused before any call" % flags, fx.calls(), [])
+    fx = Fixture()
+    sealed = os.path.join(fx.root, "home", "sealed")
+    os.makedirs(sealed)
+    os.chmod(sealed, 0o555)
+    run = fx.run("--state", os.path.join(sealed, "state.json"))
+    os.chmod(sealed, 0o755)
+    r.exit("a state file that cannot be written stops the run", run, "STATE-UNREADABLE")
+    r.check("the stop says it could not write", "cannot be written" in run.out, run.out)
+    fx = Fixture()
+    write(fx.state_file, json.dumps({"schema": 1, "repo": "acme/tickets", "request": 42, "head": H1,
+                                     "queued_seen": False, "armed": False, "failed": [],
+                                     "seen": {"review_comments": ["x"], "reviews": [], "issue_comments": []}}))
+    run = fx.run()
+    r.exit("a state file holding a string where an id belongs is refused", run, "STATE-UNREADABLE")
+
+
+@test
+def identities_ignore_letter_case(r):
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(92, "Author", "my own reply")}),
+                           at(4, append={"issue_comments": request_comment(93, "bob", "theirs")})])
+    run = fx.run()
+    r.exit("the session's own comment in another letter case does not end the wait", run, "COMMENT")
+    r.eq("the session's own comments are matched by login whatever the case", run.polls(), 4)
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(94, "bob", "x")})])
+    fx.run()
+    state_dir = os.path.dirname(fx.state_file)
+    run = fx.run("--repo", "Acme/Tickets", *QUIET)
+    r.check("a repository named in another letter case resumes the same watch", run.out.startswith("RESUMED"),
+            run.out)
+    other = Fixture()
+    other.run("--repo", "Acme/Tickets", *QUIET)
+    r.eq("a state file is named in lower case whatever the repository's spelling",
+         os.listdir(os.path.dirname(other.state_file)), ["acme__tickets__42.json"])
+    r.eq("a repository named in another letter case keeps one state file", len(os.listdir(state_dir)), 1)
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(95, "bob", "by url")})])
+    run = fx.run(request="https://GitHub.com/acme/tickets/pull/42", repo=None)
+    r.exit("a github.com URL in another letter case is read", run, "COMMENT")
+
+
+@test
+def the_resume_line_counts_what_was_seen(r):
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(96, "bob", "first")})])
+    fx.run()
+    fx.edit(lambda m: m["issue_comments"].append(request_comment(97, "bob", "second")))
+    run = fx.run()
+    r.exit("a comment that arrived between runs ends the resumed wait", run, "COMMENT")
+    r.check("the resume line counts the ids it had seen, not the ids on the request",
+            "RESUMED" in run.out and "1 request comments already seen" in run.out, run.out)
+
+
+@test
+def an_unreported_event_is_reported_on_restart(r):
+    fx = Fixture(timeline=[at(3, append={"issue_comments": request_comment(98, "bob", "landed while the pipe was broken")})])
+    proc = subprocess.Popen(fx.argv("42", []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=fx.env(),
+                            cwd=os.path.join(fx.root, "work"))
+    proc.stdout.readline()
+    proc.stdout.close()
+    proc.wait(timeout=30)
+    proc.stderr.close()
+    run = fx.run()
+    r.exit("an event whose report could not be written is reported again on the restart", run, "COMMENT")
+    r.check("the restart names it", "landed while the pipe was broken" in run.out, run.out)
+
+
+@test
+def a_forbidden_read_is_retried_like_any_other(r):
+    fx = Fixture(faults={"fail_reads": [{"count": 2, "status": 403}]},
+                 timeline=[at(2, append={"issue_comments": request_comment(99, "bob", "after the 403")})])
+    run = fx.run()
+    r.exit("a 403 that passes does not stop the watch", run, "COMMENT")
+
+
+@test
+def checks_that_vanish_or_share_a_name(r):
+    fx = Fixture(checks=[pending("lint")], timeline=[
+        at(2, set={"checks": []}),
+        at(4, append={"issue_comments": request_comment(100, "bob", "x")})])
+    run = fx.run()
+    r.exit("a pending check that vanishes from the rollup is not a finish", run, "COMMENT")
+    r.eq("it ended on the comment, not on the check list emptying", run.polls(), 4)
+    fx = Fixture(checks=[pending("build"), pending("build")],
+                 timeline=[at(2, set={"checks": [failed("build"), pending("build")]})])
+    first = fx.run()
+    r.exit("one of two checks of the same name failing ends the wait", first, "CHECK-FAILED")
+    fx.edit(lambda m: m["timeline"].append(at(m["ticks"] + 2, set={"checks": [failed("build"), failed("build")]})))
+    second = fx.run()
+    r.check("a second check of the same name failing is reported after the first was",
+            second.exit == "CHECK-FAILED" and "check failed: build (2 of that name)" in second.out, second.out)
 
 
 # --- the vocabulary ------------------------------------------------------------

@@ -12,7 +12,9 @@ event or the time bound ended the wait, 1 when the forge could not be read,
 """
 
 import argparse
+import collections
 import json
+import math
 import os
 import re
 import subprocess
@@ -67,7 +69,7 @@ def unreadable(message, fatal=False):
 def remote_repo(url):
     """(owner, name) of a github.com remote URL in any of its spellings, else None."""
     match = re.match(r"^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/]+@)github\.com[:/]+"
-                     r"([^/]+)/([^/]+?)(?:\.git)?/*$", url.strip())
+                     r"([^/]+)/([^/]+?)(?:\.git)?/*$", url.strip(), re.I)
     return (match.group(1), match.group(2)) if match else None
 
 
@@ -75,7 +77,7 @@ def resolve_request(args):
     target = args.request.strip()
     url = re.match(r"^https?://([^/]+)/([^/]+)/([^/]+)/pull/(\d+)(?:[/?#].*)?$", target)
     if url:
-        if url.group(1) != "github.com":
+        if url.group(1).lower() != "github.com":
             raise Stop("UNSUPPORTED-FORGE", "only github.com requests are watched, not %s" % url.group(1), 2)
         return url.group(2), url.group(3), int(url.group(4))
     if not re.match(r"^\d+$", target):
@@ -100,19 +102,24 @@ def resolve_request(args):
 
 
 class Gh:
-    def __init__(self, retry_pause):
+    def __init__(self, retry_pause, deadline):
         self.retry_pause = retry_pause
+        self.deadline = deadline
 
     def api(self, argv):
         """The parsed JSON `gh api` prints, read up to READ_RETRIES times."""
         failure = ""
         for attempt in range(READ_RETRIES):
+            left = self.deadline - time.monotonic()
             if attempt:
+                if left <= 0:
+                    break
                 time.sleep(self.retry_pause)
+            patience = min(GH_TIMEOUT, max(left, 1))
             try:
-                proc = subprocess.run(["gh", "api"] + argv, capture_output=True, timeout=GH_TIMEOUT)
+                proc = subprocess.run(["gh", "api"] + argv, capture_output=True, timeout=patience)
             except subprocess.TimeoutExpired:
-                failure = "no answer within %ds" % GH_TIMEOUT
+                failure = "no answer within %ds" % patience
                 continue
             except OSError as e:
                 raise unreadable("gh cannot be run: %s" % e, fatal=True) from e
@@ -124,7 +131,7 @@ class Gh:
                     failure = "gh printed something that is not JSON"
                     continue
             failure = err or "gh exited %d" % proc.returncode
-            if re.search(r"HTTP 40[134]|gh auth login|authentication|Could not resolve", err):
+            if re.search(r"HTTP 40[14]|gh auth login|authentication|Could not resolve", err):
                 hint = " (check gh auth status)" if re.search(r"HTTP 401|gh auth login", err) else ""
                 raise unreadable(failure + hint, fatal=True)
         raise unreadable(failure)
@@ -205,7 +212,8 @@ def state_path(args, owner, name, number):
     if args.state:
         return args.state
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(base, "delivery-skills", "watch-pr", "%s__%s__%d.json" % (owner, name, number))
+    return os.path.join(base, "delivery-skills", "watch-pr", "%s__%s__%d.json" % (
+        owner.lower(), name.lower(), number))
 
 
 def load_state(path, owner, name, number):
@@ -218,10 +226,11 @@ def load_state(path, owner, name, number):
         raise Stop("STATE-UNREADABLE", "%s cannot be read (%s); pass --reset to start over" % (path, e), 2) from e
     try:
         st = json.loads(raw)
-        ok = (st["schema"] == SCHEMA and st["repo"] == "%s/%s" % (owner, name) and st["request"] == number
+        ok = (st["schema"] == SCHEMA and st["repo"].lower() == ("%s/%s" % (owner, name)).lower() and st["request"] == number
               and isinstance(st["head"], str) and isinstance(st["queued_seen"], bool)
               and isinstance(st["armed"], bool) and isinstance(st["failed"], list)
-              and all(isinstance(st["seen"][k], list) for k, _, _ in SURFACES))
+              and all(isinstance(st["seen"][k], list) and all(isinstance(i, int) for i in st["seen"][k])
+                      for k, _, _ in SURFACES) and all(isinstance(n, str) for n in st["failed"]))
     except (ValueError, KeyError, TypeError):
         ok = False
     if not ok:
@@ -230,11 +239,15 @@ def load_state(path, owner, name, number):
 
 
 def save_state(path, st):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    handle, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".watch-pr-")
-    with os.fdopen(handle, "w", encoding="utf-8") as f:
-        json.dump(st, f, indent=1, sort_keys=True)
-    os.replace(tmp, path)
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        handle, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".watch-pr-")
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            json.dump(st, f, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+    except OSError as e:
+        raise Stop("STATE-UNREADABLE", "%s cannot be written (%s); pass --state FILE where it can" % (
+            path, e), 2) from e
 
 
 def counts(checks):
@@ -262,7 +275,7 @@ def rebase_round(st, snap):
 
 
 def one_line(text, limit=160):
-    text = " ".join((text or "").split())
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", text or "").split())
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
@@ -282,7 +295,7 @@ def describe(surface, item):
 def is_news(surface, item, me, seen):
     if item.get("id") in seen:
         return False
-    if (item.get("user") or {}).get("login") == me:
+    if str((item.get("user") or {}).get("login")).lower() == me.lower():
         return False
     if surface == "reviews":
         if item.get("state") == "PENDING":
@@ -314,14 +327,15 @@ def evaluate(st, snap, me, ignore):
 
     if not moved:
         failing = sorted(n for n, kind in snap["checks"] if kind == "failed" and n not in ignore)
-        for check in failing:
-            if check not in st["failed"]:
-                add("CHECK-FAILED", "check failed: %s" % check)
+        known = collections.Counter(st["failed"])
+        for check, count in sorted(collections.Counter(failing).items()):
+            if count > known[check]:
+                add("CHECK-FAILED", "check failed: %s%s" % (check, " (%d of that name)" % count if count > 1 else ""))
         st["failed"] = failing
         now = counts(snap["checks"])
         if now["pending"]:
             st["armed"] = True
-        elif st["armed"]:
+        elif st["armed"] and snap["checks"]:
             add("CHECKS-DONE", "every check has finished: %d passed or ended without failing, %d failed" % (
                 now["done"], now["failed"]))
             st["armed"] = False
@@ -339,13 +353,14 @@ def ids_of(snap):
     return {key: {i.get("id") for i in snap["comments"][key]} for key, _, _ in SURFACES}
 
 
-def baseline_line(verb, owner, name, number, snap, args):
+def baseline_line(verb, owner, name, number, snap, st, args):
     now = counts(snap["checks"])
-    return ("%s %s/%s#%d head=%s %s; %d review comments, %d reviews, %d request comments already on the "
-            "request; checks %d pending, %d failed, %d done; %s; for at most %gs, every %gs" % (
+    seen = st["seen"]
+    return ("%s %s/%s#%d head=%s %s; %d review comments, %d reviews, %d request comments already seen; "
+            "checks %d pending, %d failed, %d done; %s; for at most %gs, every %gs" % (
                 verb, owner, name, number, snap["head"][:12], snap["state"].lower(),
-                len(snap["comments"]["review_comments"]), len(snap["comments"]["reviews"]),
-                len(snap["comments"]["issue_comments"]), now["pending"], now["failed"], now["done"],
+                len(seen["review_comments"]), len(seen["reviews"]), len(seen["issue_comments"]),
+                now["pending"], now["failed"], now["done"],
                 "in the merge queue" if snap["in_queue"] else "not in the merge queue",
                 args.timeout, args.interval))
 
@@ -369,21 +384,24 @@ def finish(events):
 def watch(args):
     owner, name, number = resolve_request(args)
     path = state_path(args, owner, name, number)
-    gh = Gh(args.retry_pause)
+    deadline = time.monotonic() + args.timeout
+    gh = Gh(args.retry_pause, deadline)
     st = None if args.reset else load_state(path, owner, name, number)
     me = args.self_login
     ignore = set(args.ignore_check)
-    deadline = time.monotonic() + args.timeout
     failures = 0
+    last_failure = None
     announced = False
     while True:
         try:
             me = me or gh.login()
             snap = snapshot(gh, owner, name, number)
             failures = 0
+            last_failure = None
         except Stop as stop:
             if stop.name != "UNREADABLE":
                 raise
+            last_failure = stop
             failures += 1
             sys.stderr.write("poll failed (%d of %d): %s\n" % (failures, args.max_failures, stop.message))
             if stop.fatal or failures >= args.max_failures:
@@ -392,20 +410,25 @@ def watch(args):
         if snap is not None:
             if st is None:
                 st = new_state(owner, name, number, snap, ids_of(snap))
-                say(baseline_line("WATCHING", owner, name, number, snap, args))
+                say(baseline_line("WATCHING", owner, name, number, snap, st, args))
             elif not announced:
                 if snap["head"] != st["head"]:
                     say("NOTE the request's head was %s when this watch last ran and is %s now: taken as "
                         "this round's push" % (st["head"][:12], snap["head"][:12]))
                     rebase_round(st, snap)
-                say(baseline_line("RESUMED", owner, name, number, snap, args))
+                say(baseline_line("RESUMED", owner, name, number, snap, st, args))
             announced = True
             events = evaluate(st, snap, me, ignore)
-            save_state(path, st)
             if events:
-                return finish(events)
+                code = finish(events)
+                save_state(path, st)
+                return code
+            save_state(path, st)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
+            if last_failure is not None:
+                raise unreadable("the time bound came with the last poll unread, so nothing can be said "
+                                 "about the request: %s" % last_failure.message)
             say("nothing happened within %gs" % args.timeout)
             say("EXIT TIMEOUT")
             return 0
@@ -438,10 +461,14 @@ def main(argv):
     try:
         if not args.request:
             raise Stop("BAD-REQUEST", "name the request: a number, or a github.com pull request URL", 2)
+        if not (math.isfinite(args.timeout) and args.timeout >= 0 and math.isfinite(args.interval)
+                and args.interval > 0 and args.max_failures >= 1 and args.retry_pause >= 0):
+            raise Stop("BAD-REQUEST", "--timeout is a finite number of seconds, --interval a positive one", 2)
         return watch(args)
     except Stop as stop:
-        sys.stderr.write("%s\n" % stop.message)
-        say("EXIT %s %s" % (stop.name, stop.message))
+        message = " ".join(stop.message.split())
+        sys.stderr.write("%s\n" % message)
+        say("EXIT %s %s" % (stop.name, message))
         return stop.code
 
 

@@ -13,13 +13,16 @@ outrun it. A timeline entry has `set` (top-level keys replaced) and `append`
 The stand-in interprets what it is sent and never echoes: it refuses flags and
 paths `gh api` refuses, honours `per_page` up to 100 as GitHub does, pages the
 check rollup by cursor, and answers a GraphQL query only if it names every field
-the answer carries.
+the answer carries. Faults: `fail_reads` (a list; each entry fails `count` calls, with an
+optional `message`, once `after` polls have finished), `stall` (every call sleeps `seconds`
+first), `unauthenticated` and `no_user`.
 """
 
 import json
 import os
 import re
 import sys
+import time
 
 QUERY_FIELDS = ("state", "headRefOid", "isInMergeQueue", "statusCheckRollup", "contexts",
                 "pageInfo", "hasNextPage", "endCursor", "__typename", "CheckRun", "StatusContext",
@@ -55,6 +58,10 @@ def fail(message, status=None):
     return 1
 
 
+def same_repo(model, owner, name):
+    return [owner.lower(), name.lower()] == model["repo"].lower().split("/")
+
+
 def tick(model):
     model["ticks"] = model.get("ticks", 0) + 1
     for entry in model.get("timeline", []):
@@ -71,7 +78,7 @@ def read_fault(model):
     for fault in model.get("faults", {}).get("fail_reads", []):
         if fault["count"] > 0 and model.get("ticks", 0) >= fault.get("after", 0):
             fault["count"] -= 1
-            return fault["status"]
+            return fault["status"], fault.get("message")
     return None
 
 
@@ -87,7 +94,7 @@ def graphql(model, fields):
     for needed in QUERY_FIELDS:
         if needed not in query:
             return fail("Field '%s' doesn't exist on the query" % needed)
-    if [fields.get("owner"), fields.get("name")] != model["repo"].split("/") or \
+    if not same_repo(model, fields.get("owner", ""), fields.get("name", "")) or \
             fields.get("number") != str(model["number"]):
         return fail("Could not resolve to a PullRequest with the number of %s." % fields.get("number"))
     after = int(fields["after"]) if fields.get("after") else 0
@@ -119,6 +126,7 @@ def rest(model, path):
     route, _, query = path.partition("?")
     params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
     prefix = "repos/%s/" % model["repo"]
+    route = re.sub("^" + re.escape(prefix), prefix, route, flags=re.I)
     if route == "user":
         if model.get("faults", {}).get("no_user"):
             return fail("Resource not accessible by integration", 403)
@@ -174,9 +182,14 @@ def main(argv):
     try:
         if model.get("faults", {}).get("unauthenticated"):
             return fail("Bad credentials", 401)
+        stall = model.get("faults", {}).get("stall")
+        if stall:
+            save(model)
+            time.sleep(stall["seconds"])
         failed = read_fault(model)
         if failed:
-            return fail("Bad Gateway" if failed == 502 else "Error", failed)
+            status, message = failed
+            return fail(message or ("Bad Gateway" if status == 502 else "Error"), status)
         if path == "graphql":
             return graphql(model, fields)
         if method not in (None, "GET"):
