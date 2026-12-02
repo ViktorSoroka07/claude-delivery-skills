@@ -1,6 +1,7 @@
 #!/bin/sh
 # Regenerates the canonical component-inventory statements (README marker
-# region, plugin.json description, marketplace.json plugin description) from
+# region, the README's agent and hook bullet headings, plugin.json
+# description, marketplace.json plugin description) from
 # the tree, so the counts are never hand-written. String surgery only - a
 # json round-trip is not byte-stable against this repo's compact formatting.
 # Optional $1 = tree root. CI pairs this with 'git diff --exit-code'.
@@ -83,6 +84,18 @@ surgery(
     r"<!-- inventory -->.*?<!-- /inventory -->",
     "<!-- inventory -->%s, %s, and %s<!-- /inventory -->"
     % (noun(s, "skill"), noun(a, "agent type"), noun(h, "hook")),
+    False,
+)
+surgery(
+    "README.md",
+    r"(?m)^- \*\*[\w-]+ agent types?\*\* \(\[`agents/`\]",
+    "- **%s** ([`agents/`]" % noun(a, "agent type").capitalize(),
+    False,
+)
+surgery(
+    "README.md",
+    r"(?m)^- \*\*[\w-]+ hooks?\*\* \(\[`hooks/`\]",
+    "- **%s** ([`hooks/`]" % noun(h, "hook").capitalize(),
     False,
 )
 surgery(

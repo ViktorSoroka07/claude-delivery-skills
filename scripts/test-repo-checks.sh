@@ -31,7 +31,7 @@ mkplugin() { # a minimal valid plugin tree the checks accept
   printf '{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"python3 \\"${CLAUDE_PLUGIN_ROOT}/hooks/h.py\\""}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 \\"${CLAUDE_PLUGIN_ROOT}/hooks/h2.py\\""}]}]}}\n' > "$P/hooks/hooks.json"
   printf 'x\n' > "$P/hooks/h.py"
   printf 'y\n' > "$P/hooks/h2.py"
-  printf '# Demo\n\nplugin - <!-- inventory -->one skills, one agent types, and two warn-only hooks<!-- /inventory --> - end. [link](skills/demo/SKILL.md)\n[ext](https://example.com/x) and prose with `](` then capture to `)` here.\n\n<!-- triggers -->\n<!-- /triggers -->\n' > "$P/README.md"
+  printf '# Demo\n\nplugin - <!-- inventory -->one skills, one agent types, and two warn-only hooks<!-- /inventory --> - end. [link](skills/demo/SKILL.md)\n[ext](https://example.com/x) and prose with `](` then capture to `)` here.\n\n- **Five agent types** ([`agents/`](agents/)) - stale.\n- **Nine hooks** ([`hooks/`](hooks/)) - stale.\n\n<!-- triggers -->\n<!-- /triggers -->\n' > "$P/README.md"
   printf '{\n  "name": "demo",\n  "description": "One skills, one agents, and one warn-only hooks that harden the path from idea to merged PR - tail."\n}\n' > "$P/.claude-plugin/plugin.json"
   printf '{\n  "name": "demo-mkt",\n  "description": "no counts here",\n  "plugins": [\n    {\n      "name": "demo",\n      "description": "One skills, one agents, and one warn-only hooks that harden the path from idea to merged PR."\n    }\n  ]\n}\n' > "$P/.claude-plugin/marketplace.json"
   ( cd "$P" && git init -q . && git config user.name T && git config user.email t@e.co && git add -A && git commit -qm init )
@@ -170,6 +170,10 @@ grep -q 'two hooks' "$WORK/t6/.claude-plugin/plugin.json"
 check "hooks counted from hooks.json entries" 0 $?
 grep -q 'two skills, one agent type,' "$WORK/t6/README.md"
 check "README marker region regenerated with per-count plurals" 0 $?
+grep -q '^- \*\*One agent type\*\* (\[`agents/`\]' "$WORK/t6/README.md"
+check "README agents heading regenerated, singular" 0 $?
+grep -q '^- \*\*Two hooks\*\* (\[`hooks/`\]' "$WORK/t6/README.md"
+check "README hooks heading regenerated" 0 $?
 python3 -c "import json;json.load(open('$WORK/t6/.claude-plugin/plugin.json'));json.load(open('$WORK/t6/.claude-plugin/marketplace.json'))"
 check "surgered manifests still parse as JSON" 0 $?
 
@@ -229,6 +233,12 @@ sed 's/<!-- inventory -->//;s/<!-- \/inventory -->//' "$WORK/t9/README.md" > "$W
 mv "$WORK/t9/README.tmp" "$WORK/t9/README.md"
 sh "$GEN" "$WORK/t9" >/dev/null 2>&1
 check "missing markers fail the generator" 1 $?
+
+mkplugin t9a
+sed '/^- \*\*Nine hooks\*\*/d' "$WORK/t9a/README.md" > "$WORK/t9a/README.tmp"
+mv "$WORK/t9a/README.tmp" "$WORK/t9a/README.md"
+sh "$GEN" "$WORK/t9a" >/dev/null 2>&1
+check "a missing hooks heading fails the generator" 1 $?
 
 # 10. The trigger index follows the catalog's order when the README carries
 #     one, so the table groups the way the prose does.
