@@ -263,9 +263,13 @@ def send_body(repo, request, path, attachments, timeout):
 # --- the guarantees -----------------------------------------------------------
 
 
+def copies(text, whole):
+    """How many times text sits in whole as whole lines: no prefix or suffix of a line around it."""
+    return len(re.findall(r"(?m)^" + re.escape(text) + r"$", whole))
+
+
 def contained(text, whole):
-    """text sits in whole as whole lines: no prefix or suffix of a line around it."""
-    return re.search(r"(?m)^" + re.escape(text) + r"$", whole) is not None
+    return copies(text, whole) > 0
 
 
 def foreign_blocks(live, file_text, own):
@@ -277,15 +281,19 @@ def foreign_blocks(live, file_text, own):
     file_flat = raw(file_text)
     used = [False] * len(file_blocks)
     own_left = collections.Counter(own)
+    carried = collections.Counter()
     out = []
     for block in blocks(live):
         c = raw(block)
         found = next((i for i, f in enumerate(file_blocks) if not used[i] and f == c), None)
         if found is not None:
             used[found] = True
+            carried[c] += 1
         elif own_left[c] > 0:
             own_left[c] -= 1
-        elif not (len(c) > SHORT_BLOCK and contained(c, file_flat)):
+        elif len(c) > SHORT_BLOCK and carried[c] < copies(c, file_flat):
+            carried[c] += 1
+        else:
             out.append(block)
     return out
 

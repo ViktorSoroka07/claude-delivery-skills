@@ -20,9 +20,9 @@ call cannot start there.
   for a block longer than forty characters, containment in the file as whole
   lines: a short block such as `Done` would be found inside any long line and
   hide a bot's line, and a line that is only the start of a file line is a
-  different line. Blocks are counted: each file block and each owned copy
-  covers one live block, so a duplicate of forty characters or fewer is not
-  carried by one copy (a longer one is: see "What it does not cover"). The record
+  different line. Blocks are counted: each file block, each owned copy and,
+  for a long block, each place it sits in the file covers one live block, so a
+  duplicate is not carried by one copy. The record
   keeps two things per request: the body last stored, and the blocks the
   script *authored*, counted (those not in the live body before the write,
   plus those it already owned). Text a write merely carried over, or merged
@@ -40,7 +40,7 @@ call cannot start there.
   forge's own update, which no precondition closes. Fixtures: `bot_section`,
   `what_counts_as_carried`, `own_text_may_go`, `own_text_through_two_writes`,
   `carried_text_stays_protected`, `live_body_moves`, `records_are_per_request`,
-  `unrecorded_uploads`, `write_that_landed_and_failed`,
+  `unrecorded_uploads`, `write_that_landed_and_failed`, `long_duplicates`,
   `uploads_after_a_failed_readback`, `record_request_number`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
@@ -104,9 +104,6 @@ it.
 - A bot's copy of a block the script wrote is one of two copies: a write
   whose file keeps the block once keeps it once, and the second copy goes
   without a refusal; a write that drops the block is refused.
-- A block longer than forty characters that the live body holds twice is
-  carried by one copy in the file, since containment is not counted: a write
-  that keeps it once erases the second copy without a refusal.
 - A file with an unclosed code fence cuts blocks differently from the live
   body, and a fenced block carried through it can be recorded as authored in
   pieces. An unclosed fence in the live body merges what follows it into one

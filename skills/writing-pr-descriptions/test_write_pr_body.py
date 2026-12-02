@@ -638,6 +638,19 @@ def test_owned_block_leaves_the_files_text_alone():
     check("a live local reference the file carries verbatim is not taken by an owned image", got[2] == "WRITTEN", got[1])
 
 
+def test_long_duplicates():
+    note = "A long note a reviewer left here, well over forty characters of it."
+    fx = Fixture(live=note + "\n\nIntro.\n\n" + note)
+    got = fx.run(fx.file(note + "\n\nIntro.\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("two copies of a long live block where the file carries one", fx, "FOREIGN-TEXT", got)
+    fx = Fixture(live=note + "\n\n" + note)
+    got = fx.run(fx.file("Folded:\n" + note + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("two copies of a long live block where the file folds one into another block", fx, "FOREIGN-TEXT", got)
+    fx = Fixture(live=note + "\n\n" + note)
+    rc, out, status = fx.run(fx.file("Folded:\n" + note + "\n" + note + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("two copies of a long live block both folded into the file: written", status == "WRITTEN" and rc == 0, out)
+
+
 def test_record_request_must_be_a_number():
     fx = Fixture(live="")
     check("a boolean request: the first write lands", fx.run(fx.file("Mine.\n\nNEW1 a.\n"), "--new-phrase", "NEW1")[2] == "WRITTEN")
@@ -675,6 +688,7 @@ TESTS = [
     ("attachment_spellings", test_attachment_spellings), ("write_that_landed_and_failed", test_write_that_landed_and_failed),
     ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
     ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
+    ("long_duplicates", test_long_duplicates),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),
