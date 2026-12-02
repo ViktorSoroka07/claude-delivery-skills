@@ -227,8 +227,8 @@ def turn_files(events, prompt_id, written):
 def review_dispatches(events, written, sent, path, sha):
     """[(role, brief, state)] for the dispatches that belong to the review
     that wrote `path`: those naming its commit or its path, and those naming
-    neither between the last write to another findings file before it and the
-    first one after it."""
+    no findings file's commit and not its path between the last write to
+    another findings file before it and the first one after it."""
     own = [sha[:7], path]
     others = [frontmatter(t).get("reviewed_sha", "").strip("'\" ")[:7]
               for _, p, t, _, _ in written if t and p != path]
