@@ -697,13 +697,17 @@ instructions alone cannot:
     change past the skill's threshold by the diff's own count. review-pr reads a
     diff inline only under roughly 300 changed lines and does not say what a line
     is, so a run that counted source lines alone took the inline path for a change
-    several times over it. The hook counts what the file's frontmatter names (the
-    range of a later round, else the merge base to the reviewed commit, else the
-    base branch) as added plus deleted lines of every file in the session's own
-    clone, speaks above 360, 120% of the threshold so the skill's "roughly" is not
-    tripped by 305, and names the three largest files; where most of the count is
-    generated, lock or vendored files it lets the session say so in one line and
-    keep the inline read. The mutation axis beside an inline read is not a reader.
+    of about 370 lines with a third of them source. The hook counts what the
+    file's frontmatter names (the range of a later round, where both its ends
+    share one merge base with the base branch, else the merge base to the
+    reviewed commit, else the base branch) as added plus deleted lines of every
+    file in the session's own clone, speaks above 360, 120% of the threshold so
+    the skill's "roughly" is not tripped by 305, and names the three largest
+    files. It lets the session answer in one line instead where the requester
+    asked for an inline read, or where most of the count is generated, lock or
+    vendored files: it names those files and the count left in the findings
+    file, and keeps the inline read only where that count is under the
+    threshold. The mutation axis beside an inline read is not a reader.
     Replayed over the 113 kept reviews whose clones still hold their commits it
     speaks on 15 inline reads past 360: 3 real, 1 where the requester had said
     not to dispatch, and 11 where generated plan output made the count; over the
