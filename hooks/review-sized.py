@@ -19,8 +19,8 @@ review-pr's replay, which a plain diff equals only then), else `merge_base`
 to `reviewed_sha`, else the base branch's three-dot diff to it. Its size is the
 added plus the deleted lines of every file, binary files left out, counted in
 the session's own clone (the conversation's working folders, tried latest
-first, until git can diff it there). The hook speaks at 120% of the skill's
-300, so a count the skill's "roughly" covers is left alone.
+first, until git can diff it there). The hook speaks above 120% of the
+skill's 300, so a count the skill's "roughly" covers is left alone.
 
 Against it, the review's dispatches (`unverified-major.review_dispatches`):
 a reader is an axis reviewer, or another role whose brief names the reviewed

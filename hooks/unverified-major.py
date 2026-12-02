@@ -204,8 +204,9 @@ def names(brief, marks):
 
 
 def turn_files(events, prompt_id, written):
-    """(path, text, frontmatter keys) for each findings file this turn's
-    successful write created, once each, read as it stands now."""
+    """(path, text, frontmatter keys) for each findings file a successful
+    write touched in this turn, once each, read as it stands now, where this
+    conversation's first write to it created it."""
     checked = set()
     for _, path, _, result, _ in written:
         if path in checked or not this_turn(events, prompt_id, result):
