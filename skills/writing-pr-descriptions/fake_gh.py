@@ -9,6 +9,7 @@ model is {"requests": {"owner/repo#N": {"body": text}}, "faults": {...}}.
 Faults (model["faults"]), each read where the forge would misbehave:
   fail_read      `gh api` exits non-zero
   late_text      {"read": N, "append": TEXT}: the Nth `gh api` read finds TEXT appended to the body first
+  late_swap      {"read": N, "find": A, "put": B}: the Nth `gh api` read finds each A in the body replaced by B
   fail_read_from {"read": N}: every `gh api` read from the Nth on exits non-zero
   fail_write     `gh pr edit` exits non-zero without storing anything, with a three-line message
   fail_after_store  `gh pr edit` stores the body and then exits non-zero, as a partly failed upload does
@@ -68,6 +69,10 @@ def api(model, argv):
     if late and late["read"] == reads:
         for request in model["requests"].values():
             request["body"] += late["append"]
+    swap = model["faults"].get("late_swap")
+    if swap and swap["read"] == reads:
+        for request in model["requests"].values():
+            request["body"] = request["body"].replace(swap["find"], swap["put"])
     save(model)
     from_read = model["faults"].get("fail_read_from")
     if model["faults"].get("fail_read") or (from_read and reads >= from_read["read"]):

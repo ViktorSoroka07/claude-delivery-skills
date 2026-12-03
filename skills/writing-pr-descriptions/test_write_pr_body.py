@@ -248,7 +248,9 @@ def test_readback():
 def test_removed_phrase_survives_the_comparison():
     fx = Fixture(live="Intro.\n\n![a](https://github.com/user-attachments/assets/old-asset-7)",
                  faults={"keep_old_image": True})
-    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./new.png)\n"), "--removed-phrase", "old-asset-7", "--drop", "old-asset-7")
+    open(os.path.join(fx.root, "new.png"), "wb").write(b"png")
+    rc, out, status = fx.run(fx.file("Intro.\n\n![a](./new.png)\n"), "--removed-phrase", "old-asset-7", "--drop", "old-asset-7",
+                             "--attach", "./new.png#a")
     check("a removed phrase that the comparison cannot see still in the stored body: stops PHRASE-CHECK-FAILED",
           status == "PHRASE-CHECK-FAILED" and rc == 1, out)
 
@@ -704,6 +706,47 @@ def test_other_host():
         check("%s: written" % label, status == "WRITTEN" and rc == 0, out)
 
 
+def test_swapped_upload():
+    up = "https://github.com/user-attachments/assets/"
+    for kind, image in (("an upload", "![theirs](%sCOLLEAGUE)"), ("an img tag's upload", '<img src="%sCOLLEAGUE" alt="theirs">')):
+        body = "Intro.\n\n" + image % up
+        fx = Fixture(live=body, faults={"late_swap": {"read": 3, "find": "COLLEAGUE", "put": "SWAPPED"}})
+        got = fx.run(fx.file(body + "\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+        check("%s swapped between the write and its read-back: stops READBACK-DIFFERS" % kind, got[2] == "READBACK-DIFFERS", got[1])
+        check("%s swapped: both addresses are printed" % kind, "COLLEAGUE" in got[1] and "SWAPPED" in got[1], got[1])
+        fx.save(dict(fx.load(), faults={}))
+        got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+        refused("%s swapped is not taken as the script's own" % kind, fx, "FOREIGN-TEXT", got, edits_before=1)
+
+    fx = Fixture(live="Intro.", faults={"late_swap": {"read": 3, "find": "./x.png", "put": up + "THEIRS"}})
+    got = fx.run(fx.file("Intro.\n\n![x](./x.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1")
+    check("a reference nothing attaches, an upload by the read-back: stops READBACK-DIFFERS", got[2] == "READBACK-DIFFERS", got[1])
+    fx.save(dict(fx.load(), faults={}))
+    got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("an upload standing where nothing was attached is not taken as the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
+def test_stale_images():
+    up = "https://github.com/user-attachments/assets/"
+    for kind, image in (("a Markdown image", "![a](./a.png)"), ("an img tag", '<img src="./a.png" alt="a">')):
+        fx = Fixture(live="", faults={"upload_images": True})
+        open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+        path = fx.file("Intro.\n\n%s\n\nNEW1 a.\n" % image)
+        check("%s uploaded: the first write lands" % kind, fx.run(path, "--new-phrase", "NEW1", "--attach", "./a.png#a")[2] == "WRITTEN")
+        got = fx.run(path, "--new-phrase", "NEW2", "--attach", "./a.png#a")
+        refused("an unchanged file with %s the write uploaded" % kind, fx, "STALE-FILE", got, edits_before=1)
+
+    for kind, image in (
+            ("badge", "![c](https://img.example.invalid/c-%s.svg)"), ("html badge", '<img src="https://img.example.invalid/c-%s.svg" alt="c">'),
+            ("raw host", "![c](https://raw.githubusercontent.com/o/r/main/c-%s.svg)"), ("root-relative", "![c](/c-%s.png)"),
+            ("title", '![c](' + up + '1 "t-%s")'),
+            ("dot-segment upload", "![c](https://github.com/user-attachments/../c-%s.png)")):
+        fx = Fixture(live="")
+        check("a %s change: the first write lands" % kind, fx.run(fx.file("Intro.\n\n%s\n" % image % "91"), "--new-phrase", "Intro")[2] == "WRITTEN")
+        rc, out, status = fx.run(fx.file("Intro.\n\n%s\n" % image % "92", "two.md"), "--new-phrase", "-92")
+        check("a change to a %s alone is not called stale: written" % kind, status == "WRITTEN" and rc == 0, out)
+
+
 def test_callers_colour_and_host():
     for label, name in (("a forced colour", "CLICOLOR_FORCE"), ("a forced terminal", "GH_FORCE_TTY")):
         fx = Fixture(live="")
@@ -753,6 +796,7 @@ TESTS = [
     ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
     ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
     ("long_duplicates", test_long_duplicates), ("other_host", test_other_host), ("callers_colour_and_host", test_callers_colour_and_host),
+    ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),

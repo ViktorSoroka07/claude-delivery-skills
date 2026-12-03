@@ -146,12 +146,12 @@ def skeleton(text):
     return HTML_IMAGE_SRC.sub(html, MD_IMAGE.sub(md, text)), urls
 
 
-def rewritten(file_block, live_block):
-    """live_block is file_block as the forge stores it: each local image reference an upload, the
-    rest identical, the same number of images."""
+def rewritten(file_block, live_block, attached):
+    """live_block is file_block as the forge stores it: the rest identical, the same number of images,
+    and an address differs only where a reference `attached` accepts became an upload."""
     (file_text, file_urls), (live_text, live_urls) = skeleton(file_block), skeleton(live_block)
     return (file_text == live_text and len(file_urls) == len(live_urls)
-            and all(a == b or (local(a) and uploaded(b)) for a, b in zip(file_urls, live_urls)))
+            and all(a == b or (uploaded(b) and attached(a)) for a, b in zip(file_urls, live_urls)))
 
 
 def comparable(text):
@@ -211,10 +211,10 @@ def own_blocks(before, stored, previous):
     return sorted(out)
 
 
-def accounted_for(mine, sent, stored):
+def accounted_for(mine, sent, stored, attached):
     """Of the blocks a write added, those the sent file accounts for, counted: its own text, and an
-    upload standing where it holds a local reference that did not land as sent. Where more uploads
-    fit than there are such references, one of them is someone else's and none is taken."""
+    upload standing where it holds an attached reference that did not land as sent. Where more uploads
+    fit than there are such blocks, one of them is someone else's and none is taken."""
     sent_blocks = collections.Counter(raw(b) for b in blocks(sent))
     kept = list((collections.Counter(mine) & sent_blocks).elements())
     shapes = {}
@@ -222,7 +222,7 @@ def accounted_for(mine, sent, stored):
         if has_local_image(block):
             shapes.setdefault(skeleton(block)[0], []).extend([block] * n)
     for group in shapes.values():
-        uploads = [c for c in mine if c not in sent_blocks and any(rewritten(f, c) for f in group)]
+        uploads = [c for c in mine if c not in sent_blocks and any(rewritten(f, c, attached) for f in group)]
         if len(uploads) <= len(group):
             kept += uploads
     return sorted(kept)
@@ -345,13 +345,21 @@ def check_drops(foreign, drops):
     return left, dropped
 
 
-def verify(sent, stored, new, removed, attached=(), body_file=""):
-    files = attached_files(attached)
+def attachment_test(attachments, body_file):
+    files = attached_files(attachments)
+    return lambda reference: names_attachment(reference, body_file, files)
+
+
+def verify(sent, stored, new, removed, attachments, body_file):
+    files = attached_files(attachments)
     for reference in image_urls(sent):
         if reference in image_urls(stored) and names_attachment(reference, body_file, files):
             raise Stop("READBACK-DIFFERS", "the attachment %s is still a local reference in the stored body" % reference)
-    if comparable(sent) != comparable(stored):
-        diff = "\n".join(list(difflib.unified_diff(lines_of(comparable(sent)), lines_of(comparable(stored)),
+    if not rewritten(raw(sent), raw(stored), attachment_test(attachments, body_file)):
+        before, after = comparable(sent), comparable(stored)
+        if before == after:  # only an address differs, which the blinded text hides
+            before, after = raw(sent), raw(stored)
+        diff = "\n".join(list(difflib.unified_diff(lines_of(before), lines_of(after),
                                                    "sent", "stored", lineterm="", n=2))[:60])
         raise Stop("READBACK-DIFFERS", "the stored body is not what was sent", diff)
     stored_raw = raw(stored)
@@ -375,7 +383,7 @@ def remember(path, args, live, stored, own, sent=None):
     live may be someone's edit that landed meanwhile."""
     mine = own_blocks(live, stored, own)
     if sent is not None:
-        mine = accounted_for(mine, sent, stored)
+        mine = accounted_for(mine, sent, stored, attachment_test(args.attach, args.file))
     try:
         save_record(path, args.repo, args.request, stored, mine)
     except OSError as e:

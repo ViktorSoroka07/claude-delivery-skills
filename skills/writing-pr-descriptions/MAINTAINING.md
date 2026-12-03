@@ -32,8 +32,8 @@ call cannot start there.
   non-zero after storing, since the body is live either way. A write left
   unconfirmed that way takes as authored only what the file accounts for,
   counted: its own blocks, and an upload standing where it holds a local
-  reference that did not land as sent, none of them where more uploads fit than
-  there are such references. An upload no record holds is carried by its own
+  reference that `--attach` names and that did not land as sent, none of them
+  where more uploads fit than there are such references. An upload no record holds is carried by its own
   address alone: a local reference in the file, even under the same alt text,
   says nothing about whose image it would replace. Just before sending, the
   live body is read again and a change since the checks stops the write
@@ -49,22 +49,28 @@ call cannot start there.
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a new phrase the
   live body already carries, or a removed one it does not, proves nothing and
-  is `PHRASE-NOT-NEW`. Fixtures: `stale_file`, `phrase_must_discriminate`.
+  is `PHRASE-NOT-NEW`. "Identical" reads past an image's local path or upload
+  address, since the file keeps the local path the forge turned into an upload;
+  every other address, and an image's title, is text. Fixtures: `stale_file`,
+  `stale_images`, `phrase_must_discriminate`.
 - **The write is read back.** The stored body is compared with what was sent,
   then searched for each new phrase and for the absence of each removed one.
   The comparison forgives what the forge itself changes: blank lines at either
   end, spaces at the end of a line, line endings, and an attached image's
   local reference rewritten to its upload address (a Markdown image
   reference and an `<img src>` tag alike).
-  Only a local path or a forge upload address is forgiven; any other image
-  address, a bot's badge among them, is text. An attached image the stored body
+  No other image address may differ: an upload the file carries by its
+  address has to come back as that address, so one someone swaps before the
+  read-back stops the write (`READBACK-DIFFERS`) and is not taken as the
+  script's own, and so does a local reference no `--attach` names that comes
+  back as an upload. An attached image the stored body
   still names by its local reference, in a Markdown image or a quoted
   `<img src>`, is a failed read-back, the reference matched to `--attach` as
   the client matches it: `--attach` paths read from the working directory, a
   body reference beside the body file first and then from the working
   directory, percent-encoding read or not. Fixtures: `readback`,
   `removed_phrase_survives_the_comparison`, `image_addresses`,
-  `mixed_image_blocks`, `attachment_spellings`.
+  `mixed_image_blocks`, `attachment_spellings`, `swapped_upload`.
 
 ## The stand-in interprets; it never echoes
 
@@ -116,9 +122,10 @@ either.
 - One place in the file can serve two different long live blocks where one's
   lines lie within the other's, so a copy of the shorter one goes without a
   refusal.
-- An upload someone swaps in between the write and its read-back is recorded as
-  the script's own, and a later write that leaves it out erases it without a
-  refusal.
+- An attached image's upload cannot be told from one someone swapped for it
+  between the write and the read-back, since the client reports no upload
+  address: it is recorded as the script's own, and a later write that leaves it
+  out erases it without a refusal.
 - A fence line carrying an info string closes an open fence, so a fenced block
   that holds such a line is not kept whole.
 - A file with an unclosed code fence cuts blocks differently from the live
@@ -129,8 +136,7 @@ either.
   a line of the merged block, which drops all of it.
 - A change to an uploaded image alone cannot be claimed while the live body is
   still what the script last wrote: uploads are opaque ids, so the file reads
-  as unchanged (`STALE-FILE`), and the read-back does not compare an upload's
-  address. Such an edit is made by hand.
+  as unchanged (`STALE-FILE`). Such an edit is made by hand.
 - An upload no record holds stops the next write over it: a first write, a
   lost record, a write whose read-back could not be made (`READ-FAILED` saves
   none). The live block holding it goes into the file as it stands, or
