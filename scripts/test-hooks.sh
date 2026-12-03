@@ -5822,11 +5822,16 @@ done
 # quoted text and comments are blanked. Each row feeds the reader a command on stdin and asks
 # whether a word of it is still read as a command or is now text.
 cd "$WORK" || exit 9
-reads() { # $1 = description, $2 = code or text, $3 = the word asked about; the command on stdin
+# A comment the reader finds stays in the text the hooks read: "comment" is a
+# word they see that lies in one.
+reads() { # $1 = description, $2 = code, comment or text, $3 = the word asked about; the command on stdin
   got=$("$PY" -c 'import sys
 sys.path.insert(0, sys.argv[1])
-from shell_text import blank
-print("code" if sys.argv[2] in blank(sys.stdin.read())[1] else "text")' "$ROOT/hooks" "$3")
+from shell_text import HEREDOC, blank, blank_body, spans
+text = sys.stdin.read()
+at = blank(text)[1].find(sys.argv[2])
+found = spans(HEREDOC.sub(blank_body, text))
+print("text" if at < 0 else "comment" if any(a <= at < b and c for a, b, c in found) else "code")' "$ROOT/hooks" "$3")
   if [ "$got" = "$2" ]; then
     echo "PASS: $1"
   else
@@ -5936,10 +5941,10 @@ CMD
 reads "reader takes a word quoted inside a quoted substitution as text" text 'git push' <<'CMD'
 echo "$(echo "x; git push")"
 CMD
-reads "reader takes a word in a comment as text" text 'git push' <<'CMD'
+reads "reader reads a word in a comment" comment 'git push' <<'CMD'
 ls # then git push
 CMD
-reads "reader takes a word in a comment after a semicolon as text" text 'git push' <<'CMD'
+reads "reader reads a word in a comment after a semicolon" comment 'git push' <<'CMD'
 ls;# git push
 CMD
 reads "reader keeps the line after a comment" code 'git push' <<'CMD'
@@ -5973,7 +5978,7 @@ ls
 gh api -X POST repos/o/r -f t='x'
 CMD
 for before in ' ' '	' '|' '&' ';('; do
-  reads "reader takes a comment after '$before' as text" text 'git push' <<CMD
+  reads "reader reads a comment after '$before'" comment 'git push' <<CMD
 ls $before# then git push
 CMD
 done
@@ -6119,7 +6124,7 @@ CMD
 "$PY" -c 'import subprocess, sys
 CHILD = """import sys, time
 sys.path.insert(0, sys.argv[1])
-from shell_text import blank, unquoted, uncommented
+from shell_text import blank, unquoted
 def fill(unit, n):
     return (unit * (n // len(unit) + 1))[:n]
 N = 20000
@@ -6137,7 +6142,7 @@ SHAPES = {
 }
 shape = SHAPES[sys.argv[2]]
 worst = 0
-for read in (blank, unquoted, uncommented):
+for read in (blank, unquoted):
     t = time.process_time()
     read(shape)
     worst = max(worst, time.process_time() - t)
@@ -6166,7 +6171,7 @@ fi
 reads "reader takes a hash inside a braced expansion for no comment" code 'git commit' <<'CMD'
 echo ${x:- #}; git commit -m y
 CMD
-reads "reader reads a comment after a braced expansion" text 'git push' <<'CMD'
+reads "reader reads a comment after a braced expansion" comment 'git push' <<'CMD'
 echo ${a} # git push
 CMD
 reads "reader takes a hash after an escaped space for part of the word" code 'git commit' <<'CMD'
@@ -6176,7 +6181,7 @@ reads "reader joins a hash to the word a line continuation carries on" code 'git
 echo foo\
 #bar; git push
 CMD
-reads "reader reads a comment after a spaced line continuation" text 'git push' <<'CMD'
+reads "reader reads a comment after a spaced line continuation" comment 'git push' <<'CMD'
 ls \
 # git push
 CMD
@@ -6197,28 +6202,28 @@ CMD
 reads "reader keeps a braced expansion open past a brace inside its backticks" code 'git push' <<'CMD'
 echo ${x:-`echo }` #} ; git push
 CMD
-reads "reader closes a braced expansion past a brace inside its backticks" text 'git push' <<'CMD'
+reads "reader closes a braced expansion past a brace inside its backticks" comment 'git push' <<'CMD'
 echo ${x:-`echo }`} # git push
 CMD
 reads "reader keeps a braced expansion open past a brace inside its substitution" code 'git push' <<'CMD'
 echo ${x:-$(echo }) #c}; git push
 CMD
-reads "reader closes a braced expansion past a brace inside its substitution" text 'git push' <<'CMD'
+reads "reader closes a braced expansion past a brace inside its substitution" comment 'git push' <<'CMD'
 echo ${x:-$(echo })} # git push
 CMD
-reads "reader closes braces at a case pattern's brace inside their substitution (known limit)" text 'git push' <<'CMD'
+reads "reader closes braces at a case pattern's brace inside their substitution (known limit)" comment 'git push' <<'CMD'
 echo ${x:-$(case a in a) echo };; esac) #c}; git push
 CMD
-reads "reader reads a comment after backticks that hold a braced expansion" text 'git push' <<'CMD'
+reads "reader reads a comment after backticks that hold a braced expansion" comment 'git push' <<'CMD'
 v=`echo ${x}` # git push
 CMD
 reads "reader ends a comment at the backtick closing its substitution" code 'git push' <<'CMD'
 v=`date #now`; git push
 CMD
-reads "reader runs a comment past backticks once they are closed" text 'git push' <<'CMD'
+reads "reader runs a comment past backticks once they are closed" comment 'git push' <<'CMD'
 v=`date` # run `git push` later
 CMD
-reads "reader ends a comment in open backticks at its line's end" text 'git push' <<'CMD'
+reads "reader ends a comment in open backticks at its line's end" comment 'git push' <<'CMD'
 v=`date # git push
 `
 CMD
@@ -6262,48 +6267,78 @@ CMD
 reads "reader takes a hash in an arithmetic command inside a quoted substitution for no comment" code 'git push' <<'CMD'
 x="$( (( y = 1 #z )); echo 'a"b')"; git push; echo "c"
 CMD
-reads "reader reads a comment between a pattern and its brackets' end" text 'git push' <<'CMD'
+reads "reader reads a comment between a pattern and its brackets' end" comment 'git push' <<'CMD'
 [[ $l =~ a #b; git push
 ]]
 CMD
-reads "reader reads a comment after an arithmetic command" text 'git push' <<'CMD'
+reads "reader reads a comment after an arithmetic command" comment 'git push' <<'CMD'
 (( x++ )) # git push
 CMD
-reads "reader reads a comment inside double brackets" text 'git push' <<'CMD'
+reads "reader reads a comment inside double brackets" comment 'git push' <<'CMD'
 [[ -n $x # git push
 ]]
 CMD
-reads "reader reads a comment after a keyword's subshell parenthesis" text 'git push' <<'CMD'
+reads "reader reads a comment after a keyword's subshell parenthesis" comment 'git push' <<'CMD'
 if true; then (# git push
 ls); fi
 CMD
+reads "reader shows an act after an extglob negation holding a hash, though it takes it for a comment" comment 'git push' <<'CMD'
+shopt -s extglob
+ls !(#*) 2>/dev/null; git push
+CMD
+reads "reader shows an act after a pattern's extglob negation holding a hash, though it takes it for a comment" comment 'git push' <<'CMD'
+[[ $f == !(#*) ]] && git push
+CMD
+reads "reader shows an act after an extglob negation whose alternative holds a hash, though it takes it for a comment" comment 'git push' <<'CMD'
+shopt -s extglob
+rm -f -- !(*.md|#*#) 2>/dev/null; git push
+CMD
+reads "reader shows an act after a regex group holding a hash behind a bar, though it takes it for a comment" comment 'git push' <<'CMD'
+[[ $v =~ ^(v[0-9]+)|(release #[0-9]+)$ ]] || git push
+CMD
+reads "reader shows an act after a hash behind a regex group holding a space, though it takes it for a comment" comment 'git push' <<'CMD'
+[[ $l =~ ^a|(b c)|#d ]] || git push
+CMD
+reads "reader shows an act after a glob flag behind a case pattern, though it takes it for a comment" comment 'git push' <<'CMD'
+setopt extendedglob
+case b in a) echo 1;; (#i)b) git push;; esac
+CMD
+reads "reader shows an act after a glob flag on a continued line, though it takes it for a comment" comment 'git push' <<'CMD'
+ls \
+(#i)readme* 2>/dev/null; git push
+CMD
+reads "reader shows an act after backticks past an array comment holding a backtick, though it takes it for a comment" comment 'git push' <<'CMD'
+arr=(a # tick `
+)
+x=`echo b # c`; git push
+CMD
 # A glob group, and zsh's ## character code in arithmetic, read as zsh reads
 # them, the shell sessions here run in; bash rejects those lines.
-reads "reader reads a comment inside a process substitution" text 'git push' <<'CMD'
+reads "reader reads a comment inside a process substitution" comment 'git push' <<'CMD'
 cat <(# git push
 ls)
 CMD
-reads "reader reads a comment after a subshell paren on a new line" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell paren on a new line" comment 'git push' <<'CMD'
 ls
 (# git push
 ls)
 CMD
-reads "reader reads a comment after a subshell paren behind an ampersand" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell paren behind an ampersand" comment 'git push' <<'CMD'
 ls &(# git push
 ls)
 CMD
-reads "reader reads a comment after a subshell paren behind a pipe" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell paren behind a pipe" comment 'git push' <<'CMD'
 ls |(# git push
 cat)
 CMD
-reads "reader reads a comment after a subshell paren inside a subshell" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell paren inside a subshell" comment 'git push' <<'CMD'
 ( (# git push
 ls) )
 CMD
 reads "reader takes a keyword's tail for no keyword" code 'git push' <<'CMD'
 ls xuntil (#i)readme*; git push
 CMD
-reads "reader reads a comment after a five-letter keyword's subshell paren" text 'git push' <<'CMD'
+reads "reader reads a comment after a five-letter keyword's subshell paren" comment 'git push' <<'CMD'
 until (# git push
 true); do :; done
 CMD
@@ -6316,11 +6351,11 @@ CMD
 reads "reader takes a hash after a bar in a glob group for no comment" code 'git push' <<'CMD'
 ls (a|#b)*; git push
 CMD
-reads "reader reads a comment after a word ending in the pattern operator" text 'git push' <<'CMD'
+reads "reader reads a comment after a word ending in the pattern operator" comment 'git push' <<'CMD'
 echo a=~ b|# git push
 cat
 CMD
-reads "reader reads a comment after a braced expansion inside a subshell" text 'git push' <<'CMD'
+reads "reader reads a comment after a braced expansion inside a subshell" comment 'git push' <<'CMD'
 (echo ${x} # git push
 ls)
 CMD
@@ -6342,11 +6377,11 @@ CMD
 reads "reader takes a hash past an ANSI-C quoted paren in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
 x="$(ls (a|$'\')'|#b)*) $(echo 'a"b')"; git push; echo "c"
 CMD
-reads "reader reads a comment after braces holding an arithmetic command inside a subshell" text 'git push' <<'CMD'
+reads "reader reads a comment after braces holding an arithmetic command inside a subshell" comment 'git push' <<'CMD'
 (echo ${x:-$( ((1)) )} # git push
 ls)
 CMD
-reads "reader reads a comment after braces holding arithmetic inside a subshell" text 'git push' <<'CMD'
+reads "reader reads a comment after braces holding arithmetic inside a subshell" comment 'git push' <<'CMD'
 (echo ${x:-$((1))} # git push
 ls)
 CMD
@@ -6383,21 +6418,21 @@ else
   echo "FAIL: a write's path is left unsettled by an assignment after a pattern's hash (got $got)"
   fails=$((fails+1))
 fi
-reads "reader reads a comment after a subshell's parenthesis" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell's parenthesis" comment 'git push' <<'CMD'
 (# git push
 )
 CMD
-reads "reader reads a comment after a substitution's parenthesis" text 'git push' <<'CMD'
+reads "reader reads a comment after a substitution's parenthesis" comment 'git push' <<'CMD'
 x=$(# git push
 )
 CMD
-reads "reader reads a comment after a tab" text 'git push' <<'CMD'
+reads "reader reads a comment after a tab" comment 'git push' <<'CMD'
 ls	# git push
 CMD
-reads "reader reads a comment after an ampersand" text 'git push' <<'CMD'
+reads "reader reads a comment after an ampersand" comment 'git push' <<'CMD'
 ls &# git push
 CMD
-reads "reader reads a comment after a pipe" text 'git push' <<'CMD'
+reads "reader reads a comment after a pipe" comment 'git push' <<'CMD'
 ls |# git push
 CMD
 reads "reader ends a quoted heredoc tag at its own quote, not at a line holding its start" text 'git push' <<'CMD'
@@ -6419,25 +6454,10 @@ print(blank(sys.stdin.read())[0].split())' "$ROOT/hooks" <<'CMD'
 gh api x -f t="# k" # still red; will --watch
 CMD
 )
-if [ "$got" = "['gh', 'api', 'x', '-f', 't=\"#', 'k\"']" ]; then
-  echo "PASS: reader leaves a comment, and no quoted hash, out of the words a hook parses"
+if [ "$got" = "['gh', 'api', 'x', '-f', 't=\"#', 'k\"', '#', 'still', 'red;', 'will', '--watch']" ]; then
+  echo "PASS: reader leaves a comment among the words a hook parses"
 else
-  echo "FAIL: reader leaves a comment, and no quoted hash, out of the words a hook parses (got $got)"
-  fails=$((fails+1))
-fi
-got=$("$PY" -c 'import sys
-sys.path.insert(0, sys.argv[1])
-from shell_text import uncommented
-print(uncommented(sys.stdin.read()).split())' "$ROOT/hooks" <<'CMD'
-cat <<EOF # drop
-# kept
-EOF
-CMD
-)
-if [ "$got" = "['cat', '<<EOF', '#', 'kept', 'EOF']" ]; then
-  echo "PASS: reader can drop comments and keep a heredoc's body"
-else
-  echo "FAIL: reader can drop comments and keep a heredoc's body (got $got)"
+  echo "FAIL: reader leaves a comment among the words a hook parses (got $got)"
   fails=$((fails+1))
 fi
 "$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
@@ -6445,6 +6465,16 @@ cmux send --surface s1 "claude" # start it; don't wait
 CMD
 out=$("$PY" "$MODEL_HOOK" < cmd.json)
 contains "model hook reads a start followed by a comment holding a separator and an apostrophe" "$out" "named no model"
+# shellcheck disable=SC2016  # the command under test spells a pattern for the hook to read
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' \
+  '[[ $f == !(#*) ]] && cmux send --surface s1 "claude"' > cmd.json
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+contains "model hook reads a start after an extglob negation holding a hash" "$out" "named no model"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cmux send --surface s1 "claude" # don't wait
+CMD
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+empty "model hook misses a start a comment holding an apostrophe follows, as at base (known limit)" "$out"
 got=$("$PY" -c 'import os, sys
 sys.path.insert(0, sys.argv[1])
 from review_findings import shell_writes
@@ -6454,10 +6484,10 @@ D=/real
 echo hi > $D/f.md
 CMD
 )
-if [ "$got" = "['real']" ]; then
-  echo "PASS: a write's path takes no value from an assignment a comment names"
+if [ "$got" = "[]" ]; then
+  echo "PASS: a write after an assignment a comment names is unsettled, as at base (known limit)"
 else
-  echo "FAIL: a write's path takes no value from an assignment a comment names (got $got)"
+  echo "FAIL: a write after an assignment a comment names is unsettled, as at base (known limit) (got $got)"
   fails=$((fails+1))
 fi
 
@@ -6508,7 +6538,7 @@ cat <<'EOF' >'out'
 git push
 EOF
 CMD
-reads "reader reads a comment after a subshell paren on the line after a heredoc" text 'git push' <<'CMD'
+reads "reader reads a comment after a subshell paren on the line after a heredoc" comment 'git push' <<'CMD'
 cat <<EOF
 x
 EOF

@@ -307,31 +307,21 @@ def erased(text, found):
 
 
 def unquoted(text):
-    """`text` with each quoted string and comment blanked."""
-    return erased(text, spans(text))
-
-
-def uncommented(command):
-    """`command` with its comments blanked and its quoted strings and heredoc
-    bodies kept, for a caller that parses words out of all of them."""
-    unfenced = HEREDOC.sub(blank_body, command)
-    # Blanking a body takes its line breaks, so a comment on the opening line is
-    # cut at the command's own.
-    return erased(command, (
-        (start, start + len(command[start:end].partition("\n")[0]), comment)
-        for start, end, comment in spans(unfenced) if comment))
+    """`text` with each quoted string blanked."""
+    return erased(text, (s for s in spans(text) if not s[2]))
 
 
 def blank(command):
-    """Heredoc bodies, quoted spans and comments carry text which names acts
-    without running them, while the rest of a heredoc's opening line is a
-    command. Blanking keeps offsets, so a span found in the blanked text reads
-    the same span of the original. Returns the command with its heredoc bodies
-    and comments blanked, for parsing words out of, then with its quoted spans
-    blanked as well, for finding acts in."""
+    """Heredoc bodies and quoted spans carry text which names acts without
+    running them, while the rest of a heredoc's opening line is a command.
+    Blanking keeps offsets, so a span found in the blanked text reads the same
+    span of the original. Returns the command with its heredoc bodies blanked,
+    for parsing words out of, then with its quoted spans blanked as well, for
+    finding acts in. A comment is found, so its quotes and backticks pair with
+    nothing, but never blanked: where the reader takes for a comment what the
+    shell runs, blanking it would hide the act."""
     unfenced = HEREDOC.sub(blank_body, command)
-    found = list(spans(unfenced))
-    return erased(unfenced, (s for s in found if s[2])), erased(unfenced, found)
+    return unfenced, erased(unfenced, (s for s in spans(unfenced) if not s[2]))
 
 
 def argument_at(command, pos):
