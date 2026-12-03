@@ -36,7 +36,7 @@ import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import blank  # noqa: E402
+from shell_text import blank, uncommented  # noqa: E402
 
 START_TOOL = "mcp__ccd_session__start_session"
 SEPARATOR = re.compile(r"(?<!>)\||[;&\n]")
@@ -116,9 +116,10 @@ def text_starts_unnamed(text):
 
 def bash_starts_unnamed(command):
     _, stripped = blank(command)
+    plain = uncommented(command)
     start = 0
     for end in [m.start() for m in SEPARATOR.finditer(stripped)] + [len(stripped)]:
-        seg, raw = stripped[start:end], command[start:end]
+        seg, raw = stripped[start:end], plain[start:end]
         start = end + 1
         if not CMUX.search(" " + seg):
             continue

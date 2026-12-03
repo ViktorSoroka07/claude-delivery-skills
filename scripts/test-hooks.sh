@@ -5814,8 +5814,8 @@ sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
   check "registration routes $tool to the read-tree hook" 0 $?
 done
 
-# Shared shell reader: what every hook sees of a command once heredoc bodies and
-# quoted text are blanked. Each row feeds the reader a command on stdin and asks
+# Shared shell reader: what every hook sees of a command once heredoc bodies,
+# quoted text and comments are blanked. Each row feeds the reader a command on stdin and asks
 # whether a word of it is still read as a command or is now text.
 cd "$WORK" || exit 9
 reads() { # $1 = description, $2 = code or text, $3 = the word asked about; the command on stdin
@@ -5887,6 +5887,327 @@ reads "reader takes a left-shift assignment for no heredoc" code 'git commit' <<
 git commit -am fix
 =
 CMD
+reads "reader finds a send after a backslashed double quote" code 'gh api' <<'CMD'
+echo "a 12\" board"; gh api -X POST repos/o/r -f t="x"
+CMD
+reads "reader finds a send after a backslashed apostrophe outside quotes" code 'gh api' <<'CMD'
+echo it\'s; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after an apostrophe in a comment" code 'gh api' <<'CMD'
+# don't resend
+gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after a double quote in a trailing comment" code 'gh api' <<'CMD'
+ls # a 12" board
+gh api -X POST repos/o/r -f t="x"
+CMD
+reads "reader finds a send after an ANSI-C quoted apostrophe" code 'gh api' <<'CMD'
+echo $'it\'s'; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after the close-quote-apostrophe idiom" code 'gh api' <<'CMD'
+echo 'it'\''s'; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after an apostrophe quoted inside a substitution" code 'gh api' <<'CMD'
+x="$(printf %s "it's")"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after an apostrophe quoted inside nested braces" code 'gh api' <<'CMD'
+echo "${X:-"it's"}"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader takes a lone apostrophe inside quoted braces as a letter" code 'gh api' <<'CMD'
+echo "${X:-'}"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after an apostrophe quoted inside backticks" code 'gh api' <<'CMD'
+echo "`echo "it's"`"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after a comment inside a quoted substitution" code 'gh api' <<'CMD'
+echo "$(date # it's
+)"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after a quoted substitution holding its own parentheses" code 'gh api' <<'CMD'
+echo "$( (echo ")") ; echo "it's")"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader takes a word between backslashed quotes as text" text 'git push' <<'CMD'
+git commit -m "say \"x; git push\" later"
+CMD
+reads "reader takes a word quoted inside a quoted substitution as text" text 'git push' <<'CMD'
+echo "$(echo "x; git push")"
+CMD
+reads "reader takes a word in a comment as text" text 'git push' <<'CMD'
+ls # then git push
+CMD
+reads "reader takes a word in a comment after a semicolon as text" text 'git push' <<'CMD'
+ls;# git push
+CMD
+reads "reader keeps the line after a comment" code 'git push' <<'CMD'
+ls # then
+git push
+CMD
+reads "reader takes a hash inside a word as part of the word" code 'git push' <<'CMD'
+echo a#b; git push
+CMD
+reads "reader takes the hash of a parameter count as no comment" code 'git push' <<'CMD'
+echo $# ${#x}; git push
+CMD
+reads "reader leaves the rest of a command visible past a quote nothing closes" code 'git push' <<'CMD'
+echo "unclosed; git push
+CMD
+reads "reader reads the command after a quote ending in a backslashed backslash" code 'git push' <<'CMD'
+echo "a\\"; git push
+CMD
+reads "reader takes a single-quoted word as text" text 'git push' <<'CMD'
+echo 'x; git push'
+CMD
+reads "reader ends single quotes at the next one, a backslash before it or not" code 'git push' <<'CMD'
+echo 'a\'; git push; echo 'b'
+CMD
+reads "reader leaves the rest visible past a single quote nothing closes" code 'git push' <<'CMD'
+echo 'unclosed; git push
+CMD
+reads "reader finds a comment on a later line" code 'gh api' <<'CMD'
+ls
+# don't resend
+gh api -X POST repos/o/r -f t='x'
+CMD
+for before in ' ' '	' '|' '&' '('; do
+  printf 'ls %s# then git push\n' "$before" | reads "reader takes a comment after '$before' as text" text 'git push'
+done
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import blank
+cases = ["ls # last", "# last", "echo \"a", "echo $\x27a\\", "a \\"]
+print([c for c in cases if len(blank(c)[1]) != len(c)])' "$ROOT/hooks")
+if [ "$got" = "[]" ]; then
+  echo "PASS: reader keeps every offset where a command ends mid-comment, mid-quote or mid-escape"
+else
+  echo "FAIL: reader keeps every offset where a command ends mid-comment, mid-quote or mid-escape (moved: $got)"
+  fails=$((fails+1))
+fi
+reads "reader takes what follows a nested quote inside a quoted substitution as text" text 'git push' <<'CMD'
+echo "$(echo "a") x; git push"
+CMD
+reads "reader takes what follows a comment inside a quoted substitution as text" text 'git push' <<'CMD'
+echo "$(date # it's
+) x; git push"
+CMD
+reads "reader finds a send after an ANSI-C quote inside a quoted substitution" code 'gh api' <<'CMD'
+echo "$(echo $'it\'s')"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after an ANSI-C quote inside quoted backticks" code 'gh api' <<'CMD'
+echo "`echo $'it\'s'`"; gh api -X POST repos/o/r -f t='x'
+CMD
+reads "reader finds a send after a double quote single-quoted inside a substitution" code 'gh api' <<'CMD'
+x="$(echo 'a"b')"; gh api -X POST repos/o/r -f t="x"
+CMD
+reads "reader finds a send after a double quote single-quoted inside quoted backticks" code 'gh api' <<'CMD'
+x="`echo 'a"b'`"; gh api -X POST repos/o/r -f t="x"
+CMD
+reads "reader leaves the rest visible past a quote nothing closes inside a substitution" code 'git push' <<'CMD'
+echo "$(echo 'x)"; git push
+CMD
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from review_findings import conditional
+print(conditional("echo \"x && R=/x\"; echo then R=/y\n", "R", 10 ** 6), conditional("echo \"; then R=/x\"\n", "R", 10 ** 6))' "$ROOT/hooks")
+if [ "$got" = "True False" ]; then
+  echo "PASS: an assignment named only inside quotes is not conditional"
+else
+  echo "FAIL: an assignment named only inside quotes is not conditional (got $got)"
+  fails=$((fails+1))
+fi
+printf 'echo "a 12\\" board"; gh pr create --title "x" --body-file wrapped.md\n' > cmd-escaped
+out=$(body_payload cmd-escaped | "$PY" "$BODY_HOOK")
+contains "body hook reads a send that follows a backslashed quote" "$out" "hard-wrapped"
+mkrepo shell-read
+printf '# previously a loop\nx = 1\n' > f.py
+git add f.py
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+echo it\'s; git commit -m 'x'
+CMD
+out=$("$PY" "$COMMIT_HOOK" < cmd.json)
+contains "commit hook reads a commit that follows a backslashed apostrophe" "$out" "narrative tells"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cat <<'EOF' > notes
+don't
+EOF
+git commit -m 'x'
+CMD
+out=$("$PY" "$COMMIT_HOOK" < cmd.json)
+contains "commit hook reads a commit after a heredoc body holding an apostrophe" "$out" "narrative tells"
+cd "$WORK" || exit 9
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from review_findings import conditional
+print(conditional(sys.stdin.read(), "R", 10 ** 6))' "$ROOT/hooks" <<'CMD'
+echo "a 12\" board"; if true; then R=/x; fi; echo "b"
+CMD
+)
+if [ "$got" = True ]; then
+  echo "PASS: an assignment under a condition is conditional past a backslashed quote"
+else
+  echo "FAIL: an assignment under a condition is conditional past a backslashed quote (got $got)"
+  fails=$((fails+1))
+fi
+
+reads "reader takes a dollar pair before a paren in double quotes for the process id" text 'git push' <<'CMD'
+echo "pid=$$(x"; echo "git push"
+CMD
+reads "reader takes a dollar pair before a brace in double quotes for the process id" text 'git push' <<'CMD'
+echo "$${"; echo "git push"
+CMD
+reads "reader takes a dollar pair before a quote for no ANSI-C string" text 'git push' <<'CMD'
+echo $$'a\' 'git push'
+CMD
+reads "reader reads a comment inside quoted backticks" text 'git push' <<'CMD'
+x="`date # a " b`"; echo "git push"
+CMD
+reads "reader pairs quotes flatly where a nested scan finds no end" text 'git push' <<'CMD'
+git commit -m "$(cat <<A <<B
+x
+A
+don't git push
+B
+)"
+CMD
+reads "reader steps over a backslashed quote when pairing quotes flatly" text 'git push' <<'CMD'
+echo "$(echo 'x) \" git push"
+CMD
+reads "reader steps over a backslashed line break when pairing quotes flatly" text 'git push' <<'CMD'
+echo "$(echo 'x) \
+git push"
+CMD
+reads "reader still reads nesting after several quoted strings" text 'git push' <<'CMD'
+echo "a" "b" "c" "d" "$(echo "e") x; git push"
+CMD
+reads "reader counts only the scans that find no end" text 'git push' <<'CMD'
+echo "a" "b" "c" "$(echo "d; git push")"
+CMD
+reads "reader opens no substitution on the second of a dollar pair" code 'git push' <<'CMD'
+echo "$$(x"; git push; echo "y)"
+CMD
+reads "reader takes apostrophes inside quoted braces for letters" code 'git push' <<'CMD'
+echo "${x:-'}"; git push; echo "${y:-'}"
+CMD
+# shellcheck disable=SC2016  # the command under test spells a substitution for the reader to scan
+got=$("$PY" -c 'import sys, time
+sys.path.insert(0, sys.argv[1])
+from shell_text import blank
+t = time.time()
+blank("\"$( " * 2000 + "x" * 90000)
+print(time.time() - t < 10)' "$ROOT/hooks")
+if [ "$got" = True ]; then
+  echo "PASS: reader stops scanning for nesting once it keeps finding no end"
+else
+  echo "FAIL: reader stops scanning for nesting once it keeps finding no end (past the hook's time limit)"
+  fails=$((fails+1))
+fi
+reads "reader takes a hash inside a braced expansion for no comment" code 'git commit' <<'CMD'
+echo ${x:- #}; git commit -m y
+CMD
+reads "reader reads a comment after a braced expansion" text 'git push' <<'CMD'
+echo ${a} # git push
+CMD
+reads "reader takes a hash after an escaped space for part of the word" code 'git commit' <<'CMD'
+echo a\ #b; git commit -m y
+CMD
+reads "reader joins a hash to the word a line continuation carries on" code 'git push' <<'CMD'
+echo foo\
+#bar; git push
+CMD
+reads "reader reads a comment after a spaced line continuation" text 'git push' <<'CMD'
+ls \
+# git push
+CMD
+reads "reader ends a comment at the backtick closing its substitution" code 'git push' <<'CMD'
+v=`date #now`; git push
+CMD
+reads "reader runs a comment past backticks once they are closed" text 'git push' <<'CMD'
+v=`date` # run `git push` later
+CMD
+reads "reader ends a comment in open backticks at its line's end" text 'git push' <<'CMD'
+v=`date # git push
+`
+CMD
+reads "reader takes a hash in a pattern's parenthesis for no comment" code 'git push' <<'CMD'
+[[ $l =~ ^(#|//) ]] && git push
+CMD
+reads "reader reads a comment after a subshell's parenthesis" text 'git push' <<'CMD'
+(# git push
+)
+CMD
+reads "reader reads a comment after a substitution's parenthesis" text 'git push' <<'CMD'
+x=$(# git push
+)
+CMD
+reads "reader reads a comment after a tab" text 'git push' <<'CMD'
+ls	# git push
+CMD
+reads "reader reads a comment after an ampersand" text 'git push' <<'CMD'
+ls &# git push
+CMD
+reads "reader reads a comment after a pipe" text 'git push' <<'CMD'
+ls |# git push
+CMD
+reads "reader ends a quoted heredoc tag at its own quote, not at a line holding its start" text 'git push' <<'CMD'
+cat <<"EOF"
+E
+git push
+EOF
+CMD
+reads "reader reads an ANSI-C quote inside quoted backticks as one string" text 'git push' <<'CMD'
+echo "`echo $'a\' " b'`"; echo "git push"
+CMD
+reads "reader reads an ANSI-C quote inside a quoted substitution as one string" text 'git push' <<'CMD'
+echo "$(echo $'a\' " b')"; echo "git push"
+CMD
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import blank
+print(blank(sys.stdin.read())[0].split())' "$ROOT/hooks" <<'CMD'
+gh api x -f t="# k" # still red; will --watch
+CMD
+)
+if [ "$got" = "['gh', 'api', 'x', '-f', 't=\"#', 'k\"']" ]; then
+  echo "PASS: reader leaves a comment, and no quoted hash, out of the words a hook parses"
+else
+  echo "FAIL: reader leaves a comment, and no quoted hash, out of the words a hook parses (got $got)"
+  fails=$((fails+1))
+fi
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import uncommented
+print(uncommented(sys.stdin.read()).split())' "$ROOT/hooks" <<'CMD'
+cat <<EOF # drop
+# kept
+EOF
+CMD
+)
+if [ "$got" = "['cat', '<<EOF', '#', 'kept', 'EOF']" ]; then
+  echo "PASS: reader can drop comments and keep a heredoc's body"
+else
+  echo "FAIL: reader can drop comments and keep a heredoc's body (got $got)"
+  fails=$((fails+1))
+fi
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cmux send --surface s1 "claude" # start it; don't wait
+CMD
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+contains "model hook reads a start followed by a comment holding a separator and an apostrophe" "$out" "named no model"
+got=$("$PY" -c 'import os, sys
+sys.path.insert(0, sys.argv[1])
+from review_findings import shell_writes
+print([os.path.basename(os.path.dirname(w[0])) for w in shell_writes(sys.stdin.read(), "/", {})])' "$ROOT/hooks" <<'CMD'
+D=/real
+# fallback: x || D=/fromcomment
+echo hi > $D/f.md
+CMD
+)
+if [ "$got" = "['real']" ]; then
+  echo "PASS: a write's path takes no value from an assignment a comment names"
+else
+  echo "FAIL: a write's path takes no value from an assignment a comment names (got $got)"
+  fails=$((fails+1))
+fi
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi

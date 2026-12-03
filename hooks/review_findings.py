@@ -19,7 +19,7 @@ import re
 import shlex
 import sys
 
-from shell_text import HEREDOC, QUOTED, argument_at, blank, expanded, target_dir
+from shell_text import HEREDOC, argument_at, blank, expanded, target_dir, unquoted
 
 SUBFOLDER = os.path.join("delivery-skills", "review-pr")
 ROUND_NAME = re.compile(r"r\d+-[0-9a-f]{7,40}\.md$", re.I)
@@ -39,7 +39,6 @@ FINDINGS = re.compile(r"^(#{1,3})\s+(?:\d+\.\s*)?findings\s*$", re.I | re.M)
 HEADED_MAJOR = re.compile(r"^#{2,6}\s+(?:\*\*)?(?:[A-Z]?\d+[.):]?\s+)?(?:\*\*)?major\b\s*(?:\*\*)?\s*[:\u2014\u2013-]", re.I | re.M)
 REDIRECT = re.compile(r"(?<![<>&\d])(?:&|\d+)?>>?\|?(?![&(])")
 MKDIR = re.compile(r"(?:^|[|;&\n(]\s*)mkdir(?=\s)")
-COMMENT = re.compile(r"(^|[\s;&|(])#[^\n]*")
 CONDITIONAL = r"(&&|\|\||\bthen\b|\belse\b|\bdo\b)\s*(?:export\s+)?%s="
 NAMED = re.compile(r"\$\{?(\w+)")
 PARAMETER = re.compile(r"(\w+)(?::-(.*))?", re.S)
@@ -233,7 +232,7 @@ def conditional(unfenced, name, pos):
     `&&` where a `;`, a newline or an `||` lies between it and the write. An
     `&&` chain running on to the write runs the write only where the
     assignment ran."""
-    text = QUOTED.sub(lambda m: " " * len(m.group(0)), unfenced[:pos])
+    text = unquoted(unfenced[:pos])
     for hit in re.finditer(CONDITIONAL % re.escape(name), text):
         if hit.group(1) != "&&" or re.search(r"[;\n]|\|\|", text[hit.end():]):
             return True
@@ -304,12 +303,6 @@ def heredoc_body(command, at):
     return None
 
 
-def uncommented(stripped):
-    """The command with each `#` comment blanked to its line's end, offsets
-    kept: a comment names paths without writing them."""
-    return COMMENT.sub(lambda m: m.group(1) + " " * (len(m.group(0)) - len(m.group(1))), stripped)
-
-
 def shell_writes(command, cwd, env=None, unsettled=False):
     """The files a shell command writes by redirect, `tee`, `cp`, `mv` or
     `install`, as (absolute path, the text written where a heredoc carries
@@ -324,7 +317,6 @@ def shell_writes(command, cwd, env=None, unsettled=False):
     env = dict(os.environ if env is None else env)
     env["PWD"] = cwd
     unfenced, stripped = blank(command)
-    stripped = uncommented(stripped)
     found = []
 
     def settle(word, match, pos, tilde=True):

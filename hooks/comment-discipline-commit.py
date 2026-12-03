@@ -19,7 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from comment_tells import SKIP_SUFFIXES, tells_in  # noqa: E402
-from shell_text import QUOTED, target_dir  # noqa: E402
+from shell_text import blank, target_dir  # noqa: E402
 
 GIT_COMMIT = re.compile(r"\bgit\b[^|;&]*\bcommit\b")
 STAGES_TRACKED = re.compile(r"\bcommit\b[^|;&]*(?:\s-\w*a|\s--all\b)")
@@ -47,11 +47,11 @@ def main():
     if payload.get("tool_name") != "Bash":
         return 0
     command = (payload.get("tool_input", {}) or {}).get("command", "") or ""
-    # Quoted spans are blanked for structure matching only, so message text
-    # cannot fake flags or cd/-C anchors; blanking is length-preserving, so
-    # target_dir can read quoted directory arguments back out of the
-    # original at the anchor's offset.
-    stripped = QUOTED.sub(lambda m: " " * len(m.group(0)), command)
+    # Message text is blanked for structure matching only, so it cannot fake
+    # flags or cd/-C anchors; blanking is length-preserving, so target_dir can
+    # read quoted directory arguments back out of the original at the anchor's
+    # offset.
+    _, stripped = blank(command)
     match = GIT_COMMIT.search(stripped)
     if not match:
         return 0
