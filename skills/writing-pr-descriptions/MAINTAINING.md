@@ -141,6 +141,9 @@ runner may carry its own `gh`.
 - Whether an unconfirmed write landed is read from its phrases alone. With
   `--removed-phrase` only, someone else's edit that removes that text while
   the write fails reads as the write having landed.
+- A line the script's rewritten block holds can also be a bot's block of its
+  own: a write whose file keeps the line once, inside that block, drops the
+  bot's separate copy without a refusal. The text stays in the body.
 - A long block takes the first free place for it, most lines first, without
   trying the others: where places overlap, a write can be refused though
   another choice of them would carry every block. `--drop` or a file that
