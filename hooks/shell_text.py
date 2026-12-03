@@ -12,7 +12,7 @@ import re
 HEREDOC = re.compile(
     r"<<-?\s*(?:(?P<q>[\"'])|\\)?"
     r"(?P<tag>(?(q)[^\n]+?|[^\s;&|()<>\"'\\=][^\s;&|()<>\"'\\]*))(?(q)(?P=q))"
-    r"[^\n]*\n(?P<body>.*?)\n[ \t]*(?P=tag)[ \t]*(?=\n|$)",
+    r"[^\n]*\n(?P<body>.*?)(?:\n|(?<=\n))[ \t]*(?P=tag)[ \t]*(?=\n|$)",
     re.DOTALL,
 )
 FLAT_QUOTE = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)

@@ -6208,6 +6208,38 @@ else
   fails=$((fails+1))
 fi
 
+reads "reader ends an empty heredoc at once, not at a later one's tag" code 'git push' <<'CMD'
+cat > out <<'EOF'
+EOF
+git push
+cat <<'EOF'
+x
+EOF
+CMD
+reads "reader takes the body of the heredoc after an empty one as text" text 'git push' <<'CMD'
+cat > out <<EOF
+EOF
+cat <<EOF
+git push
+EOF
+CMD
+reads "reader takes a body that opens on a blank line as text" text 'git push' <<'CMD'
+cat <<EOF
+
+git push
+EOF
+CMD
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import HEREDOC
+print([HEREDOC.search(c).group("body") for c in ("cat <<EOF\none\ntwo\nEOF\n", "cat <<EOF\nEOF\n")])' "$ROOT/hooks")
+if [ "$got" = "['one\\ntwo', '']" ]; then
+  echo "PASS: a heredoc body ends before its terminator's line break, an empty one is empty"
+else
+  echo "FAIL: a heredoc body ends before its terminator's line break, an empty one is empty (got $got)"
+  fails=$((fails+1))
+fi
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
