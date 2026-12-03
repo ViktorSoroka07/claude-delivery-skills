@@ -3,7 +3,7 @@
 [![CI](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml/badge.svg)](https://github.com/ViktorSoroka07/claude-delivery-skills/actions/workflows/guard.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2F7A6F.svg)](LICENSE)
 
-A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-five hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
+A [Claude Code plugin](https://code.claude.com/docs/en/plugins) — <!-- inventory -->twenty skills, three agent types, and twenty-six hooks<!-- /inventory --> — that hardens the path from idea to merged PR, and
 the moments around it. It exists because the failure mode of agent-driven development
 is rarely the code itself: it is everything around the code. Plans built on unverified claims. Tests that pass but would never have
 failed. Subagent reports treated as facts. Messages that read fine and are wrong.
@@ -280,7 +280,7 @@ instructions alone cannot:
   present; dispatch prompts shrink to the task itself — an axis, the draft or claims
   to refute, the test command — plus worktree, SHA, scope, and the file the report
   goes to.
-- **Twenty-five hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
+- **Twenty-six hooks** ([`hooks/`](hooks/)) — run by the harness, invoked by nobody. Ten
   are warn-only backstops at the moments a skill is most often skipped: a rule the
   model can rationalize past needs a gate the harness executes; the skill still owns
   the judgment, and none of the ten blocks. The comment rules are the most-relapsed
@@ -292,7 +292,7 @@ instructions alone cannot:
   tried to write, one refuses a session start that names no model, one stops a
   typed prompt once when it would wake a large session whose prompt cache has
   expired, with the price, and one stops a review's findings file headed for the
-  folder a set variable moved the reviews away from. The other eight inject
+  folder a set variable moved the reviews away from. The other nine inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
@@ -301,7 +301,8 @@ instructions alone cannot:
   reader the rule it skipped, at the end of a review of a change past the
   skill's size threshold by its true count that sent no reader the count the
   threshold meant, when a run is polled one call at a time, what
-  each check costs, and, after a subagent's shell call that outlasted its prompt
+  each check costs, after a read of a tracker item that returned its description
+  without its comments the command that reads them, and, after a subagent's shell call that outlasted its prompt
   cache, that further waits are cut into slices (once its owner opts in, and then
   to half the agents, by a hash of the agent's id, so the other half is a control).
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
@@ -585,6 +586,26 @@ instructions alone cannot:
     over 675 kept session transcripts, it spoke five times: four at a run checked
     three times while it was still running, and once early, after three pushes whose
     new runs were each checked once.
+  - **Thread unread** — after a shell call that reads a tracker item's description
+    without the comments under it (`gh issue view` and its `--json` body forms, a
+    `gh api` read of one issue, `glab issue view`, `az boards work-item show`, a
+    work item read through `az devops invoke`, `az rest` or `curl`), injects one
+    line per item naming the command that reads the thread. A rule the item's author
+    adds days after filing it lives only there, and work planned from the first read
+    is built faithfully and closes the item without it. It is advice: the read has
+    already run. It says nothing where the same command asks for the thread, where
+    the conversation read it earlier, where the read's own output counts no comments,
+    or where it has named the item already. A thread read counts only where it
+    brought the comments back: not one sent to the background, too large to be
+    shown, searched with `grep`, or cut by a `head` or `tail` whose limit the output
+    reached. List and search reads, pull and merge requests, GraphQL and tracker
+    tools other than these clients are not covered, nor is an item a loop's variable
+    names. Replayed over 1,078 kept session transcripts and 777 subagent ones, it
+    saw 358 description reads and spoke after 179 of them, once per item. A thread
+    read followed unprompted after 42 of those. For 114 of the other 137 the tracker
+    could still say what the item carried at the time: 58 had at least one comment,
+    which went unread, and 56 had none, mostly after reads of chosen JSON fields,
+    whose output holds no count to be silent on.
   - **Long wait** — after a shell call in a subagent that ran longer than its prompt
     cache lasts (five minutes, an hour where its writes were made for one), at a
     context of 100k tokens or more, injects one line per agent: the next call re-reads
@@ -734,7 +755,7 @@ instructions alone cannot:
     `tracking-open-asks`, which puts such a command whole in a fenced block above the
     table.
 
-![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-five hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, one stops a review's findings file headed for a folder its variable moved the reviews away from, and eight inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, a review closing with a major finding and no second reader, a review of a change past the size threshold read with no reader, what each check costs when a run is polled one call at a time, and, once its owner opts in, that a subagent's wait outlasted its prompt cache)](assets/diagrams/components.svg)
+![The three component types: twenty skills carry the judgment and fire only when invoked; three agent types carry the reviewer, skeptic and mutation contracts so a dispatch prompt shrinks to the task, its scope and the file its report goes to; twenty-six hooks are run by the harness — ten warn at the moments a skill is most often skipped (an edit adding a comment, a commit about to run, a commit message a linter will misread, a commit or push about to run with its configured hooks missing, a push or pull request about to publish fix-up commits, a branch landing on its target, a turn leaving tracked changes uncommitted, a turn handing over a command too wide to copy whole, a turn putting a command inside a table cell, a pull request or issue body, a review or a comment about to be sent), one stops a commit, a pull request, a memory write or a subagent dispatch once until the skill that owns it is loaded, one stops a dispatch whose brief asks its agent for a file the agent cannot write, one stops a review's dispatch until the session stands in the tree it reads, one sends an agent back once to write the report file its brief asked for and it never tried to write, one refuses a start of another session that names no model, one stops a typed prompt once when it would wake a large session whose prompt cache has expired, one stops a review's findings file headed for a folder its variable moved the reviews away from, and nine inject what a session cannot see for itself (the standing rules at session start, how far into its context window it has run, the lines a turn's change to a rule file left stale elsewhere, the numbers a turn's list of open items reused or dropped unsaid, a review closing with a major finding and no second reader, a review of a change past the size threshold read with no reader, what each check costs when a run is polled one call at a time, that a read of a tracker item left its comments unread, and, once its owner opts in, that a subagent's wait outlasted its prompt cache)](assets/diagrams/components.svg)
 
 ## What a run looks like
 

@@ -2096,6 +2096,392 @@ sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs poll watch after a Bash call" 0 $?
 
 echo
+THREAD_HOOK="$ROOT/hooks/thread-unread.py"
+thread_mark="delivery-skills thread watch"
+
+thread_call() { # $1 = call id, $2 = command, $3 = 'error' for a failed call, 'pending' for one with no result yet, $4 = its result
+  "$PY" -c 'import json, sys
+uid, command, state, text = sys.argv[1:5]
+print(json.dumps({"type": "assistant", "message": {"content": [
+    {"type": "tool_use", "id": uid, "name": "Bash", "input": {"command": command}}]}}))
+if state != "pending":
+    print(json.dumps({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uid, "content": text, "is_error": state == "error"}]}}))' \
+    "$1" "$2" "${3:-}" "${4:-x}"
+}
+
+thread_payload() { # $1 = transcript, $2 = command, $3 = stdout, $4 = agent id ('' for none), $5 = tool name, $6 = 'interrupted'
+  "$PY" -c 'import json, sys
+path, command, out, agent, tool, state = sys.argv[1:7]
+payload = {"hook_event_name": "PostToolUse", "tool_name": tool, "tool_use_id": "now",
+           "transcript_path": path, "tool_input": {"command": command},
+           "tool_response": {"stdout": out, "stderr": "", "interrupted": state == "interrupted"}}
+if agent:
+    payload["agent_id"] = agent
+print(json.dumps(payload))' "$1" "$2" "${3:-}" "${4:-}" "${5:-Bash}" "${6:-}"
+}
+
+thread() { # the arguments of thread_payload; prints the line the hook injects, nothing where it stays silent
+  context_of "$(thread_payload "$@" | "$PY" "$THREAD_HOOK" 2>/dev/null)"
+}
+
+# 24b. Thread watch: a read that returns a tracker item's description without
+#      the comments under it draws one line naming the command that reads
+#      them. Each speaking row names that command, so a read taken for another
+#      client's or another item's fails; each silent row is a call that cannot
+#      miss anything, or one the conversation has already answered for.
+printf '' | "$PY" "$THREAD_HOOK" >/dev/null 2>&1
+check "thread watch fails open on empty stdin" 0 $?
+printf 'not json' | "$PY" "$THREAD_HOOK" >/dev/null 2>&1
+check "thread watch fails open on garbage stdin" 0 $?
+
+: > "$WORK/th-empty.jsonl"
+speaks() { # $1 = description, $2 = command, $3 = needle, $4 = stdout
+  contains "thread watch speaks $1" "$(thread "$WORK/th-empty.jsonl" "$2" "${4:-}")" "$3"
+}
+quiet() { # $1 = description, $2 = command, $3 = stdout
+  empty "thread watch is silent $1" "$(thread "$WORK/th-empty.jsonl" "$2" "${3:-}")"
+}
+
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+read5='`gh issue view 5 --comments`'
+speaks "at gh issue view" 'gh issue view 5' "$read5"
+speaks "behind if" 'if gh issue view 5; then :; fi' "$read5"
+speaks "behind then" 'if true; then gh issue view 5; fi' "$read5"
+speaks "behind do" 'for x in 1; do gh issue view 5; done' "$read5"
+speaks "where another command's output is the one discarded" 'ls >/dev/null; gh issue view 5' "$read5"
+speaks "where the read itself is searched" 'gh issue view 5 | grep -i export' "$read5"
+quiet "at the whole JSON of body and comments" 'gh issue view 5 --json body,comments -q .'
+speaks "where a column cut looks like a byte limit" 'gh issue view 5; gh issue view 5 --comments | cut -c 4000' "$read5"
+speaks "behind while" 'while gh issue view 5; do break; done' "$read5"
+speaks "behind until" 'until gh issue view 5; do break; done' "$read5"
+speaks "behind elif" 'if false; then :; elif gh issue view 5; then :; fi' "$read5"
+speaks "inside a brace group" '{ gh issue view 5; }' "$read5"
+speaks "behind a negation" '! gh issue view 5' "$read5"
+speaks "behind env" 'env -u GITHUB_TOKEN GH_PAGER=cat gh issue view 5' "$read5"
+speaks "behind gtimeout" 'gtimeout 60 gh issue view 5' "$read5"
+speaks "past a comment holding an apostrophe" "# let's read it
+gh issue view 5 --json 'title,body'" "$read5"
+speaks "where only a comment names the thread read" '# the body; gh issue view 5 --comments later
+gh issue view 5' "$read5"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "past a parameter length" 'echo ${#x} $#; gh issue view 5' "$read5"
+quiet "at a read named inside a comment" 'ls # reminder; gh issue view 5'
+speaks "where the errors alone are discarded" 'gh issue view 5 2>/dev/null' "$read5"
+quiet "at a read whose output is discarded" 'gh issue view 5 >/dev/null 2>&1 && echo there'
+quiet "at a read with both streams discarded" 'gh issue view 5 &>/dev/null'
+six=$(printf 'a\nb\nc\nd\ne\nf')
+speaks "where the output fills the head the thread went through" 'gh issue view 5; gh issue view 5 --comments | head -5' "$read5" "$six"
+speaks "where the output fills a head given as -n" 'gh issue view 5; gh issue view 5 --comments | head -n 6' "$read5" "$six"
+speaks "where the output fills a head given by name" 'gh issue view 5; gh issue view 5 --comments | head --lines=6' "$read5" "$six"
+speaks "where the output fills a byte limit" 'gh issue view 5; gh issue view 5 --comments | head -c 12' "$read5" "$six"
+speaks "where the output fills a tail with no number" 'gh issue view 5; gh issue view 5 --comments | tail' "$read5" "$(printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10')"
+speaks "where the tail starts at a line" 'gh issue view 5; gh issue view 5 --comments | tail -n +3' "$read5"
+quiet "where the output stays short of the head" 'gh issue view 5; gh issue view 5 --comments | head -50' "$six"
+quiet "where the output stays short of a head given as -n" 'gh issue view 5; gh issue view 5 --comments | head -n 50' "$six"
+quiet "where the output stays short of a head given by name" 'gh issue view 5; gh issue view 5 --comments | head --lines=50' "$six"
+quiet "where the output stays short of the byte limit" 'gh issue view 5; gh issue view 5 --comments | head -c 4000' "$six"
+quiet "where the output stays short of a tail with no number" 'gh issue view 5; gh issue view 5 --comments | tail' "$six"
+speaks "where the same command searches the thread" 'gh issue view 5; gh issue view 5 --comments 2>&1 | grep -c export' "$read5"
+speaks "where the thread is cut further down the pipe" 'gh issue view 5; gh issue view 5 --json comments | jq -r .comments[].body | tail -3' "$read5" "$(printf 'a\nb\nc')"
+quiet "where the thread is piped whole" 'gh issue view 5; gh issue view 5 --comments | cat'
+quiet "where the thread has an alternative command after it" 'gh issue view 5; gh issue view 5 --comments || grep -c export notes'
+quiet "where the next command is the one that cuts" 'gh issue view 5; gh issue view 5 --comments; ls | head -1'
+speaks "where the comments are counted under their own name" "gh issue view 5 --json title,body,comments --jq '{title, body, comments: (.comments|length)}'" "$read5"
+speaks "where a label alone says comments" "gh issue view 5 --json body,comments --jq '.body, \"comments: \\(.comments | length)\"'" "$read5"
+quiet "at a filter keeping body and comments" "gh issue view 5 --json body,comments --jq '{body, comments}'"
+speaks "where the template drops the comments" "gh issue view 5 --json body,comments --template '{{.body}}'" "$read5"
+quiet "at a template ranging over comments" "gh issue view 5 --json body,comments -t '{{range .comments}}{{.body}}{{end}}'"
+quiet "at a template without the body" "gh issue view 5 --json title,body -t '{{.title}}'"
+speaks "where the thread flag is switched off" 'gh issue view 5 --comments=false' "$read5"
+contains "thread watch names the item it saw" "$(thread "$WORK/th-empty.jsonl" 'gh issue view 5' '')" '[gh #5]'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "naming the repository the flag names" 'gh issue view 5 -R Own/Repo' '`gh issue view 5 --comments -R own/repo`'
+speaks "naming the repository an attached short flag names" 'gh issue view 5 -Rown/repo' 'comments -R own/repo`'
+speaks "naming the repository a global flag names" 'gh -R own/repo issue view 5' 'comments -R own/repo`'
+speaks "naming the repository an item's address names" 'gh issue view https://github.com/own/repo/issues/5' 'comments -R own/repo`'
+speaks "keeping a host that is not the public one" 'gh issue view 5 --repo=github.example.com/own/repo' 'comments -R github.example.com/own/repo`'
+speaks "keeping the host an item's address names" 'gh issue view https://github.example.com/own/repo/issues/5' 'comments -R github.example.com/own/repo`'
+speaks "dropping the public host" 'gh issue view 5 -R github.com/own/repo' 'comments -R own/repo`'
+speaks "keeping the host a REST read names" 'gh api --hostname github.example.com repos/own/repo/issues/5' 'comments --paginate --hostname github.example.com`'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "leaving the repository to be filled where its variable is unknown" 'gh issue view 5 -R "$REPO"' 'comments -R <owner/repo>`'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "leaving the glab project to be filled where its variable is unknown" 'glab issue view 5 -R "$REPO"' '-R <group/project>`'
+speaks "keeping a glab host that is not the public one" 'glab issue view 5 -R https://gitlab.example.com/group/project' '-R https://gitlab.example.com/group/project`'
+speaks "at the address of one comment" 'gh issue view https://github.com/own/repo/issues/5#issuecomment-9' 'comments -R own/repo`'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "at a REST address spelled whole" 'gh api https://api.github.com/repos/own/repo/issues/5' '`gh api repos/own/repo/issues/5/comments --paginate`'
+speaks "at an item written with a hash sign" 'gh issue view "#5"' "$read5"
+speaks "at a read of the title and body" 'gh issue view 5 --json title,body' "$read5"
+speaks "at a body filtered out of the JSON" 'gh issue view 5 --json title,body --jq .body' "$read5"
+speaks "at the JSON kept whole by a bare filter" 'gh issue view 5 --json body -q .' "$read5"
+speaks "where comments are fetched and the filter drops them" 'gh issue view 5 --json body,comments --jq .body' "$read5"
+speaks "where comments are only counted" "gh issue view 5 --json body,comments --jq '.body, (.comments|length)'" "$read5"
+speaks "behind an environment assignment" 'GH_PAGER= gh issue view 5' "$read5"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "behind an assignment whose value is a substitution with spaces" 'GH_TOKEN=$(gh auth token --user someone) gh issue view 5' "$read5"
+speaks "behind a timeout" 'timeout 60 gh issue view 5' "$read5"
+speaks "after a directory change" 'cd /repo && gh issue view 5 2>&1 | head -40' "$read5"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "inside a command substitution" 'body=$(gh issue view 5 --json body -q .body)' "$read5"
+speaks "across a continued line" 'gh issue view \
+  5' "$read5"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "at an item number the command assigned" 'N=5; gh issue view $N' "$read5"
+speaks "at the read of a command that also reads another item's thread" 'gh issue view 4 --comments; gh issue view 5' "$read5"
+speaks "past a redirection to a file" 'gh issue view > body.md 5' "$read5"
+speaks "past a trailing shell comment" 'gh issue view 5 # --comments next' "$read5"
+speaks "once for one item read twice in a command" 'gh issue view 5; gh issue view 5 --json body' "item: $read5."
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "naming each of two items" 'gh issue view 4; gh issue view 5' '`gh issue view 4 --comments`, `gh issue view 5 --comments`'
+
+quiet "at a thread read" 'gh issue view 5 --comments'
+quiet "at the short thread flag" 'gh issue view 5 -c'
+quiet "at the JSON comments field" 'gh issue view 5 --json body,comments'
+quiet "at the comments alone, filtered" "gh issue view 5 --json comments --jq '.comments[].body'"
+quiet "where the same command also asks for the thread" 'gh issue view 5; gh issue view 5 --comments'
+quiet "where the same command asks for it by the item's address" 'gh issue view 5; gh issue view https://github.com/own/repo/issues/5 -c'
+quiet "at a browser open" 'gh issue view 5 --web'
+quiet "at the short browser flag" 'gh issue view 5 -w'
+quiet "at the command's help" 'gh issue view 5 --help'
+quiet "at a read of other fields" 'gh issue view 5 --json title,state'
+quiet "at a filter that drops the body" 'gh issue view 5 --json title,body --jq .title'
+quiet "at a count of comments alone" "gh issue view 5 --json comments --jq '.comments | length'"
+quiet "at a list of items" 'gh issue list --json number,body'
+quiet "at a pull request" 'gh pr view 5'
+quiet "at a pull request's address" 'gh issue view https://github.com/own/repo/pull/5'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+quiet "at an item named by a variable never assigned" 'for n in 1 2; do gh issue view $n; done'
+quiet "at a read named inside a message" "echo 'then gh issue view 5'"
+quiet "at a read named inside a heredoc" 'cat <<EOF > note.md
+gh issue view 5
+EOF'
+quiet "at a read named as another program's argument" 'echo gh issue view 5'
+
+count0=$(printf 'title:\tExport\ncomments:\t0\nassignees:\t\nnumber:\t5\n--\nbody\n')
+count3=$(printf 'title:\tExport\ncomments:\t3\nassignees:\t\nnumber:\t5\n--\nbody\n')
+unnumbered0=$(printf 'title:\tExport\ncomments:\t0\n--\nbody\n')
+unnumbered_body=$(printf 'title:\tExport\ncomments:\t3\n--\ncomments:\t0\n')
+quiet "where the header counts no comments" 'gh issue view 5' "$count0"
+quiet "where an unnumbered header counts no comments" 'gh issue view 5' "$unnumbered0"
+speaks "where the header counts some" 'gh issue view 5' "$read5" "$count3"
+speaks "where only the body says there are none" 'gh issue view 5' "$read5" "$unnumbered_body"
+speaks "where a JSON read's body quotes a count line" 'gh issue view 5 --json body -q .body' "$read5" "$unnumbered0"
+two=$(printf 'title:\tOne\ncomments:\t0\nnumber:\t4\n--\na\ntitle:\tTwo\ncomments:\t2\nnumber:\t5\n--\nb\n')
+out=$(thread "$WORK/th-empty.jsonl" 'gh issue view 4; gh issue view 5' "$two")
+contains "thread watch judges each of two views by its own count" "$out" "$read5"
+lacks "thread watch leaves out the view that counts none" "$out" 'view 4'
+cut=$(printf 'title:\tOne\ncomments:\t0\ntitle:\tTwo\ncomments:\t2\nnumber:\t5\n--\nb\n')
+speaks "where a cut header would lend its count to the next item" 'gh issue view 4 | head -2; gh issue view 5' 'view 5' "$cut"
+speaks "where two items of one number disagree" 'gh issue view 5 -R own/a; gh issue view 5 -R own/b' 'own/a' "$(printf 'comments:\t0\nnumber:\t5\n--\ncomments:\t2\nnumber:\t5\n--\n')"
+
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+api5='`gh api repos/own/repo/issues/5/comments --paginate`'
+speaks "at a REST read of one item" 'gh api repos/own/repo/issues/5' "$api5"
+speaks "at a quoted address with a body filter" 'gh api "repos/own/repo/issues/5" --jq .body' "$api5"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+speaks "keeping a placeholder repository" 'gh api repos/{owner}/{repo}/issues/5' '`gh api repos/{owner}/{repo}/issues/5/comments --paginate`'
+speaks "at a GET carrying a field" 'gh api -X GET repos/own/repo/issues/5 -f x=1' "$api5"
+speaks "at a GET spelled in one word" 'gh api --method=GET repos/own/repo/issues/5' "$api5"
+speaks "where the REST count is above none" 'gh api repos/own/repo/issues/5' "$api5" '{"body":"b","comments":2}'
+quiet "where the REST read counts no comments" 'gh api repos/own/repo/issues/5' '{"body":"b","comments":0}'
+speaks "where the count is not a number" 'gh api repos/own/repo/issues/5' "$api5" '{"comments":false}'
+speaks "where the output is no object" 'gh api repos/own/repo/issues/5' "$api5" '[]'
+quiet "at the REST thread" 'gh api repos/own/repo/issues/5/comments'
+quiet "at the REST timeline" 'gh api repos/own/repo/issues/5; gh api repos/own/repo/issues/5/timeline'
+quiet "at a REST write by verb" 'gh api -X PATCH repos/own/repo/issues/5 --input p.json'
+quiet "at a REST write by verb in one word" 'gh api repos/own/repo/issues/5 --method=PATCH'
+quiet "at a REST write by field" 'gh api repos/own/repo/issues/5 -f title=x'
+quiet "at a REST write by input file" 'gh api repos/own/repo/issues/5 --input p.json'
+quiet "at a REST filter that drops the body" 'gh api repos/own/repo/issues/5 --jq .state'
+quiet "at a REST list" 'gh api repos/own/repo/issues'
+speaks "where the REST thread is only counted" 'gh api repos/own/repo/issues/5; gh api repos/own/repo/issues/5/comments --jq length' "$api5"
+quiet "at a silenced REST read" 'gh api repos/own/repo/issues/5 --silent'
+
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+glab5='`glab issue view 5 --comments -P 100`'
+speaks "at glab issue view" 'glab issue view 5' "$glab5"
+speaks "at glab's other spelling, naming the repository" 'glab issue show 5 -R group/sub/project' '-R group/sub/project`'
+speaks "at a glab address" 'glab issue view https://gitlab.com/group/project/-/issues/5' '-R group/project`'
+speaks "at glab's JSON" 'glab issue view 5 -F json' "$glab5" '{"description":"d","user_notes_count":2}'
+quiet "where glab's JSON counts no notes" 'glab issue view 5 -F json' '{"description":"d","user_notes_count":0}'
+quiet "where glab's header counts no comments" 'glab issue view 5' "$unnumbered0"
+speaks "where a header of two glab views cannot name its item" 'glab issue view 4; glab issue view 5' 'view 4' "$unnumbered0"
+quiet "at glab's thread" 'glab issue view 5 --comments'
+quiet "at glab's short thread flag" 'glab issue view -c 5'
+quiet "at glab's browser open" 'glab issue view 5 --web'
+quiet "at a glab filter that drops the description" 'glab issue view 5 -F json --jq .title'
+quiet "at a glab list" 'glab issue list'
+quiet "at a merge request" 'glab mr view 5'
+
+org='--org https://tracker.example.com/org'
+az5='`az devops invoke --area wit --resource comments --route-parameters project=<project> workItemId=5 --api-version 7.1-preview'
+speaks "at az work-item show, keeping the organisation" "az boards work-item show --id 5 $org" "$az5 $org\`"
+speaks "at az work-item show without an organisation" 'az boards work-item show --id=5' "$az5\`"
+speaks "at a query that keeps the fields" 'az boards work-item show --id 5 --query fields' "$az5"
+speaks "at a query naming the description" "az boards work-item show --id 5 --query 'fields.\"System.Description\"'" "$az5"
+speaks "at a field list naming the description" 'az boards work-item show --id 5 -f System.Title,System.Description' "$az5"
+speaks "where az's output carries no count" 'az boards work-item show --id 5' "$az5" '{"fields":{"System.Title":"t"}}'
+speaks "where az's output has no fields" 'az boards work-item show --id 5' "$az5" '{"id":5}'
+speaks "where another client's view of that number counts none" 'gh issue view 5; az boards work-item show --id 5' "$az5" "$count0"
+quiet "where az counts no comments" 'az boards work-item show --id 5' '{"fields":{"System.CommentCount":0}}'
+quiet "at az table output" 'az boards work-item show --id 5 -o table'
+quiet "at az with no output" 'az boards work-item show --id 5 -o none'
+speaks "at a field list in lower case" 'az boards work-item show --id 5 --fields system.description' "$az5"
+speaks "at an az invoke area in capitals" 'az devops invoke --area WIT --resource workitems --route-parameters id=5' "$az5"
+quiet "at a query that drops the description" "az boards work-item show --id 5 --query 'fields.\"System.State\"'"
+quiet "at a field list without the description" 'az boards work-item show --id 5 --fields System.Title'
+quiet "at az help" 'az boards work-item show --id 5 -h'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+quiet "at az with no item number" 'az boards work-item show --id $ID'
+quiet "at az work-item update" 'az boards work-item update --id 5 --state Closed'
+invoke='az devops invoke --area wit --route-parameters project=p'
+speaks "at az invoke of one work item" "$invoke id=5 --resource workItems" "$az5"
+quiet "at az invoke of the thread" "$invoke workItemId=5 --resource comments"
+quiet "at az invoke of the thread with the read" "$invoke id=5 --resource workitems; $invoke workItemId=5 --resource comments"
+quiet "at az invoke of a write" "$invoke id=5 --resource workitems --http-method PATCH --in-file p.json"
+quiet "at az invoke of a delete" "$invoke id=5 --resource workitems --http-method DELETE"
+quiet "at az invoke with a body file" "$invoke id=5 --resource workitems --in-file p.json"
+quiet "at az invoke with a narrowing query" "$invoke id=5 --resource workitems --query id"
+quiet "at az invoke of another resource" "$invoke id=5 --resource updates"
+quiet "at az invoke of another area" 'az devops invoke --area git --resource workitems --route-parameters id=5'
+
+wit='https://tracker.example.com/org/project/_apis/wit/workitems/5'
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+rest5='`.../<project>/_apis/wit/workItems/5/comments?api-version=7.1-preview`'
+speaks "at a curl read of a work item" "curl -s -u :\$PAT \"$wit?api-version=7.1\"" "$rest5"
+speaks "at a curl read expanding every field" "curl -s \"$wit?\\\$expand=all&api-version=7.1\"" "$rest5"
+speaks "at a curl GET carrying query data" "curl -G -d api-version=7.1 $wit" "$rest5"
+speaks "at a field query naming the description" "curl \"$wit?fields=System.Description\"" "$rest5"
+speaks "at az rest" "az rest --method get --url \"$wit?api-version=7.1\"" "$rest5"
+quiet "at a curl read of the thread" "curl -s \"$wit/comments?api-version=7.1-preview\""
+quiet "at a curl read of one comment" "curl -s $wit; curl -s $wit/comments/9"
+quiet "at a curl read of the revisions" "curl -s $wit/updates"
+quiet "at a curl write by verb" "curl -sX PATCH $wit"
+quiet "at a curl write by data" "curl -s --data @p.json $wit"
+quiet "at a curl write by clustered data flag" "curl -sd @p.json $wit"
+quiet "at a field query without the description" "curl \"$wit?fields=System.State\""
+quiet "at an az rest write" "az rest --method patch --url $wit"
+quiet "at an az rest with a body" "az rest --url $wit --body @p.json"
+quiet "at an az rest narrowed to the state" "az rest --url $wit --query 'fields.\"System.State\"'"
+quiet "at a curl of another address" 'curl -s https://example.com/issues/5'
+quiet "at a curl for the headers alone" "curl -sI $wit"
+quiet "at a curl for the headers by name" "curl --head $wit"
+quiet "at a curl that throws the body away" "curl -s -o /dev/null -w '%{http_code}' $wit"
+quiet "at a curl that throws the body away, flags clustered" "curl -so /dev/null $wit"
+quiet "at a curl that throws the body away by name" "curl --output=/dev/null $wit"
+speaks "at a field query naming the description in lower case" "curl \"$wit?fields=system.description\"" "$rest5"
+speaks "where a posted comment is the only touch of the thread" "curl -s $wit; curl -s -X POST -d @c.json $wit/comments" "$rest5"
+speaks "where a comment sent as data is the only touch of the thread" "curl -s $wit; curl -s -d @c.json $wit/comments" "$rest5"
+speaks "where a comment posted by az invoke is the only touch" "$invoke id=5 --resource workitems; $invoke workItemId=5 --resource comments --http-method POST --in-file c.json" "$az5"
+speaks "where a comment sent from a file is the only touch" "$invoke id=5 --resource workitems; $invoke workItemId=5 --resource comments --in-file c.json" "$az5"
+
+thread_case() { # $1 = transcript name; prints the line at `gh issue view 5` against it
+  thread "$WORK/th-$1.jsonl" 'gh issue view 5' ''
+}
+thread_call a 'gh issue view 5 --comments' > "$WORK/th-read.jsonl"
+empty "thread watch is silent where the conversation read the thread earlier" "$(thread_case read)"
+thread_call a 'gh issue view 5' > "$WORK/th-description.jsonl"
+contains "thread watch does not take an earlier read of the description for the thread" "$(thread_case description)" "$read5"
+thread_call a 'gh issue view 5 --comments' pending > "$WORK/th-pending.jsonl"
+empty "thread watch counts a thread read still in flight" "$(thread_case pending)"
+thread_call a 'gh issue view 5 --comments' error > "$WORK/th-failed.jsonl"
+contains "thread watch does not count a thread read that failed" "$(thread_case failed)" "$read5"
+thread_call a 'gh issue view 5 --comments | head -3' '' "$(printf 'a\nb\nc')" > "$WORK/th-headed.jsonl"
+contains "thread watch does not count an earlier thread read that was cut" "$(thread_case headed)" "$read5"
+thread_call a 'gh issue view 5 --comments | head -50' '' "$(printf 'a\nb\nc')" > "$WORK/th-whole.jsonl"
+empty "thread watch counts an earlier thread read its head did not cut" "$(thread_case whole)"
+thread_call a 'gh issue view 5 --comments | head -3' pending > "$WORK/th-head-pending.jsonl"
+empty "thread watch counts a headed thread read still in flight" "$(thread_case head-pending)"
+thread_call a 'gh issue view 5 --comments >/dev/null' > "$WORK/th-nulled.jsonl"
+contains "thread watch does not count an earlier thread read that was discarded" "$(thread_case nulled)" "$read5"
+thread_call a 'gh issue view 5 --comments' '' 'Command running in background with ID: b1. Output is being written to a file.' > "$WORK/th-background.jsonl"
+contains "thread watch does not count a thread read sent to the background" "$(thread_case background)" "$read5"
+thread_call a 'gh issue view 5 --comments' '' '<persisted-output> Output too large (40KB).' > "$WORK/th-oversize.jsonl"
+contains "thread watch does not count a thread read too large to show" "$(thread_case oversize)" "$read5"
+{ thread_call a 'gh issue view 5 --comments' pending
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"<persisted-output> Output too large"}]}]}}\n'
+} > "$WORK/th-blocks.jsonl"
+contains "thread watch reads a result held as blocks" "$(thread_case blocks)" "$read5"
+thread_call a "$invoke workItemId=5 --resource comments --org https://tracker.example.com/other" > "$WORK/th-org.jsonl"
+az_after() { # $1 = the --org of the read, '' for none
+  thread "$WORK/th-org.jsonl" "az boards work-item show --id 5 ${1:+--org $1}" ''
+}
+contains "thread watch speaks where another organisation's thread was read" "$(az_after https://tracker.example.com/org)" 'workItemId=5'
+empty "thread watch takes one organisation spelled two ways as one" "$(az_after https://Tracker.example.com/Other/)"
+empty "thread watch takes a read naming no organisation as the one read" "$(az_after '')"
+# shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
+empty "thread watch takes an organisation in an unknown variable as none" "$(az_after '"$ORG"')"
+thread_call now 'gh issue view 5; gh issue view 6 --comments' pending > "$WORK/th-own.jsonl"
+contains "thread watch does not read its own call as an earlier one" "$(thread "$WORK/th-own.jsonl" 'gh issue view 6' '')" 'view 6'
+thread_call a 'gh issue view 6 --comments' > "$WORK/th-other.jsonl"
+contains "thread watch speaks where another item's thread was read" "$(thread_case other)" "$read5"
+thread_call a 'glab issue view 5 --comments' > "$WORK/th-client.jsonl"
+contains "thread watch speaks where the same number's thread was read on another client" "$(thread_case client)" "$read5"
+thread_call a 'gh issue view 5 -R own/a --comments' > "$WORK/th-repo.jsonl"
+empty "thread watch takes a read naming no repository as the one read" "$(thread_case repo)"
+empty "thread watch takes a named repository's thread as read for a read naming none" "$(thread "$WORK/th-read.jsonl" 'gh issue view 5 -R own/a' '')"
+empty "thread watch takes a placeholder for no repository named" "$(thread "$WORK/th-repo.jsonl" 'gh api repos/{owner}/{repo}/issues/5' '')"
+contains "thread watch speaks where another repository's thread was read" "$(thread "$WORK/th-repo.jsonl" 'gh issue view 5 -R own/b' '')" 'own/b'
+{ told_line "$thread_mark [gh #5]: read it"; } > "$WORK/th-told.jsonl"
+empty "thread watch speaks once per item" "$(thread_case told)"
+contains "thread watch speaks for the item it has not named" "$(thread "$WORK/th-told.jsonl" 'gh issue view 5; gh issue view 6' '')" 'view 6'
+lacks "thread watch leaves out the item it has named" "$(thread "$WORK/th-told.jsonl" 'gh issue view 5; gh issue view 6' '')" 'view 5'
+{ told_line "$thread_mark [gh own/a#5] [gh #7]: read it"; } > "$WORK/th-told-repo.jsonl"
+empty "thread watch reads each item an earlier line named" "$(thread "$WORK/th-told-repo.jsonl" 'gh issue view 7; gh issue view 5 -R own/a' '')"
+{ told_line "$thread_mark [gh #5]: read it"; summary_line; } > "$WORK/th-compacted.jsonl"
+empty "thread watch speaks once per session, a compaction between" "$(thread_case compacted)"
+{ told_line "another hook [gh #5]"; } > "$WORK/th-foreign.jsonl"
+contains "thread watch is told only by its own line" "$(thread_case foreign)" "$read5"
+{ printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"q","content":"%s [gh #5]"}]}}\n' "$thread_mark"; } > "$WORK/th-quoted.jsonl"
+contains "thread watch is not told by a tool result quoting its line" "$(thread_case quoted)" "$read5"
+{ thread_call a 'gh issue view 5 --comments' | sed 's/"type": "assistant"/"type": "api-request-blob"/'; } > "$WORK/th-copy.jsonl"
+contains "thread watch does not read a transcript's copy of a request as a call" "$(thread_case copy)" "$read5"
+{ thread_call a 'gh issue view 5 --comments'; "$PY" -c 'print("{\"type\":\"user\",\"pad\":\"" + "x" * 1200000 + "\"}")'; } > "$WORK/th-big.jsonl"
+empty "thread watch reads a thread read above the tail it reads first" "$(thread_case big)"
+
+contains "thread watch stays advice: the line is context, never a decision" \
+  "$(thread_payload "$WORK/th-empty.jsonl" 'gh issue view 5' '' | "$PY" "$THREAD_HOOK")" '"hookEventName": "PostToolUse"'
+empty "thread watch is silent with no transcript to ask" "$(thread "$WORK/th-none.jsonl" 'gh issue view 5' '')"
+empty "thread watch is silent for another tool" "$(thread "$WORK/th-empty.jsonl" 'gh issue view 5' '' '' Read)"
+empty "thread watch is silent for an interrupted call" "$(thread "$WORK/th-empty.jsonl" 'gh issue view 5' '' '' Bash interrupted)"
+
+mkdir -p "$WORK/th-session/subagents"
+: > "$WORK/th-session/subagents/agent-fresh.jsonl"
+thread_call a 'gh issue view 5 --comments' > "$WORK/th-session/subagents/agent-seen.jsonl"
+thread_call a 'gh issue view 5 --comments' > "$WORK/th-session.jsonl"
+contains "thread watch asks a subagent's own transcript, not its session's" "$(thread "$WORK/th-session.jsonl" 'gh issue view 5' '' fresh)" "$read5"
+empty "thread watch is silent where the subagent read the thread itself" "$(thread "$WORK/th-session.jsonl" 'gh issue view 5' '' seen)"
+empty "thread watch is silent for a subagent with no transcript" "$(thread "$WORK/th-session.jsonl" 'gh issue view 5' '' absent)"
+
+# 24c. Thread watch reads its own line of the conversation, as the poll watch
+#      does: a thread read on another branch of the transcript is not in this
+#      one's context.
+"$PY" -c 'import json
+records = [
+    {"uuid": "s", "parentUuid": None, "type": "user", "promptId": "seed", "message": {"content": "go"}},
+    {"uuid": "b", "parentUuid": "s", "type": "user", "promptId": "mine", "message": {"content": "go"}},
+    {"uuid": "a", "parentUuid": "s", "type": "user", "promptId": "theirs", "message": {"content": "go"}},
+    {"uuid": "a1", "parentUuid": "a", "type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "gh issue view 5 --comments"}}]}},
+]
+print("\n".join(json.dumps(dict(r, isSidechain=False)) for r in records))' > "$WORK/th-branch.jsonl"
+thread_in() { # $1 = the payload's prompt id
+  context_of "$(thread_payload "$WORK/th-branch.jsonl" 'gh issue view 5' '' | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["prompt_id"] = sys.argv[1]; print(json.dumps(p))' "$1" | "$PY" "$THREAD_HOOK" 2>/dev/null)"
+}
+contains "thread watch does not count a thread read on another branch" "$(thread_in mine)" "$read5"
+empty "thread watch counts a thread read on its own branch" "$(thread_in theirs)"
+
+"$PY" -c 'import json, re, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PostToolUse"]:
+    if any("thread-unread.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0 if re.fullmatch(matcher["matcher"], "Bash") else 1)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs thread watch after a Bash call" 0 $?
+
+echo
 LONGWAIT_HOOK="$ROOT/hooks/long-wait.py"
 lw_mark="outlasted its prompt cache"
 lw_none='{}'
