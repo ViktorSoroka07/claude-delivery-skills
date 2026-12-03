@@ -6156,6 +6156,38 @@ reads "reader reads a comment after a spaced line continuation" text 'git push' 
 ls \
 # git push
 CMD
+reads "reader joins a hash to a word two line continuations carry on" code 'git push' <<'CMD'
+echo a\
+\
+#c; git push
+CMD
+reads "reader takes a hash inside a quoted substitution after an escaped space for part of the word" code 'git push' <<'CMD'
+x="$(echo a\ #b)"; git push
+case $x in a) echo "yes";; esac
+CMD
+reads "reader reads a comment after a line continuation that starts a word inside a quoted substitution" text 'git push' <<'CMD'
+x="$(echo a \
+#b
+)"; echo "git push"
+CMD
+reads "reader keeps a braced expansion open past a brace inside its backticks" code 'git push' <<'CMD'
+echo ${x:-`echo }` #} ; git push
+CMD
+reads "reader closes a braced expansion past a brace inside its backticks" text 'git push' <<'CMD'
+echo ${x:-`echo }`} # git push
+CMD
+reads "reader keeps a braced expansion open past a brace inside its substitution" code 'git push' <<'CMD'
+echo ${x:-$(echo }) #c}; git push
+CMD
+reads "reader closes a braced expansion past a brace inside its substitution" text 'git push' <<'CMD'
+echo ${x:-$(echo })} # git push
+CMD
+reads "reader closes braces at a case pattern's brace inside their substitution (known limit)" text 'git push' <<'CMD'
+echo ${x:-$(case a in a) echo };; esac) #c}; git push
+CMD
+reads "reader reads a comment after backticks that hold a braced expansion" text 'git push' <<'CMD'
+v=`echo ${x}` # git push
+CMD
 reads "reader ends a comment at the backtick closing its substitution" code 'git push' <<'CMD'
 v=`date #now`; git push
 CMD

@@ -140,6 +140,14 @@ def starts_word(text, i):
     return text[i - 1] == "(" and opens_subshell(text, i - 1)
 
 
+def glues(text, i, glued):
+    """Whether the backslash at `i` joins what follows it to the word before
+    it, so a `#` there opens no comment. An escape does; a line continuation
+    does unless a word starts at it, and one the escape before it glued
+    carries that on."""
+    return text[i + 1:i + 2] != "\n" or i == glued or not starts_word(text, i)
+
+
 def comment_end(text, start, in_backticks):
     """The offset the comment at `start` ends at: its line's end, or before it
     the backtick closing the substitution the comment stands in."""
@@ -171,10 +179,14 @@ def quote_end(text, start):
         return None if end < 0 else end + 1
     closers = [text[start]]
     i = start + 1
+    glued = None
     while i < len(text):
         c, closer = text[i], closers[-1]
         end = i + 1
-        if c == "\\" or text.startswith("$$", i):
+        if c == "\\":
+            glued = i + 2 if glues(text, i, glued) else glued
+            end = i + 2
+        elif text.startswith("$$", i):
             end = i + 2
         elif c == closer or closer == "G" and c == ")":
             closers.pop()
@@ -200,7 +212,7 @@ def quote_end(text, start):
                 end = i + 2
             else:
                 closers.append(")")
-        elif closer in ")`" and c == "#" and starts_word(text, i):
+        elif closer in ")`" and c == "#" and i != glued and starts_word(text, i):
             end = comment_end(text, i, closer == "`")
         if end is None:
             return None
@@ -213,8 +225,13 @@ def spans(text):
     of `text`. A backslashed quote opens nothing, and a quote nothing closes is
     none. A double quote whose nesting finds no end is paired with the next
     one. No `#` opens a comment inside a group (a paren inside a word, or an
-    arithmetic expression) nor in the pattern word after `=~`."""
-    i = braces = failed = group = 0
+    arithmetic expression) nor in the pattern word after `=~`.
+
+    Known limit: a `case` pattern's `)` inside a substitution inside `${…}`
+    reads as closing the substitution, so a `}` after it closes the braces
+    early and a `#` after that opens a comment the shell does not see."""
+    i = failed = group = depth = 0
+    braces = []  # the backticks and subshells open at each `${` still open
     ticked = False
     glued = None  # a `#` here continues the word before it
     pattern = None  # where the pattern word after `=~` began, None outside one
@@ -230,8 +247,12 @@ def spans(text):
             group += 2
             i += 2
             continue
+        elif c == "(":
+            depth += 1
         elif c == ")" and group:
             group -= 1
+        elif c == ")" and depth:
+            depth -= 1
         if text.startswith("$((", i):
             group += 2
             i += 3
@@ -241,7 +262,7 @@ def spans(text):
             pattern = i = p.end()
             continue
         if c == "\\":
-            if text[i + 1:i + 2] != "\n" or not starts_word(text, i):
+            if glues(text, i, glued):
                 glued = i + 2
             i += 2
             continue
@@ -249,11 +270,11 @@ def spans(text):
             i += 2
             continue
         if text.startswith("${", i):
-            braces += 1
+            braces.append((ticked, depth))
             i += 2
             continue
-        if c == "}" and braces:
-            braces -= 1
+        if c == "}" and braces and braces[-1] == (ticked, depth):
+            braces.pop()
         elif c == "`":
             ticked = not ticked
         elif text.startswith("$'", i):
