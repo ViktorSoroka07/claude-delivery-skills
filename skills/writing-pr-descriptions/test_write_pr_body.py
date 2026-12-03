@@ -22,7 +22,7 @@ FORGE = os.path.join(HERE, "fake_gh.py")
 REPO = "owner/repo"
 
 EXPECTED_VOCAB = [
-    "WRITTEN", "DRY-RUN", "UNSUPPORTED-FORGE", "EMPTY-FILE", "READ-FAILED", "WRITE-FAILED",
+    "WRITTEN", "DRY-RUN", "UNSUPPORTED-FORGE", "EMPTY-FILE", "BAD-ATTACHMENT", "READ-FAILED", "WRITE-FAILED",
     "STALE-FILE", "PHRASE-NOT-IN-FILE", "PHRASE-NOT-NEW", "FOREIGN-TEXT", "DROP-MATCHES-NOTHING",
     "LIVE-MOVED", "READBACK-DIFFERS", "PHRASE-CHECK-FAILED",
 ]
@@ -671,6 +671,17 @@ def test_long_duplicates():
     refused("a copy someone added of a block the script sent is not the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
 
 
+def test_attachment_must_open():
+    fx = Fixture(live="")
+    os.mkdir(os.path.join(fx.root, "folder.png"))
+    body = fx.file("Intro.\n\n![a](./a.png)\n\nNEW1 x.\n")
+    for label, name, flags in (("--dry-run with an --attach naming no file", "./a.png#a", ("--dry-run",)),
+                               ("a write with an --attach naming a folder", "./folder.png#a", ())):
+        got = fx.run(body, "--new-phrase", "NEW1", "--attach", name, *flags)
+        check("%s: stops BAD-ATTACHMENT" % label, got[2] == "BAD-ATTACHMENT" and got[0] == 1, got[1])
+        check("%s: the client is never called" % label, fx.calls() == [], str(fx.calls()))
+
+
 def test_fence_lines():
     log = "```\nbot log\n```python\nstill the log\n\nits end\n```"
     fx = Fixture(live=log + "\n\nKeep me, a reviewer wrote this.\n\nDrop me.")
@@ -828,6 +839,7 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
+    ("attachment_must_open", test_attachment_must_open),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),

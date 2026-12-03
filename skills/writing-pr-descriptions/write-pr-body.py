@@ -26,7 +26,7 @@ import urllib.parse
 
 STATUSES = (
     "WRITTEN", "DRY-RUN",
-    "UNSUPPORTED-FORGE", "EMPTY-FILE", "READ-FAILED", "WRITE-FAILED",
+    "UNSUPPORTED-FORGE", "EMPTY-FILE", "BAD-ATTACHMENT", "READ-FAILED", "WRITE-FAILED",
     "STALE-FILE", "PHRASE-NOT-IN-FILE", "PHRASE-NOT-NEW",
     "FOREIGN-TEXT", "DROP-MATCHES-NOTHING", "LIVE-MOVED",
     "READBACK-DIFFERS", "PHRASE-CHECK-FAILED",
@@ -327,6 +327,16 @@ def foreign_blocks(live, file_text, own):
     return [unmatched[i] for i in sorted(missing)]
 
 
+def check_attachments(attachments):
+    for item in attachments:
+        name = item.partition("#")[0]
+        try:
+            with open(name, "rb"):
+                pass
+        except OSError as e:
+            raise Stop("BAD-ATTACHMENT", "--attach names %r, which cannot be read: %s" % (name, e)) from None
+
+
 def check_phrases(new, removed, file_text, live):
     file_raw, live_raw = raw(file_text), raw(live)
     for phrase in new:
@@ -428,6 +438,7 @@ def run(args):
         raise Stop("EMPTY-FILE", "the body file cannot be read: %s" % e) from None
     if not sent.strip():
         raise Stop("EMPTY-FILE", "the body file is empty")
+    check_attachments(args.attach)
 
     path = record_path(args.repo, args.request)
     (last, own), note = load_record(path, args.repo, args.request)

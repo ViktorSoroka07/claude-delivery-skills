@@ -76,6 +76,11 @@ call cannot start there.
   `removed_phrase_survives_the_comparison`, `image_addresses`,
   `mixed_image_blocks`, `attachment_spellings`, `swapped_upload`.
 
+- **An `--attach` that cannot be opened is refused before any call**
+  (`BAD-ATTACHMENT`), a dry run's among them: the client would fail only at the
+  write. Whether it accepts the file's type is not checked. Fixture:
+  `attachment_must_open`.
+
 ## The stand-in interprets; it never echoes
 
 `fake_gh.py` is installed first on `PATH` as a `gh` shim and serves the two
@@ -166,8 +171,7 @@ either.
 
 `--dry-run` runs the checks that come before the write against the real
 forge's live body and writes nothing; it is the read-only live check. The
-second read, the upload and the read-back do not run, so a `--attach` naming
-a file that does not exist passes it.
+second read, the upload and the read-back do not run.
 
 One write has reached a real request: `gh` 2.106.0, a closed draft on
 github.com whose body no earlier write had recorded, one line added below the
