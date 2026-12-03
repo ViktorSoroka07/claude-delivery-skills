@@ -669,6 +669,14 @@ def test_long_duplicates():
     refused("a copy someone added of a block the script sent is not the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
 
 
+def test_owned_copy_live_twice():
+    fx = Fixture(live="")
+    check("a short owned block: the first write lands", fx.run(fx.file("Keep.\n\nOLD1 done.\n"), "--new-phrase", "OLD1")[2] == "WRITTEN")
+    fx.set_live(fx.live().strip() + "\n\nOLD1 done.")
+    rc, out, status = fx.run(fx.file("Keep.\n\nOLD1 done.\n\nNEW2 added.\n", "two.md"), "--new-phrase", "NEW2")
+    check("a short block the script wrote, live twice and carried once by the file: written", status == "WRITTEN" and rc == 0, out)
+
+
 def test_unrewritten_reference():
     review = "\n\n![Image](https://github.com/user-attachments/assets/REVIEWER)"
     for label, body, upload in (("nothing rewritten", "Intro.\n\n![Image](./a.png)\n\nNEW1 a.\n", False),
@@ -734,7 +742,7 @@ TESTS = [
     ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
     ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
     ("long_duplicates", test_long_duplicates), ("other_host", test_other_host),
-    ("unrewritten_reference", test_unrewritten_reference),
+    ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),

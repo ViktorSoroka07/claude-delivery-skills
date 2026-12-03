@@ -110,7 +110,9 @@ either.
 
 - A bot's copy of a block the script wrote is one of two copies: a write
   whose file keeps the block once keeps it once, and the second copy goes
-  without a refusal; a write that drops the block is refused.
+  without a refusal; a write that drops the block is refused. The fixture
+  `owned_copy_twice` pins the first half: the file's block covers one live
+  copy and the owned count another.
 - One place in the file can serve two different long live blocks where one's
   lines lie within the other's, so a copy of the shorter one goes without a
   refusal.
