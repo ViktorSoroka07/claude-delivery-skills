@@ -235,9 +235,17 @@ def spans(text):
     one. No `#` opens a comment inside a group (a paren inside a word, or an
     arithmetic expression) nor in the pattern word after `=~`.
 
-    Known limit: a `case` pattern's `)` inside a substitution inside `${…}`
-    reads as closing the substitution, so a `}` after it closes the braces
-    early and a `#` after that opens a comment the shell does not see."""
+    Known limits, each where quotes pair as the shell does not pair them:
+    a `case` pattern's `)` inside a substitution inside `${…}` closes the
+    substitution, so a `}` after it closes the braces early and a `#` after
+    that opens a comment the shell does not see; a regex inside a quoted
+    substitution has no pattern word, so a `#` in it opens a comment that
+    runs over the quote closing the string; a `'` inside `${…}` inside a
+    quoted substitution is a letter, where the shell quotes afresh; a
+    comment inside an array literal is read as no comment, so its
+    apostrophe opens a quote; a heredoc opener's line continued with a
+    backslash takes its body from the next line, which the shell does not.
+    Each hides what follows in the reader's text, and is pinned by a row."""
     i = failed = group = depth = 0
     braces = []  # the backticks and subshells open at each `${` still open
     ticked = False

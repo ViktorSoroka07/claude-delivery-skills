@@ -6062,6 +6062,14 @@ EOF
 CMD
 out=$("$PY" "$COMMIT_HOOK" < cmd.json)
 empty "commit hook does not see a commit fed to a shell by heredoc, as no hook does (known limit)" "$out"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cat <<EOF \
+&& git commit -m x
+body
+EOF
+CMD
+out=$("$PY" "$COMMIT_HOOK" < cmd.json)
+empty "commit hook does not see a commit on a heredoc opener's continued line (known limit)" "$out"
 cd "$WORK" || exit 9
 got=$("$PY" -c 'import sys
 sys.path.insert(0, sys.argv[1])
@@ -6311,6 +6319,27 @@ reads "reader shows an act after backticks past an array comment holding a backt
 arr=(a # tick `
 )
 x=`echo b # c`; git push
+CMD
+reads "reader hides an act after a quoted substitution whose pattern holds a hash (known limit)" text 'git push' <<'CMD'
+x="$([[ $l =~ ^//|# ]] && echo y)"; git push
+case $x in y) echo "yes";; esac
+CMD
+reads "reader hides an act after a quoted substitution whose braces hold a quoted brace (known limit)" text 'git push' <<'CMD'
+x="$(echo ${y:-'}'})"; git push; echo don\'t; case $x in y) echo "q";; esac
+CMD
+reads "reader hides an act after an array comment holding an apostrophe (known limit)" text 'git push' <<'CMD'
+files=(
+  a.txt  # don't include b
+  c.txt
+)
+git push
+echo 'done'
+CMD
+reads "reader hides an act on a heredoc opener's continued line (known limit)" text 'git push' <<'CMD'
+cat <<EOF \
+&& git push
+body
+EOF
 CMD
 # A glob group, and zsh's ## character code in arithmetic, read as zsh reads
 # them, the shell sessions here run in; bash rejects those lines.
