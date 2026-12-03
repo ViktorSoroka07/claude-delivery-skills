@@ -6240,6 +6240,12 @@ else
   fails=$((fails+1))
 fi
 
+reads "reader takes a here-string for no heredoc" code 'git push' <<'CMD'
+read -r x <<<word
+git push
+word
+CMD
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
