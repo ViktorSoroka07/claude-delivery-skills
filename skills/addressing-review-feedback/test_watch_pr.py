@@ -127,6 +127,7 @@ class Fixture:
         model.update(overrides)
         self.save(model)
         self.state_file = os.path.join(self.root, "state", "delivery-skills", "watch-pr", "acme__tickets__42.json")
+        self.extra = {}
 
     def env(self):
         keep = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
@@ -135,6 +136,7 @@ class Fixture:
             HOME=os.path.join(self.root, "home"), XDG_STATE_HOME=os.path.join(self.root, "state"),
             FAKE_FORGE_DIR=os.path.join(self.root, "forge"),
             GIT_CONFIG_GLOBAL=os.path.join(self.root, "hostile.gitconfig"), GIT_CONFIG_NOSYSTEM="1")
+        keep.update(self.extra)
         return keep
 
     def model(self):
@@ -652,6 +654,17 @@ def stand_in(r):
     r.check("the stand-in refuses a query that does not name the fields it answers with",
             short.returncode == 1 and b"doesn't exist" in short.stderr, short.stderr)
     r.eq("no timeline entry is applied before a state read", fx.model()["head"], H1)
+
+
+@test
+def the_callers_colour_and_host_do_not_reach_gh(r):
+    for label, name, value in (("a forced colour", "CLICOLOR_FORCE", "1"), ("a forced terminal", "GH_FORCE_TTY", "1"),
+                               ("another host", "GH_HOST", "ghe.invalid")):
+        fx = Fixture(timeline=[at(2, set={"head": H2})])
+        fx.extra[name] = value
+        r.exit("%s in the environment: the request is read" % label, fx.run(), "HEAD-MOVED")
+    fx = Fixture(timeline=[at(2, set={"head": H2})], faults={"other_default_host": True})
+    r.exit("a client configured for another host only: the request is read", fx.run(), "HEAD-MOVED")
 
 
 # --- found by a reader who did not write the script ----------------------------

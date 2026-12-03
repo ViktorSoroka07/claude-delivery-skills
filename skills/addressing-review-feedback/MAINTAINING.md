@@ -90,6 +90,11 @@ Arguments that would spin or never end (`--interval` of zero or less, a
 negative, infinite or non-numeric `--timeout`) are refused before the first
 read.
 
+The client's environment is the script's own: `CLICOLOR_FORCE` and
+`GH_FORCE_TTY`, which colour `gh`'s JSON, are not passed on, and `GH_HOST` is
+set to `github.com`, since a client with none takes the host its configuration
+holds. Test `the_callers_colour_and_host_do_not_reach_gh`.
+
 ## State and restarts
 
 The state file is `$XDG_STATE_HOME/delivery-skills/watch-pr/OWNER__NAME__N.json`

@@ -109,7 +109,7 @@ def graphql(model, fields):
                                "nodes": [check_node(c) for c in page]}}
     pull = {"state": model["state"], "headRefOid": model["head"], "isInMergeQueue": model["in_queue"],
             "commits": {"nodes": [{"commit": {"statusCheckRollup": rollup}}]}}
-    sys.stdout.write(json.dumps({"data": {"repository": {"pullRequest": pull}}}))
+    emit({"data": {"repository": {"pullRequest": pull}}})
     return 0
 
 
@@ -130,7 +130,7 @@ def rest(model, path):
     if route == "user":
         if model.get("faults", {}).get("no_user"):
             return fail("Resource not accessible by integration", 403)
-        sys.stdout.write(json.dumps({"login": model["login"]}))
+        emit({"login": model["login"]})
         return 0
     if not route.startswith(prefix):
         return fail("Not Found", 404)
@@ -139,13 +139,27 @@ def rest(model, path):
             per_page = min(int(params.get("per_page", "30")), 100)
             page = int(params.get("page", "1"))
             items = [render(kind, i) for i in model.get(kind, [])]
-            sys.stdout.write(json.dumps(items[(page - 1) * per_page: page * per_page]))
+            emit(items[(page - 1) * per_page: page * per_page])
             return 0
     return fail("Not Found", 404)
 
 
+def forced_colour():
+    env = os.environ
+    return bool(env.get("CLICOLOR_FORCE") or (env.get("GH_FORCE_TTY") and not env.get("NO_COLOR")))
+
+
+def emit(data):
+    text = json.dumps(data)
+    sys.stdout.write("\x1b[1;38m%s\x1b[m" % text if forced_colour() else text)
+
+
 def main(argv):
     log(argv)
+    host = os.environ.get("GH_HOST")
+    if host and host != "github.com":
+        sys.stderr.write("error connecting to %s\n" % host)
+        return 1
     if not argv or argv[0] != "api":
         sys.stderr.write("unknown command %r for \"gh\"\n" % (argv[0] if argv else ""))
         return 1
@@ -179,6 +193,9 @@ def main(argv):
         sys.stderr.write("accepts 1 arg(s), received 0\n")
         return 1
     model = load()
+    if model.get("faults", {}).get("other_default_host") and not host:
+        sys.stderr.write("error connecting to ghe.invalid\n")
+        return 1
     try:
         if model.get("faults", {}).get("unauthenticated"):
             return fail("Bad credentials", 401)

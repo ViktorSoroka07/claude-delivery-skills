@@ -25,6 +25,14 @@ SUITE = os.path.join(HERE, "test_watch_pr.py")
 
 # (name, text to find, replacement, target assertion)
 MUTATIONS = [
+    ("forced-colour-kept",
+     'if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")}',
+     "if True}",
+     "a forced colour in the environment: the request is read"),
+    ("host-removed-not-pinned",
+     'CHILD_ENV["GH_HOST"] = "github.com"',
+     'CHILD_ENV.pop("GH_HOST", None)',
+     "a client configured for another host only: the request is read"),
     ("exit-vocab-entry-dropped",
      '"CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",\n         "TIMEOUT", ',
      '"CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",\n         ',

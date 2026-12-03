@@ -29,6 +29,10 @@ EVENTS = EXITS[:6]
 SCHEMA = 1
 READ_RETRIES = 3
 GH_TIMEOUT = 60
+# A forced colour turns gh's answer into escape sequences, and with no GH_HOST gh takes the host its
+# configuration holds, which need not be github.com.
+CHILD_ENV = {k: v for k, v in os.environ.items() if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")}
+CHILD_ENV["GH_HOST"] = "github.com"
 SURFACES = (
     ("review_comments", "review comment", "repos/%s/%s/pulls/%d/comments"),
     ("reviews", "review", "repos/%s/%s/pulls/%d/reviews"),
@@ -117,7 +121,7 @@ class Gh:
                 time.sleep(self.retry_pause)
             patience = min(GH_TIMEOUT, max(left, 1))
             try:
-                proc = subprocess.run(["gh", "api"] + argv, capture_output=True, timeout=patience)
+                proc = subprocess.run(["gh", "api"] + argv, capture_output=True, timeout=patience, env=CHILD_ENV)
             except subprocess.TimeoutExpired:
                 failure = "no answer within %ds" % patience
                 continue
