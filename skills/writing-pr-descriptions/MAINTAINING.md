@@ -13,7 +13,9 @@ call cannot start there.
 
 - **Nothing another party added is erased silently**, short of the cases under
   "What it does not cover". The live body is fetched at the moment of the write
-  and cut into blocks (blank-line separated, a fenced block kept whole). A live
+  and cut into blocks (blank-line separated, a fenced block kept whole, closed
+  only by a fence of its opener's character, at least as long, with nothing
+  after it). A live
   block the file does not carry, and that the script's own last write did not
   put there, stops the write with the text printed (`FOREIGN-TEXT`) unless the
   caller names it with `--drop` (each dropped block is listed before the
@@ -46,7 +48,7 @@ call cannot start there.
   `unrecorded_uploads`, `write_that_landed_and_failed`, `long_duplicates`,
   `uploads_after_a_failed_readback`, `record_request_number`,
   `unrewritten_reference`, `duplicates_and_uploads`,
-  `images_of_other_hosts_are_text`, `places_not_shared`.
+  `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a new phrase the
@@ -129,8 +131,6 @@ either.
   between the write and the read-back, since the client reports no upload
   address: it is recorded as the script's own, and a later write that leaves it
   out erases it without a refusal.
-- A fence line carrying an info string closes an open fence, so a fenced block
-  that holds such a line is not kept whole.
 - A file with an unclosed code fence cuts blocks differently from the live
   body, and a fenced block carried through it can be recorded as authored in
   pieces. An unclosed fence in the live body merges what follows it into one

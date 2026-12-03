@@ -61,14 +61,15 @@ def lines_of(text):
 
 
 def marked_lines(text):
-    """Each line, and whether it is part of a fenced code block, the two fence lines among them."""
+    """Each line, and whether it is part of a fenced code block, the two fence lines among them. A
+    block closes on a fence of its opener's character, at least as long, with nothing after it."""
     fence = None
     for line in lines_of(text):
         opener = FENCE.match(line)
         code = fence is not None or opener is not None
         if fence is None and opener:
             fence = opener.group(1)[0] * len(opener.group(1))
-        elif fence is not None and opener and line.strip().startswith(fence):
+        elif fence is not None and opener and line.strip() == opener.group(1) and opener.group(1).startswith(fence):
             fence = None
         yield line, code
 
