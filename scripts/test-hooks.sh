@@ -6087,17 +6087,56 @@ CMD
 reads "reader takes apostrophes inside quoted braces for letters" code 'git push' <<'CMD'
 echo "${x:-'}"; git push; echo "${y:-'}"
 CMD
-# shellcheck disable=SC2016  # the command under test spells a substitution for the reader to scan
-got=$("$PY" -c 'import sys, time
+# Every reader call ends within two seconds on a 20,000-character command of
+# any shape: a hook past its ten-second limit is skipped without a word. CPU
+# time is measured, which a loaded machine does not stretch, each shape in a
+# child killed at twenty seconds so a slow reader fails its row, not the suite.
+# shellcheck disable=SC2016  # the shapes spell substitutions for the reader to scan
+"$PY" -c 'import subprocess, sys
+CHILD = """import sys, time
 sys.path.insert(0, sys.argv[1])
-from shell_text import blank
-t = time.time()
-blank("\"$( " * 2000 + "x" * 90000)
-print(time.time() - t < 10)' "$ROOT/hooks")
-if [ "$got" = True ]; then
-  echo "PASS: reader stops scanning for nesting once it keeps finding no end"
-else
-  echo "FAIL: reader stops scanning for nesting once it keeps finding no end (past the hook's time limit)"
+from shell_text import blank, unquoted, uncommented
+def fill(unit, n):
+    return (unit * (n // len(unit) + 1))[:n]
+N = 20000
+SHAPES = {
+    "a heredoc of stream code its tag never ends": ("cat <<EOF\\n" + fill("os << \\"a\\" << \\"b\\" << \\"c\\";\\n", N))[:N - 4] + "\\nEON",
+    "lines of stream code": fill("os << \\"a\\" << \\"b\\" << \\"c\\";\\n", N),
+    "heredoc openers nothing closes": fill("cat <<abcdefghij\\n", N),
+    "a line of double-quoted openers": (fill("<<\\"a ", N // 10) + "\\n" + fill("plain line\\n", N))[:N],
+    "a line of single-quoted openers": (fill("<<\\x27a ", N // 10) + "\\n" + fill("plain line\\n", N))[:N],
+    "a long line of shifts into quoted words": ("x " + fill("a << \\"x\\"; ", 2000) + "\\n" + fill("plain line\\n", N))[:N],
+    "openers whose quotes interleave": fill("<<\\"a\\x27 b\\" \\x27", N),
+    "nested substitutions nothing closes": fill("\\"$( ", N // 2) + "x" * (N // 2),
+    "parens inside words": fill("a(", N),
+    "parens after keywords": fill("then (", N),
+}
+shape = SHAPES[sys.argv[2]]
+worst = 0
+for read in (blank, unquoted, uncommented):
+    t = time.process_time()
+    read(shape)
+    worst = max(worst, time.process_time() - t)
+print("%.2f" % worst)
+"""
+names = [l.split("\x22")[1] for l in CHILD.splitlines() if l.startswith("    \x22")]
+for name in names:
+    try:
+        out = subprocess.run([sys.executable, "-c", CHILD, sys.argv[1], name], capture_output=True, text=True, timeout=20).stdout.strip()
+        verdict = "ok" if out and float(out) < 2 else "took %ss" % (out or "an error")
+    except subprocess.TimeoutExpired:
+        verdict = "took past 20s"
+    print("%s|%s" % (verdict, name))' "$ROOT/hooks" > timed-shapes
+while IFS='|' read -r verdict name; do
+  if [ "$verdict" = ok ]; then
+    echo "PASS: reader reads $name within two seconds"
+  else
+    echo "FAIL: reader reads $name within two seconds ($verdict)"
+    fails=$((fails+1))
+  fi
+done < timed-shapes
+if [ "$(wc -l < timed-shapes)" -ne 10 ]; then
+  echo "FAIL: reader's timed shapes all ran (got $(wc -l < timed-shapes) of 10)"
   fails=$((fails+1))
 fi
 reads "reader takes a hash inside a braced expansion for no comment" code 'git commit' <<'CMD'

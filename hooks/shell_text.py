@@ -6,15 +6,82 @@ until one hook reads as an act what its neighbour reads as a message. The same
 holds for the arguments and the directory an act runs in: two hooks reading one
 commit must settle one repository, or each checks a different one.
 """
+import bisect
 import os
 import re
 
-HEREDOC = re.compile(
-    r"(?<!<)<<-?\s*(?:(?P<q>[\"'])|\\)?"
-    r"(?P<tag>(?(q)[^\n]+?|[^\s;&|()<>\"'\\=][^\s;&|()<>\"'\\]*))(?(q)(?P=q))"
-    r"[^\n]*\n(?P<body>.*?)(?:\n|(?<=\n))[ \t]*(?P=tag)[ \t]*(?=\n|$)",
-    re.DOTALL,
+OPENER = re.compile(
+    r"(?<!<)<<-?[ \t]*(?:\"(?P<dq>[^\"\n]+)\"|'(?P<sq>[^'\n]+)'"
+    r"|\\?(?P<tag>[^\s;&|()<>\"'\\=`][^\s;&|()<>\"'\\`]*))"
 )
+
+
+class Heredoc:
+    """One heredoc: `<<` at start(), the body after its opening line, end()
+    at the end of its terminator's line."""
+
+    def __init__(self, text, start, body, body_end, end):
+        self.text, self._start, self._body = text, start, body
+        self._body_end, self._end = body_end, end
+
+    def start(self, name=None):
+        return self._body if name == "body" else self._start
+
+    def end(self):
+        return self._end
+
+    def group(self, name=0):
+        if name == "body":
+            return self.text[self._body:self._body_end]
+        return self.text[self._start:self._end]
+
+
+class Heredocs:
+    """The heredocs of a command, found by line rather than by one pattern:
+    each opener's terminator is looked up among the lines indexed once, so an
+    opener nothing closes costs no scan of the rest of the command, which a
+    pattern spends on every one of them, past a hook's limit on a long
+    command. An opener takes the first later line holding only its tag, and
+    the next opener searched for is past that line; a line's first opener
+    that something closes is the one taken."""
+
+    def _lines(self, text):
+        starts, at = [0], {}
+        for n, line in enumerate(text.split("\n")):
+            at.setdefault(line.strip(" \t"), []).append(n)
+            starts.append(starts[-1] + len(line) + 1)
+        return starts, at
+
+    def finditer(self, text, pos=0):
+        starts, at = self._lines(text)
+        while True:
+            m = OPENER.search(text, pos)
+            if not m:
+                return
+            pos = m.end()
+            line = bisect.bisect_right(starts, m.start()) - 1
+            ends = at.get(m.group("dq") or m.group("sq") or m.group("tag"), ())
+            k = bisect.bisect_right(ends, line)
+            if k == len(ends) or starts[line + 1] > len(text):
+                continue
+            term = ends[k]
+            body = starts[line + 1]
+            close = starts[term + 1] - 1
+            yield Heredoc(text, m.start(), body, max(body, starts[term] - 1), close)
+            pos = close
+
+    def search(self, text, pos=0):
+        return next(self.finditer(text, pos), None)
+
+    def sub(self, repl, text):
+        out, at = [], 0
+        for doc in self.finditer(text):
+            out += [text[at:doc.start()], repl(doc)]
+            at = doc.end()
+        return "".join(out) + text[at:]
+
+
+HEREDOC = Heredocs()
 FLAT_QUOTE = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)
 # Each scan that finds no end reads the whole rest of the command, and a hook
 # past its timeout is skipped without a word.
