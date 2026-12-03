@@ -93,7 +93,10 @@ read.
 The client's environment is the script's own: `CLICOLOR_FORCE` and
 `GH_FORCE_TTY`, which colour `gh`'s JSON, are not passed on, and `GH_HOST` is
 set to `github.com`, since a client with none takes the host its configuration
-holds. Test `the_callers_colour_and_host_do_not_reach_gh`.
+holds. A `GH_HOST` naming another host is refused (`UNSUPPORTED-FORGE`, before
+any read) where the request is a number with `--repo`, the one form that says
+no forge of its own; a URL and a number read through `origin` name github.com
+and are watched. Test `the_callers_colour_and_host_do_not_reach_gh`.
 
 ## State and restarts
 
@@ -113,6 +116,9 @@ lock it.
 
 ## Not covered
 
+- **The reply script under another host.** It borrows this script's resolver,
+  not the refusal above: a number with `--repo` is answered on github.com
+  whatever `GH_HOST` says.
 - **Another forge.** Only GitHub is read: `UNSUPPORTED-FORGE` for an origin
   elsewhere. Azure DevOps has no merge queue and reports checks through policy
   evaluations, and GitLab through pipelines; neither shares a read with the

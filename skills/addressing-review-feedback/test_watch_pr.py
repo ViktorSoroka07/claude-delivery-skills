@@ -662,7 +662,17 @@ def the_callers_colour_and_host_do_not_reach_gh(r):
                                ("another host", "GH_HOST", "ghe.invalid")):
         fx = Fixture(timeline=[at(2, set={"head": H2})])
         fx.extra[name] = value
-        r.exit("%s in the environment: the request is read" % label, fx.run(), "HEAD-MOVED")
+        run = fx.run(request="https://github.com/acme/tickets/pull/42", repo=None)
+        r.exit("%s in the environment: the request is read" % label, run, "HEAD-MOVED")
+    fx = Fixture()
+    fx.extra["GH_HOST"] = "ghe.invalid"
+    run = fx.run()
+    r.exit("another host in the environment, a number with --repo: refused", run, "UNSUPPORTED-FORGE")
+    r.eq("a number under another host is exit status 2", run.rc, 2)
+    r.eq("a number under another host makes no call", fx.calls(), [])
+    fx = Fixture(timeline=[at(2, set={"head": H2})])
+    fx.extra["GH_HOST"] = "GitHub.com"
+    r.exit("GH_HOST naming github.com, a number with --repo: the request is read", fx.run(), "HEAD-MOVED")
     fx = Fixture(timeline=[at(2, set={"head": H2})], faults={"other_default_host": True})
     r.exit("a client configured for another host only: the request is read", fx.run(), "HEAD-MOVED")
 
