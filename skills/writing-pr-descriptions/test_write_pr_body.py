@@ -671,6 +671,21 @@ def test_long_duplicates():
     refused("a copy someone added of a block the script sent is not the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
 
 
+def test_places_are_not_shared():
+    one, two, three = ("Line %s of a live block, long enough to be carried by containment." % n for n in ("one", "two", "three"))
+    inner, outer = one, one + "\n" + two
+    fx = Fixture(live=inner + "\n\n" + outer)
+    got = fx.run(fx.file("Folded:\n" + outer + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("one place in the file for a long block and the longer one holding it", fx, "FOREIGN-TEXT", got)
+    check("one place for two blocks: the block left without a place is printed", got[1].count(one) == 1, got[1])
+    fx = Fixture(live=inner + "\n\n" + outer)
+    rc, out, status = fx.run(fx.file("Folded:\n" + outer + "\n" + inner + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    check("a shorter block leaves the longer one its place: written", status == "WRITTEN" and rc == 0, out)
+    fx = Fixture(live=two + "\n" + three + "\n\n" + one + "\n" + two)
+    got = fx.run(fx.file("Folded:\n" + "\n".join((one, two, three)) + "\n\nNEW1 x.\n"), "--new-phrase", "NEW1")
+    refused("two long live blocks whose only places share a line", fx, "FOREIGN-TEXT", got)
+
+
 def test_owned_copy_live_twice():
     fx = Fixture(live="")
     check("a short owned block: the first write lands", fx.run(fx.file("Keep.\n\nOLD1 done.\n"), "--new-phrase", "OLD1")[2] == "WRITTEN")
@@ -798,6 +813,7 @@ TESTS = [
     ("long_duplicates", test_long_duplicates), ("other_host", test_other_host), ("callers_colour_and_host", test_callers_colour_and_host),
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
+    ("places_not_shared", test_places_are_not_shared),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),

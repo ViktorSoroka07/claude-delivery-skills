@@ -22,8 +22,10 @@ call cannot start there.
   `Done` could be found as a line of some unrelated block and hide a bot's
   line, and a line that is only the start of a file line is a different line.
   Blocks are counted: each file block, each owned copy and, for a long block,
-  each place it sits in the file blocks no equal live block took covers one
-  live block, so a duplicate is not carried by one copy. The record keeps two
+  a place of its own in the file blocks no equal live block took, no line of it
+  under another live block's place, covers one live block, so a duplicate is
+  not carried by one copy. The places go to the blocks with the most lines
+  first. The record keeps two
   things per request: the body last stored, and the blocks the script
   *authored*, counted (those not in the live body before the write, plus those
   it already owned). Text a write merely carried over, or merged into a block
@@ -44,7 +46,7 @@ call cannot start there.
   `unrecorded_uploads`, `write_that_landed_and_failed`, `long_duplicates`,
   `uploads_after_a_failed_readback`, `record_request_number`,
   `unrewritten_reference`, `duplicates_and_uploads`,
-  `images_of_other_hosts_are_text`.
+  `images_of_other_hosts_are_text`, `places_not_shared`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a new phrase the
@@ -119,9 +121,10 @@ either.
   without a refusal; a write that drops the block is refused. The fixture
   `owned_copy_twice` pins the first half: the file's block covers one live
   copy and the owned count another.
-- One place in the file can serve two different long live blocks where one's
-  lines lie within the other's, so a copy of the shorter one goes without a
-  refusal.
+- A long block takes the first free place for it, most lines first, without
+  trying the others: where places overlap, a write can be refused though
+  another choice of them would carry every block. `--drop` or a file that
+  carries the block on its own gets past it.
 - An attached image's upload cannot be told from one someone swapped for it
   between the write and the read-back, since the client reports no upload
   address: it is recorded as the script's own, and a later write that leaves it

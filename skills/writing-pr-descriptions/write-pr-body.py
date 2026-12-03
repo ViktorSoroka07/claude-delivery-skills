@@ -274,20 +274,25 @@ def send_body(repo, request, path, attachments, timeout):
 # --- the guarantees -----------------------------------------------------------
 
 
-def copies(text, whole):
-    """How many times text sits in whole as whole lines: no prefix or suffix of a line around it."""
-    return len(re.findall(r"(?m)^" + re.escape(text) + r"$", whole))
-
-
 def contained(text, whole):
-    return copies(text, whole) > 0
+    """text sits in whole as whole lines: no prefix or suffix of a line around it."""
+    return re.search(r"(?m)^" + re.escape(text) + r"$", whole) is not None
+
+
+def free_place(wanted, lines, taken):
+    """Where the lines of wanted first stand in lines with none of them taken, or None."""
+    for at in range(len(lines) - len(wanted) + 1):
+        if lines[at:at + len(wanted)] == wanted and not any(taken[at:at + len(wanted)]):
+            return at
+    return None
 
 
 def foreign_blocks(live, file_text, own):
     """Live blocks the file does not carry and the script's own writes did not put there. Each file
-    block and each owned copy covers one live block, so a duplicate is not carried by one copy. An
-    upload no record holds is carried by its own address alone: a local reference says nothing
-    about whose image it would replace."""
+    block and each owned copy covers one live block, so a duplicate is not carried by one copy. A
+    long block may instead stand as lines of a larger file block, on lines no other live block
+    stands on. An upload no record holds is carried by its own address alone: a local reference
+    says nothing about whose image it would replace."""
     file_blocks = [raw(b) for b in blocks(file_text)]
     used = [False] * len(file_blocks)
     unmatched = []
@@ -298,19 +303,27 @@ def foreign_blocks(live, file_text, own):
             unmatched.append(block)
         else:
             used[found] = True
-    rest = "\n\n".join(f for i, f in enumerate(file_blocks) if not used[i])
+    rest = "\n\n".join(f for i, f in enumerate(file_blocks) if not used[i]).split("\n")
+    taken = [False] * len(rest)
     own_left = collections.Counter(own)
-    carried = collections.Counter()
-    out = []
-    for block in unmatched:
+    longer, missing = [], set()
+    for i, block in enumerate(unmatched):
         c = raw(block)
         if own_left[c] > 0:
             own_left[c] -= 1
-        elif len(c) > SHORT_BLOCK and carried[c] < copies(c, rest):
-            carried[c] += 1
+        elif len(c) > SHORT_BLOCK:
+            longer.append(i)
         else:
-            out.append(block)
-    return out
+            missing.add(i)
+    # Most lines first: a shorter block placed first can sit inside the only place a longer one has.
+    for i in sorted(longer, key=lambda i: -len(raw(unmatched[i]).split("\n"))):
+        wanted = raw(unmatched[i]).split("\n")
+        at = free_place(wanted, rest, taken)
+        if at is None:
+            missing.add(i)
+        else:
+            taken[at:at + len(wanted)] = [True] * len(wanted)
+    return [unmatched[i] for i in sorted(missing)]
 
 
 def check_phrases(new, removed, file_text, live):
