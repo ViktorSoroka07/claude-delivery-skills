@@ -750,6 +750,17 @@ def test_unlanded_write():
         refused("%s: the colleague's image is not taken as the script's own" % label, fx, "FOREIGN-TEXT", got, edits_before=1)
 
 
+def test_absolute_attachment_after_a_failed_readback():
+    fx = Fixture(live="", faults={"upload_images": True, "alter_body": True})
+    png = os.path.join(fx.root, "a.png")
+    open(png, "wb").write(b"png")
+    got = fx.run(fx.file("![x](%s)\n\nstored-as-sent.\n\nNEW1 a.\n" % png), "--new-phrase", "NEW1", "--attach", png)
+    check("an upload attached by an absolute path, a failed read-back: stops READBACK-DIFFERS", got[2] == "READBACK-DIFFERS", got[1])
+    fx.save(dict(fx.load(), faults={}))
+    got = fx.run(fx.file("stored-altered.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    check("after it, the upload attached by an absolute path is still the script's own", got[2] == "WRITTEN", got[1])
+
+
 def test_places_are_not_shared():
     one, two, three = ("Line %s of a live block, long enough to be carried by containment." % n for n in ("one", "two", "three"))
     inner, outer = one, one + "\n" + two
@@ -893,6 +904,7 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
+    ("absolute_attachment", test_absolute_attachment_after_a_failed_readback),
     ("unlanded_write", test_unlanded_write),
     ("attachment_names", test_attachment_names),
     ("attachment_must_open", test_attachment_must_open), ("client_and_record_failures", test_client_and_record_failures),

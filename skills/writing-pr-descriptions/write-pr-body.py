@@ -117,10 +117,6 @@ def image_urls(text):
     return [m.group(2) for m in MD_IMAGE.finditer(text)] + [m.group(3) for m in HTML_IMAGE_SRC.finditer(text)]
 
 
-def has_local_image(text):
-    return any(local(url) for url in image_urls(text))
-
-
 def attached_path(item):
     """The file one --attach value names, split from its alt text as the client splits it: the whole
     value where that exists, else the longest part before a # that does, else all before the last #."""
@@ -233,7 +229,7 @@ def accounted_for(mine, sent, stored, attached):
     kept = list((collections.Counter(mine) & sent_blocks).elements())
     shapes = {}
     for block, n in (sent_blocks - collections.Counter(raw(b) for b in blocks(stored))).items():
-        if has_local_image(block):
+        if any(attached(url) for url in image_urls(block)):
             shapes.setdefault(skeleton(block)[0], []).extend([block] * n)
     for group in shapes.values():
         uploads = [c for c in mine if c not in sent_blocks and any(rewritten(f, c, attached) for f in group)]
