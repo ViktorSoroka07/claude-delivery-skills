@@ -5969,7 +5969,9 @@ ls
 gh api -X POST repos/o/r -f t='x'
 CMD
 for before in ' ' '	' '|' '&' ';('; do
-  printf 'ls %s# then git push\n' "$before" | reads "reader takes a comment after '$before' as text" text 'git push'
+  reads "reader takes a comment after '$before' as text" text 'git push' <<CMD
+ls $before# then git push
+CMD
 done
 got=$("$PY" -c 'import sys
 sys.path.insert(0, sys.argv[1])
