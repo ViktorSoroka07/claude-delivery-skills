@@ -47,10 +47,10 @@ def main():
     if payload.get("tool_name") != "Bash":
         return 0
     command = (payload.get("tool_input", {}) or {}).get("command", "") or ""
-    # Message text is blanked for structure matching only, so it cannot fake
-    # flags or cd/-C anchors; blanking is length-preserving, so target_dir can
-    # read quoted directory arguments back out of the original at the anchor's
-    # offset.
+    # Message text, heredoc bodies included, is blanked for structure matching
+    # only, so it cannot fake a commit, flags or cd/-C anchors; blanking is
+    # length-preserving, so target_dir can read quoted directory arguments back
+    # out of the original at the anchor's offset.
     _, stripped = blank(command)
     match = GIT_COMMIT.search(stripped)
     if not match:

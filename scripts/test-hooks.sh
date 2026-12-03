@@ -6033,6 +6033,24 @@ git commit -m 'x'
 CMD
 out=$("$PY" "$COMMIT_HOOK" < cmd.json)
 contains "commit hook reads a commit after a heredoc body holding an apostrophe" "$out" "narrative tells"
+# A heredoc's body is text to every hook that looks for an act, this one
+# included: a commit it names is no act, and one fed to a shell by heredoc goes
+# unseen by all of them alike.
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cat > notes.md <<'EOF'
+Run git commit after review
+EOF
+CMD
+out=$("$PY" "$COMMIT_HOOK" < cmd.json)
+empty "commit hook takes a commit named in a heredoc's body for text" "$out"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+bash <<'EOF'
+git add -A
+git commit -m x
+EOF
+CMD
+out=$("$PY" "$COMMIT_HOOK" < cmd.json)
+empty "commit hook does not see a commit fed to a shell by heredoc, as no hook does (known limit)" "$out"
 cd "$WORK" || exit 9
 got=$("$PY" -c 'import sys
 sys.path.insert(0, sys.argv[1])
