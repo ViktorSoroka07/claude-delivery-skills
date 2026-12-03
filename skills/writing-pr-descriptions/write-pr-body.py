@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import string
 import subprocess
 import sys
 import time
@@ -38,6 +39,7 @@ MD_IMAGE = re.compile(r'(!\[[^\]]*\])\(((?:[^()\s]|\([^()\s]*\))*)(\s+"[^"]*")?\
 HTML_IMAGE_SRC = re.compile(r'(<img\b[^>]*?\ssrc=)(["\'])([^"\']*)\2', re.IGNORECASE)
 UPLOAD = re.compile(r"https://(github\.com/user-attachments/[\w./-]+"
                     r"|(?:private-)?user-images\.githubusercontent\.com/[\w./%-]*)", re.IGNORECASE)
+ESCAPED = re.compile(r"\\([%s])" % re.escape(string.punctuation))
 SHORT_BLOCK = 40
 # A forced colour turns gh's answer into escape sequences despite NO_COLOR, and with no GH_HOST gh
 # takes the host its configuration holds, which need not be github.com.
@@ -119,17 +121,28 @@ def has_local_image(text):
     return any(local(url) for url in image_urls(text))
 
 
+def attached_path(item):
+    """The file one --attach value names, split from its alt text as the client splits it: the whole
+    value where that exists, else the longest part before a # that does, else all before the last #."""
+    if os.path.exists(item):
+        return item
+    cuts = [i for i, c in enumerate(item) if c == "#" and i > 0]
+    return next((item[:i] for i in reversed(cuts) if os.path.exists(item[:i])), item[:cuts[-1]] if cuts else item)
+
+
 def attached_files(attachments):
     """The files --attach names, as the client opens them: from the working directory."""
-    return {os.path.abspath(item.partition("#")[0]) for item in attachments}
+    return {os.path.abspath(attached_path(item)) for item in attachments}
 
 
 def names_attachment(reference, body_file, files):
     """The client's own match of a body reference: beside the body file first, then from the working
-    directory, percent-encoding read or not."""
+    directory, its angle brackets taken off, backslash escapes and percent-encoding read or not."""
     folder = os.path.dirname(os.path.abspath(body_file))
-    return bool(reference) and any(os.path.abspath(os.path.join(folder, name)) in files or os.path.abspath(name) in files
-                                   for name in (reference, urllib.parse.unquote(reference)))
+    bare = reference[1:-1] if reference[:1] == "<" and reference[-1:] == ">" else reference
+    plain = ESCAPED.sub(r"\1", bare)
+    return bool(bare) and any(os.path.abspath(os.path.join(folder, name)) in files or os.path.abspath(name) in files
+                              for name in (bare, plain, urllib.parse.unquote(bare), urllib.parse.unquote(plain)))
 
 
 def skeleton(text):
@@ -329,7 +342,7 @@ def foreign_blocks(live, file_text, own):
 
 def check_attachments(attachments):
     for item in attachments:
-        name = item.partition("#")[0]
+        name = attached_path(item)
         try:
             with open(name, "rb"):
                 pass

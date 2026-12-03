@@ -72,9 +72,15 @@ call cannot start there.
   `<img src>`, is a failed read-back, the reference matched to `--attach` as
   the client matches it: `--attach` paths read from the working directory, a
   body reference beside the body file first and then from the working
-  directory, percent-encoding read or not. Fixtures: `readback`,
+  directory, angle brackets taken off, backslash escapes and percent-encoding
+  read or not. A symlinked folder, another letter case and an HTML entity do
+  not match, as they do not in the client. An `--attach` value is split from
+  its alt text as the client splits it: the whole value where that is a file,
+  else at the rightmost `#` whose left side is one. Both readings were taken
+  from the source of `gh` 2.106.0. Fixtures: `readback`,
   `removed_phrase_survives_the_comparison`, `image_addresses`,
-  `mixed_image_blocks`, `attachment_spellings`, `swapped_upload`.
+  `mixed_image_blocks`, `attachment_spellings`, `attachment_names`,
+  `swapped_upload`.
 
 - **An `--attach` that cannot be opened is refused before any call**
   (`BAD-ATTACHMENT`), a dry run's among them: the client would fail only at the

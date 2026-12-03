@@ -98,6 +98,14 @@ def api(model, argv):
     return 0
 
 
+def split_file_arg(arg):
+    """gh 2.106.0's reading of <file>#<alt>: an existing path wins, tried from the rightmost #."""
+    if os.path.exists(arg):
+        return arg
+    cuts = [i for i, c in enumerate(arg) if c == "#" and i > 0]
+    return next((arg[:i] for i in reversed(cuts) if os.path.exists(arg[:i])), arg[:cuts[-1]] if cuts else arg)
+
+
 def edit(model, argv):
     if not argv or not argv[0].isdigit():
         return fail("gh: pr edit needs a number")
@@ -124,7 +132,7 @@ def edit(model, argv):
         body = f.read()
     uploads = {}
     for item in attach:
-        path = item.partition("#")[0]
+        path = split_file_arg(item)
         if not os.path.exists(path):
             return fail("gh: cannot read attachment %s" % path)
         name = os.path.basename(path)
@@ -132,7 +140,9 @@ def edit(model, argv):
 
     def upload_for(reference):
         folder = os.path.dirname(os.path.abspath(body_file))
-        for name in (reference, urllib.parse.unquote(reference)):
+        bare = reference[1:-1] if reference[:1] == "<" and reference[-1:] == ">" else reference
+        plain = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", bare)
+        for name in (bare, plain, urllib.parse.unquote(bare), urllib.parse.unquote(plain)):
             for candidate in (os.path.join(folder, name), name):
                 found = uploads.get(os.path.abspath(candidate)) if name else None
                 if found:

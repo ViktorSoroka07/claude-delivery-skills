@@ -720,6 +720,19 @@ def test_fence_lines():
     check("a closing fence longer than its opener closes the block", got[2] == "FOREIGN-TEXT" and "code" not in got[1], got[1])
 
 
+def test_attachment_names():
+    for label, name, reference, value in (
+            ("a # in the attached file's name", "a#b.png", "./a#b.png", "./a#b.png"),
+            ("a # in the name and alt text after it", "a#b.png", "./a#b.png", "./a#b.png#Shot"),
+            ("a # in the alt text", "a.png", "./a.png", "./a.png#Shot #2"),
+            ("a reference in angle brackets", "a.png", "<./a.png>", "./a.png"),
+            ("a backslash-escaped reference", "a_b.png", "./a\\_b.png", "./a_b.png")):
+        fx = Fixture(live="", faults={"upload_images": True})
+        open(os.path.join(fx.root, name), "wb").write(b"png")
+        rc, out, status = fx.run(fx.file("![x](%s)\n\nNEW1 x.\n" % reference), "--new-phrase", "NEW1", "--attach", value)
+        check("%s: written" % label, status == "WRITTEN" and rc == 0 and "user-attachments" in fx.live(), out)
+
+
 def test_places_are_not_shared():
     one, two, three = ("Line %s of a live block, long enough to be carried by containment." % n for n in ("one", "two", "three"))
     inner, outer = one, one + "\n" + two
@@ -863,6 +876,7 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
+    ("attachment_names", test_attachment_names),
     ("attachment_must_open", test_attachment_must_open), ("client_and_record_failures", test_client_and_record_failures),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
