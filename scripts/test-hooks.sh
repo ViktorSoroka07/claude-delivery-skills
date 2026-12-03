@@ -5968,7 +5968,7 @@ ls
 # don't resend
 gh api -X POST repos/o/r -f t='x'
 CMD
-for before in ' ' '	' '|' '&' '('; do
+for before in ' ' '	' '|' '&' ';('; do
   printf 'ls %s# then git push\n' "$before" | reads "reader takes a comment after '$before' as text" text 'git push'
 done
 got=$("$PY" -c 'import sys
@@ -6130,6 +6130,91 @@ CMD
 reads "reader takes a hash in a pattern's parenthesis for no comment" code 'git push' <<'CMD'
 [[ $l =~ ^(#|//) ]] && git push
 CMD
+reads "reader takes a hash after a bar in a pattern's group for no comment" code 'git push' <<'CMD'
+if [[ $line =~ ^(//|#) ]]; then echo c; else git push; fi
+CMD
+reads "reader takes a hash in a group after a class for no comment" code 'git push' <<'CMD'
+[[ $line =~ ^[[:space:]]*(//|#) ]] || git push
+CMD
+reads "reader takes a hash opening a spaced pattern group for no comment" code 'git push' <<'CMD'
+[[ ! $l =~ (#) ]] && git push
+CMD
+reads "reader takes a hash in a nested pattern group for no comment" code 'git push' <<'CMD'
+[[ $l =~ ^((#)|x) ]] || git push
+CMD
+reads "reader takes a hash after a bar at a pattern's top level for no comment" code 'git push' <<'CMD'
+[[ $l =~ a|#b ]] || git push
+CMD
+reads "reader takes a hash inside an arithmetic command for no comment" code 'git push' <<'CMD'
+(( y = x #z )) ; git push
+CMD
+reads "reader takes a hash after a glob group's parenthesis for no comment" code 'git push' <<'CMD'
+ls (#i)readme* 2>/dev/null; git push
+CMD
+reads "reader keeps a string open past a hash in a pattern's group" text 'git push' <<'CMD'
+[[ $l =~ ^(//|#) ]] || echo "skip
+git push
+later"
+CMD
+reads "reader keeps a string open past a hash in an arithmetic command" text 'git push' <<'CMD'
+(( y = x #z )) ; echo 'a
+git push
+b'
+CMD
+reads "reader takes a hash in a pattern's group inside a quoted substitution for no comment" code 'git push' <<'CMD'
+x="$([[ $l =~ (#) ]] && echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash in an arithmetic command inside a quoted substitution for no comment" code 'git push' <<'CMD'
+x="$( (( y = 1 #z )); echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader reads a comment between a pattern and its brackets' end" text 'git push' <<'CMD'
+[[ $l =~ a #b; git push
+]]
+CMD
+reads "reader reads a comment after an arithmetic command" text 'git push' <<'CMD'
+(( x++ )) # git push
+CMD
+reads "reader reads a comment inside double brackets" text 'git push' <<'CMD'
+[[ -n $x # git push
+]]
+CMD
+reads "reader reads a comment after a keyword's subshell parenthesis" text 'git push' <<'CMD'
+if true; then (# git push
+ls); fi
+CMD
+got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import blank
+print("gh pr create" in blank(sys.stdin.read())[0])' "$ROOT/hooks" <<'CMD'
+[[ $l =~ ^(//|#) ]] || gh pr create --title "t" --body-file b.md
+CMD
+)
+if [ "$got" = True ]; then
+  echo "PASS: reader leaves a send after a pattern's hash among the words a hook parses"
+else
+  echo "FAIL: reader leaves a send after a pattern's hash among the words a hook parses (got $got)"
+  fails=$((fails+1))
+fi
+# shellcheck disable=SC2016  # the command under test spells a pattern for the hook to read
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' \
+  '[[ $l =~ ^(//|#) ]] || cmux send --surface s1 "claude"' > cmd.json
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+contains "model hook reads a start after a pattern's hash" "$out" "named no model"
+got=$("$PY" -c 'import os, sys
+sys.path.insert(0, sys.argv[1])
+from review_findings import shell_writes
+print([os.path.basename(os.path.dirname(w[0])) for w in shell_writes(sys.stdin.read(), "/", {})])' "$ROOT/hooks" <<'CMD'
+D=/real
+[[ $l =~ ^(//|#) ]] || D=/second
+echo hi > $D/f.md
+CMD
+)
+if [ "$got" = "[]" ]; then
+  echo "PASS: a write's path is left unsettled by an assignment after a pattern's hash"
+else
+  echo "FAIL: a write's path is left unsettled by an assignment after a pattern's hash (got $got)"
+  fails=$((fails+1))
+fi
 reads "reader reads a comment after a subshell's parenthesis" text 'git push' <<'CMD'
 (# git push
 )

@@ -43,13 +43,34 @@ def blank_body(m):
     return m.group(0)[:start] + " " * (len(m.group(0)) - start)
 
 
+SEPARATORS = "\n;&|("
+KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}
+PATTERN = re.compile(r"(?<=[ \t])=~[ \t]+")
+
+
+def opens_subshell(text, i):
+    """Whether the `(` at `i` opens a subshell or substitution, which a command
+    follows, rather than a group inside a word: a glob's `(#i)`, a pattern's
+    `^(a|b)`. Only a paren in a command's place opens one."""
+    if i and text[i - 1] == "$":
+        return True
+    j = i
+    while j and text[j - 1] in " \t":
+        j -= 1
+    if not j or text[j - 1] in SEPARATORS + "<>":
+        return True
+    k = j
+    while k and j - k < 5 and text[k - 1] not in SEPARATORS + " \t":
+        k -= 1
+    return (not k or text[k - 1] in SEPARATORS + " \t") and text[k:j] in KEYWORDS
+
+
 def starts_word(text, i):
     """Whether the character at `i` begins a shell word. A `(` before it counts
-    only where the paren itself begins one or follows `$`: the one in a pattern
-    such as `^(#` opens no comment."""
+    only where it opens a subshell."""
     if i == 0 or text[i - 1] in " \t\n;&|":
         return True
-    return text[i - 1] == "(" and (i == 1 or text[i - 2] in " \t\n;&|($")
+    return text[i - 1] == "(" and opens_subshell(text, i - 1)
 
 
 def comment_end(text, start, in_backticks):
@@ -75,7 +96,9 @@ def ansi_end(text, start):
 def quote_end(text, start):
     """The offset past the quote closing the one at `start`, None where nothing
     does. A `$(…)`, `${…}` or backtick substitution inside double quotes quotes
-    on its own, so a quote there closes nothing outside it."""
+    on its own, so a quote there closes nothing outside it. A group, `G` among
+    the closers, is a paren inside a word or an arithmetic expression, where a
+    `#` opens no comment."""
     if text[start] == "'":
         end = text.find("'", start + 1)
         return None if end < 0 else end + 1
@@ -86,21 +109,30 @@ def quote_end(text, start):
         end = i + 1
         if c == "\\" or text.startswith("$$", i):
             end = i + 2
-        elif c == closer:
+        elif c == closer or closer == "G" and c == ")":
             closers.pop()
             if not closers:
                 return end
+        elif text.startswith("$((", i):
+            closers += [")", "G"]
+            end = i + 3
         elif text.startswith(("$(", "${"), i):
             closers.append(")" if text[i + 1] == "(" else "}")
             end = i + 2
         elif c in "`\"":
             closers.append(c)
-        elif closer in ")`" and text.startswith("$'", i):
+        elif closer in ")`G" and text.startswith("$'", i):
             end = ansi_end(text, i + 1)
-        elif closer in ")`" and c == "'":
+        elif closer in ")`G" and c == "'":
             end = quote_end(text, i)
-        elif closer == ")" and c == "(":
-            closers.append(")")
+        elif closer in ")G" and c == "(":
+            if closer == "G" or not opens_subshell(text, i):
+                closers.append("G")
+            elif text.startswith("((", i):
+                closers += [")", "G"]
+                end = i + 2
+            else:
+                closers.append(")")
         elif closer in ")`" and c == "#" and starts_word(text, i):
             end = comment_end(text, i, closer == "`")
         if end is None:
@@ -113,14 +145,34 @@ def spans(text):
     """(start, end, whether it is a comment) for each quoted string and comment
     of `text`. A backslashed quote opens nothing, and a quote nothing closes is
     none. A double quote whose nesting finds no end is paired with the next
-    one."""
-    i = braces = failed = 0
+    one. No `#` opens a comment inside a group (a paren inside a word, or an
+    arithmetic expression) nor in the pattern word after `=~`."""
+    i = braces = failed = group = 0
     ticked = False
     glued = None  # a `#` here continues the word before it
+    pattern = None  # where the pattern word after `=~` began, None outside one
     while i < len(text):
         c = text[i]
         end = None
         comment = False
+        if pattern is not None and c in " \t\n" and not group:
+            pattern = None
+        if c == "(" and (group or not opens_subshell(text, i)):
+            group += 1
+        elif c == "(" and text.startswith("((", i):
+            group += 2
+            i += 2
+            continue
+        elif c == ")" and group:
+            group -= 1
+        if text.startswith("$((", i):
+            group += 2
+            i += 3
+            continue
+        p = PATTERN.match(text, i)
+        if p and pattern is None:
+            pattern = i = p.end()
+            continue
         if c == "\\":
             if text[i + 1:i + 2] != "\n" or not starts_word(text, i):
                 glued = i + 2
@@ -148,7 +200,8 @@ def spans(text):
                 failed += 1
                 flat = FLAT_QUOTE.match(text, i)
                 end = flat.end() if flat else None
-        elif c == "#" and not braces and i != glued and starts_word(text, i):
+        elif (c == "#" and not braces and not group and i != glued
+              and pattern is None and starts_word(text, i)):
             end, comment = comment_end(text, i, ticked), True
         if end is None:
             i += 1
