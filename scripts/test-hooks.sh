@@ -6552,6 +6552,22 @@ EOF
 git push
 END
 CMD
+# A hook searches one command for heredocs once per redirect it reads; the
+# reader indexes a command's lines once for all of those searches, so a
+# command of thousands of redirects stays well inside a hook's ten seconds.
+got=$("$PY" -c 'import sys, time
+sys.path.insert(0, sys.argv[1])
+from review_findings import shell_writes
+command = ">a\n" * 6600 + "echo x > out.md\n"
+started = time.process_time()
+shell_writes(command, "/", {"HOME": "/h"})
+print("%.2f" % (time.process_time() - started))' "$ROOT/hooks")
+if awk -v t="$got" 'BEGIN { exit !(t < 5) }'; then
+  echo "PASS: a write read past 6,600 redirects takes under five seconds"
+else
+  echo "FAIL: a write read past 6,600 redirects takes under five seconds (took $got s)"
+  fails=$((fails+1))
+fi
 reads "reader takes a here-string for no heredoc" code 'git push' <<'CMD'
 read -r x <<<word
 git push

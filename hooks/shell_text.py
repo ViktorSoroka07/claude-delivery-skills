@@ -45,11 +45,19 @@ class Heredocs:
     the next opener searched for is past that line; a line's first opener
     that something closes is the one taken."""
 
+    _indexed = (None, None)
+
     def _lines(self, text):
+        """The line starts and the lines by their stripped text, kept for the
+        last text indexed: a caller searching one command once per redirect
+        would otherwise index it again each time."""
+        if self._indexed[0] == text:
+            return self._indexed[1]
         starts, at = [0], {}
         for n, line in enumerate(text.split("\n")):
             at.setdefault(line.strip(" \t"), []).append(n)
             starts.append(starts[-1] + len(line) + 1)
+        self._indexed = (text, (starts, at))
         return starts, at
 
     def finditer(self, text, pos=0):
