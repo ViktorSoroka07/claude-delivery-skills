@@ -153,5 +153,13 @@ either.
 `--dry-run` runs the checks that come before the write against the real
 forge's live body and writes nothing; it is the read-only live check. The
 second read, the upload and the read-back do not run, so a `--attach` naming
-a file that does not exist passes it. The write path is exercised only
-against the stand-in: no run has written to a real request.
+a file that does not exist passes it.
+
+One write has reached a real request: `gh` 2.106.0, a closed draft on
+github.com whose body no earlier write had recorded, one line added below the
+text already there. It was not reopened, it read back as `WRITTEN`, the stored
+body equalled the file byte for byte, and the record claimed the added line
+alone; a dry run of the write taking that line out again passed without
+`--drop`. Against a real request, `--attach`, `--drop`, a `FOREIGN-TEXT`
+refusal, a write over a block someone else added and an open request are
+untried: those rest on the stand-in.
