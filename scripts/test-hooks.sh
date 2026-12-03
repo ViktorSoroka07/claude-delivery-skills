@@ -6520,6 +6520,61 @@ else
   fails=$((fails+1))
 fi
 
+written() { # $1 = description, $2 = the names of the files read as written; the command on stdin
+  got=$("$PY" -c 'import os, sys
+sys.path.insert(0, sys.argv[1])
+from review_findings import shell_writes
+print(" ".join(os.path.basename(w[0]) for w in shell_writes(sys.stdin.read(), "/", {})))' "$ROOT/hooks")
+  if [ "$got" = "$2" ]; then
+    echo "PASS: $1"
+  else
+    echo "FAIL: $1 (got $got)"
+    fails=$((fails+1))
+  fi
+}
+
+written "a write named in a comment after a space is none" yes.md <<'CMD'
+ls # cat > /d/no.md
+echo y > /d/yes.md
+CMD
+written "a write named in a comment after a parenthesis is none" yes.md <<'CMD'
+(# cat > /d/no.md
+)
+echo y > /d/yes.md
+CMD
+written "a write named in a comment after a semicolon is none" yes.md <<'CMD'
+ls;# cat > /d/no.md
+echo y > /d/yes.md
+CMD
+written "a write named in a comment after an ampersand is none" yes.md <<'CMD'
+ls &# cat > /d/no.md
+echo y > /d/yes.md
+CMD
+written "a write named in a comment after a pipe is none" yes.md <<'CMD'
+ls |# cat > /d/no.md
+cat > /d/yes.md
+CMD
+written "a hash inside a word opens no comment over a write" yes.md <<'CMD'
+echo a#b > /d/yes.md
+CMD
+written "a comment after a semicolon leaves the semicolon ending its command" yes.md <<'CMD'
+echo y | tee /d/yes.md;# note
+CMD
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+cmux send --surface s1 "$(cat <<'EOF'
+claude
+EOF
+)"
+CMD
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+contains "model hook reads a start a heredoc inside the sent text holds" "$out" "named no model"
+reads "reader reads a comment after a heredoc whose body holds an apostrophe" comment 'git push' <<'CMD'
+cat <<EOF
+it's
+EOF
+# git push '
+CMD
+
 reads "reader ends an empty heredoc at once, not at a later one's tag" code 'git push' <<'CMD'
 cat > out <<'EOF'
 EOF
