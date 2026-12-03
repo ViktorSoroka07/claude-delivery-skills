@@ -414,10 +414,19 @@ def list_dropped(verb, dropped):
         print("%s: %s%s" % (verb, lines[0][:70], " (%d lines)" % len(lines) if len(lines) > 1 else ""))
 
 
+def landed(stored, new, removed):
+    """The stored body shows the write: it carries every new phrase and none of the removed ones."""
+    text = raw(stored)
+    return all(phrase in text for phrase in new) and not any(phrase in text for phrase in removed)
+
+
 def remember(path, args, live, stored, own, sent=None):
     """Keep what the forge now holds as the script's last write. When the write was not confirmed
-    (sent is given), only the blocks the file accounts for are taken as authored: whatever else is
-    live may be someone's edit that landed meanwhile."""
+    (sent is given), a stored body that does not show it leaves the record as it was, and from one
+    that does only the blocks the file accounts for are taken as authored: whatever else is live
+    may be someone's edit that landed meanwhile."""
+    if sent is not None and not landed(stored, args.new_phrase, args.removed_phrase):
+        return
     mine = own_blocks(live, stored, own)
     if sent is not None:
         mine = accounted_for(mine, sent, stored, attachment_test(args.attach, args.file))

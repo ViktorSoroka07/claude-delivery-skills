@@ -33,8 +33,10 @@ call cannot start there.
   it already owned). Text a write merely carried over, or merged into a block
   of its own, stays someone else's on every later write. The record is kept
   also when the read-back found the stored body wrong, or the client exited
-  non-zero after storing, since the body is live either way. A write left
-  unconfirmed that way takes as authored only what the file accounts for,
+  non-zero after storing, since the body is live either way. A stored body
+  that lacks a new phrase or still carries a removed one does not show the
+  write, and the record stays as it was. A write left unconfirmed whose stored
+  body does show it takes as authored only what the file accounts for,
   counted: its own blocks, and an upload standing where it holds a local
   reference that `--attach` names and that did not land as sent, none of them
   where more uploads fit than there are such references. An upload no record holds is carried by its own
@@ -48,7 +50,8 @@ call cannot start there.
   `unrecorded_uploads`, `write_that_landed_and_failed`, `long_duplicates`,
   `uploads_after_a_failed_readback`, `record_request_number`,
   `unrewritten_reference`, `duplicates_and_uploads`,
-  `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`.
+  `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`,
+  `unlanded_write`, `absolute_attachment`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a changed
   file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a new phrase the
@@ -135,6 +138,9 @@ runner may carry its own `gh`.
   without a refusal; a write that drops the block is refused. The fixture
   `owned_copy_twice` pins the first half: the file's block covers one live
   copy and the owned count another.
+- Whether an unconfirmed write landed is read from its phrases alone. With
+  `--removed-phrase` only, someone else's edit that removes that text while
+  the write fails reads as the write having landed.
 - A long block takes the first free place for it, most lines first, without
   trying the others: where places overlap, a write can be refused though
   another choice of them would carry every block. `--drop` or a file that

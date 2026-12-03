@@ -733,6 +733,23 @@ def test_attachment_names():
         check("%s: written" % label, status == "WRITTEN" and rc == 0 and "user-attachments" in fx.live(), out)
 
 
+def test_unlanded_write():
+    theirs = "![After](https://github.com/user-attachments/assets/colleague-111)"
+    for label, faults, status, flags in (
+            ("a write the client refused", {"fail_write": True}, "WRITE-FAILED", ("--new-phrase", "NEW1")),
+            ("a write reported done and not stored", {"drop_write": True}, "READBACK-DIFFERS", ("--new-phrase", "NEW1")),
+            ("a refused write claimed by a removed phrase alone", {"fail_write": True}, "WRITE-FAILED",
+             ("--removed-phrase", "OLD0"))):
+        fx = Fixture(live="Intro.\n\nOLD0 goes.", faults=dict(faults, late_text={"read": 3, "append": "\n\n" + theirs}))
+        open(os.path.join(fx.root, "after.png"), "wb").write(b"png")
+        body = "Intro.\n\n![After](./after.png)\n\nNEW1 a.\n"
+        got = fx.run(fx.file(body), "--attach", "./after.png", "--drop", "OLD0", *flags)
+        check("%s, a colleague's image landing meanwhile: stops %s" % (label, status), got[2] == status, got[1])
+        fx.save(dict(fx.load(), faults={}))
+        got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2", "--drop", "OLD0")
+        refused("%s: the colleague's image is not taken as the script's own" % label, fx, "FOREIGN-TEXT", got, edits_before=1)
+
+
 def test_places_are_not_shared():
     one, two, three = ("Line %s of a live block, long enough to be carried by containment." % n for n in ("one", "two", "three"))
     inner, outer = one, one + "\n" + two
@@ -876,6 +893,7 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
+    ("unlanded_write", test_unlanded_write),
     ("attachment_names", test_attachment_names),
     ("attachment_must_open", test_attachment_must_open), ("client_and_record_failures", test_client_and_record_failures),
     ("bot_section", test_bot_section),
