@@ -888,6 +888,8 @@ LINTED="$WORK/t17c"
   printf 'git commit -m "fix: x" -m "The export failed and relates to #12 too."\n' > hash-two-m
   printf 'git commit -m "$(cat <<'"'"'EOF'"'"'\nfix: x\n\nThe token moved and\nis now #1a2b3c here.\n\nCloses #12\nEOF\n)"\n' > hash-heredoc
   printf 'git commit -F - <<'"'"'EOF'"'"'\nfix: x\n\nThe export failed and\nrelates to #12 too.\n\nMore text.\nEOF\n' > hash-stdin
+  printf 'cat > notes <<'"'"'A'"'"'\nx\nA\n' > hash-stdin-after
+  cat hash-stdin >> hash-stdin-after
   printf 'git commit -F msg.txt\n' > hash-file
   printf 'cd %s && git commit -F msg.txt\n' "$LINTED" > hash-cd
   printf 'git commit -am "fix: x" -m "The export failed and relates to #12 too." -m "More text."\n' > hash-cluster
@@ -905,6 +907,8 @@ contains "commit-body hook reads a heredoc inside -m" "$out" "#1a2b3c at line 4"
 contains "commit-body hook leaves a reference in the closing trailers alone" "$out" "body carries #1a2b3c (first"
 out=$(body_payload hash-stdin "$LINTED" | "$PY" "$HASH_HOOK")
 contains "commit-body hook reads a heredoc on stdin behind -F -" "$out" "#12 at line 4"
+out=$(body_payload hash-stdin-after "$LINTED" | "$PY" "$HASH_HOOK")
+contains "commit-body hook reads the heredoc behind -F - past an earlier one" "$out" "#12 at line 4"
 out=$(body_payload hash-file "$LINTED" | "$PY" "$HASH_HOOK")
 contains "commit-body hook reads a -F file against the session cwd" "$out" "#1a2b3c at line 4"
 out=$(body_payload hash-cd "$WORK/t17c-plain" | "$PY" "$HASH_HOOK")
@@ -6273,6 +6277,79 @@ reads "reader reads a comment after a keyword's subshell parenthesis" text 'git 
 if true; then (# git push
 ls); fi
 CMD
+# A glob group, and zsh's ## character code in arithmetic, read as zsh reads
+# them, the shell sessions here run in; bash rejects those lines.
+reads "reader reads a comment inside a process substitution" text 'git push' <<'CMD'
+cat <(# git push
+ls)
+CMD
+reads "reader reads a comment after a subshell paren on a new line" text 'git push' <<'CMD'
+ls
+(# git push
+ls)
+CMD
+reads "reader reads a comment after a subshell paren behind an ampersand" text 'git push' <<'CMD'
+ls &(# git push
+ls)
+CMD
+reads "reader reads a comment after a subshell paren behind a pipe" text 'git push' <<'CMD'
+ls |(# git push
+cat)
+CMD
+reads "reader reads a comment after a subshell paren inside a subshell" text 'git push' <<'CMD'
+( (# git push
+ls) )
+CMD
+reads "reader takes a keyword's tail for no keyword" code 'git push' <<'CMD'
+ls xuntil (#i)readme*; git push
+CMD
+reads "reader reads a comment after a five-letter keyword's subshell paren" text 'git push' <<'CMD'
+until (# git push
+true); do :; done
+CMD
+reads "reader takes a hash after a pattern's group holding a space for no comment" code 'git push' <<'CMD'
+[[ $l =~ (a b)|#c ]] || git push
+CMD
+reads "reader takes a hash after alternated groups in an arithmetic command for no comment" code 'git push' <<'CMD'
+(( (1) | (2) #c )); git push
+CMD
+reads "reader takes a hash after a bar in a glob group for no comment" code 'git push' <<'CMD'
+ls (a|#b)*; git push
+CMD
+reads "reader reads a comment after a word ending in the pattern operator" text 'git push' <<'CMD'
+echo a=~ b|# git push
+cat
+CMD
+reads "reader reads a comment after a braced expansion inside a subshell" text 'git push' <<'CMD'
+(echo ${x} # git push
+ls)
+CMD
+reads "reader takes a hash in quoted arithmetic for no comment" code 'git push' <<'CMD'
+x="$(( ##a )) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash past a paren in quoted arithmetic for no comment" code 'git push' <<'CMD'
+x="$(( (1) + ##a )) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash past alternated groups in quoted arithmetic for no comment" code 'git push' <<'CMD'
+x="$(( ( ##a ) )) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
+x="$(ls (a|#b)*) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash past a quoted paren in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
+x="$(ls (a|')'|#b)*) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader takes a hash past an ANSI-C quoted paren in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
+x="$(ls (a|$'\')'|#b)*) $(echo 'a"b')"; git push; echo "c"
+CMD
+reads "reader reads a comment after braces holding an arithmetic command inside a subshell" text 'git push' <<'CMD'
+(echo ${x:-$( ((1)) )} # git push
+ls)
+CMD
+reads "reader reads a comment after braces holding arithmetic inside a subshell" text 'git push' <<'CMD'
+(echo ${x:-$((1))} # git push
+ls)
+CMD
 got=$("$PY" -c 'import sys
 sys.path.insert(0, sys.argv[1])
 from shell_text import blank
@@ -6416,6 +6493,35 @@ else
   fails=$((fails+1))
 fi
 
+reads "reader takes a heredoc whose tag a space precedes as text" text 'git push' <<'CMD'
+cat << EOF
+git push
+EOF
+CMD
+reads "reader takes a heredoc with a double-quoted tag before a quoted redirect as text" text 'git push' <<'CMD'
+cat <<"EOF" >"out"
+git push
+EOF
+CMD
+reads "reader takes a heredoc with a single-quoted tag before a quoted redirect as text" text 'git push' <<'CMD'
+cat <<'EOF' >'out'
+git push
+EOF
+CMD
+reads "reader reads a comment after a subshell paren on the line after a heredoc" text 'git push' <<'CMD'
+cat <<EOF
+x
+EOF
+(# git push
+ls)
+CMD
+reads "reader takes an opener inside a heredoc's body for no heredoc" code 'git push' <<'CMD'
+cat <<EOF
+use <<END here
+EOF
+git push
+END
+CMD
 reads "reader takes a here-string for no heredoc" code 'git push' <<'CMD'
 read -r x <<<word
 git push
