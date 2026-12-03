@@ -5814,6 +5814,79 @@ sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
   check "registration routes $tool to the read-tree hook" 0 $?
 done
 
+# Shared shell reader: what every hook sees of a command once heredoc bodies and
+# quoted text are blanked. Each row feeds the reader a command on stdin and asks
+# whether a word of it is still read as a command or is now text.
+cd "$WORK" || exit 9
+reads() { # $1 = description, $2 = code or text, $3 = the word asked about; the command on stdin
+  got=$("$PY" -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from shell_text import blank
+print("code" if sys.argv[2] in blank(sys.stdin.read())[1] else "text")' "$ROOT/hooks" "$3")
+  if [ "$got" = "$2" ]; then
+    echo "PASS: $1"
+  else
+    echo "FAIL: $1 (read as $got)"
+    fails=$((fails+1))
+  fi
+}
+
+reads "reader takes a heredoc with a hyphenated tag as text" text 'git push' <<'CMD'
+cat <<EOF-BODY
+git push
+EOF-BODY
+CMD
+reads "reader takes a heredoc with a backslashed tag as text" text 'git push' <<'CMD'
+cat <<\EOF
+git push
+EOF
+CMD
+reads "reader takes a heredoc with a quoted hyphenated tag as text" text 'git push' <<'CMD'
+cat <<'EOF-BODY'
+git push
+EOF-BODY
+CMD
+reads "reader takes a heredoc with a quoted tag holding spaces as text" text 'git push' <<'CMD'
+cat <<"END OF BODY"
+git push
+END OF BODY
+CMD
+reads "reader takes a dash heredoc with a dotted tag as text" text 'git push' <<'CMD'
+cat <<-body.md
+	git push
+	body.md
+CMD
+reads "reader takes a hyphenated tag followed by a redirect" text 'git push' <<'CMD'
+cat <<EOF-1>out
+git push
+EOF-1
+CMD
+reads "reader takes a heredoc whose tag a backtick follows as text" text 'git push' <<'CMD'
+x=`cat <<EOF`
+git push
+EOF
+CMD
+reads "reader does not end a heredoc at a line holding only its tag's first word" text 'git push' <<'CMD'
+cat <<EOF-BODY
+EOF
+git push
+EOF-BODY
+CMD
+reads "reader reads the command after a hyphenated heredoc" code 'git push' <<'CMD'
+cat <<EOF-BODY
+text
+EOF-BODY
+git push
+CMD
+printf 'cat <<EOF-BODY\ngh pr create --title "x" --body-file wrapped.md\nEOF-BODY\n' > cmd-hyphen-doc
+out=$(body_payload cmd-hyphen-doc | "$PY" "$BODY_HOOK")
+empty "body hook is silent on a send a hyphen-tagged heredoc only names" "$out"
+
+reads "reader takes a left-shift assignment for no heredoc" code 'git commit' <<'CMD'
+(( x <<= 2 ))
+git commit -am fix
+=
+CMD
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
