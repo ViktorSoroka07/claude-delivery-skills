@@ -830,6 +830,15 @@ def test_swapped_upload():
     got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
     refused("an upload standing where nothing was attached is not taken as the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
 
+    fx = Fixture(live="Intro.", faults={"upload_images": True,
+                                        "late_swap": {"read": 3, "find": "./x.png", "put": up + "THEIRS"}})
+    open(os.path.join(fx.root, "a.png"), "wb").write(b"png")
+    got = fx.run(fx.file("Intro.\n\n![a](./a.png) ![x](./x.png)\n\nNEW1 a.\n"), "--new-phrase", "NEW1", "--attach", "./a.png")
+    check("an unattached reference beside an attached one: stops READBACK-DIFFERS", got[2] == "READBACK-DIFFERS", got[1])
+    fx.save(dict(fx.load(), faults={}))
+    got = fx.run(fx.file("Intro.\n\nNEW2 b.\n", "two.md"), "--new-phrase", "NEW2")
+    refused("an unattached reference beside an attached one is not taken as the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
+
 
 def test_stale_images():
     up = "https://github.com/user-attachments/assets/"

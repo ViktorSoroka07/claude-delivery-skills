@@ -438,8 +438,7 @@ def record_what_landed(path, args, live, own, sent):
         stored = live_body(args.repo, args.request, args.timeout)
     except Stop:
         return
-    if raw(stored) != raw(live):
-        remember(path, args, live, stored, own, sent)
+    remember(path, args, live, stored, own, sent)
 
 
 def run(args):
