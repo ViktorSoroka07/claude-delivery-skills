@@ -148,7 +148,10 @@ either.
 - A `--repo` naming a host, as an Azure DevOps or GitHub Enterprise address
   does, is refused (`UNSUPPORTED-FORGE`), and so is a `GH_HOST` naming a host
   other than github.com; the fixtures are `refusals_before_the_forge` and
-  `other_host`. A host `gh` takes from its own configuration is not read.
+  `other_host`. The child gets `GH_HOST=github.com`, so a host `gh` takes from
+  its own configuration is not used, and it gets neither `CLICOLOR_FORCE` nor
+  `GH_FORCE_TTY` (the first colours `gh`'s JSON even with `NO_COLOR` set):
+  fixture `callers_colour_and_host`.
 
 ## What a live run covers
 

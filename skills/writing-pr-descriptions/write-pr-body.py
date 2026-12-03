@@ -39,7 +39,10 @@ HTML_IMAGE_SRC = re.compile(r'(<img\b[^>]*?\ssrc=)(["\'])([^"\']*)\2', re.IGNORE
 UPLOAD = re.compile(r"https://(github\.com/user-attachments/[\w./-]+"
                     r"|(?:private-)?user-images\.githubusercontent\.com/[\w./%-]*)", re.IGNORECASE)
 SHORT_BLOCK = 40
-CHILD_ENV = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
+# A forced colour turns gh's answer into escape sequences despite NO_COLOR, and with no GH_HOST gh
+# takes the host its configuration holds, which need not be github.com.
+CHILD_ENV = dict({k: v for k, v in os.environ.items() if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")},
+                 GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1", GH_HOST="github.com")
 
 
 class Stop(Exception):

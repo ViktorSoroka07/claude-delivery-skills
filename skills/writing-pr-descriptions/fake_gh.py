@@ -16,6 +16,7 @@ Faults (model["faults"]), each read where the forge would misbehave:
   drop_write     `gh pr edit` reports success and stores nothing
   alter_body     the stored body has its first "stored-as-sent" replaced by "stored-altered"
   newline        the stored body gets one trailing newline
+  other_default_host  the client's configuration knows another host only, so a call with no GH_HOST fails
   upload_images  an attached image's local reference is rewritten to its upload address
   keep_old_image every image in the stored body is swapped for the body's previous upload
 
@@ -80,7 +81,10 @@ def api(model, argv):
     answer = {"number": int(match.group(2)), "state": "open", "body": request["body"]}
     if model["faults"].get("no_body_key"):
         del answer["body"]
-    print(json.dumps(answer))
+    text = json.dumps(answer)
+    if os.environ.get("CLICOLOR_FORCE") or (os.environ.get("GH_FORCE_TTY") and not os.environ.get("NO_COLOR")):
+        text = "\x1b[1;38m%s\x1b[m" % text
+    print(text)
     return 0
 
 
@@ -147,6 +151,11 @@ def edit(model, argv):
 def main(argv):
     model = load()
     log(argv)
+    host = os.environ.get("GH_HOST")
+    if host and host != "github.com":
+        return fail("error connecting to %s" % host)
+    if model["faults"].get("other_default_host") and not host:
+        return fail("error connecting to ghe.invalid")
     if argv[:1] == ["api"]:
         return api(model, argv[1:])
     if argv[:2] == ["pr", "edit"]:

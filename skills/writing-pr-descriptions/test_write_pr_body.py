@@ -704,6 +704,17 @@ def test_other_host():
         check("%s: written" % label, status == "WRITTEN" and rc == 0, out)
 
 
+def test_callers_colour_and_host():
+    for label, name in (("a forced colour", "CLICOLOR_FORCE"), ("a forced terminal", "GH_FORCE_TTY")):
+        fx = Fixture(live="")
+        fx.extra[name] = "1"
+        rc, out, status = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+        check("%s in the environment: written" % label, status == "WRITTEN" and rc == 0, out)
+    fx = Fixture(live="", faults={"other_default_host": True})
+    rc, out, status = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a client configured for another host only: written", status == "WRITTEN" and rc == 0, out)
+
+
 def test_record_request_must_be_a_number():
     fx = Fixture(live="")
     check("a boolean request: the first write lands", fx.run(fx.file("Mine.\n\nNEW1 a.\n"), "--new-phrase", "NEW1")[2] == "WRITTEN")
@@ -741,7 +752,7 @@ TESTS = [
     ("attachment_spellings", test_attachment_spellings), ("write_that_landed_and_failed", test_write_that_landed_and_failed),
     ("uploads_after_a_failed_readback", test_uploads_after_a_failed_readback),
     ("owned_leaves_files_text", test_owned_block_leaves_the_files_text_alone), ("record_request_number", test_record_request_must_be_a_number),
-    ("long_duplicates", test_long_duplicates), ("other_host", test_other_host),
+    ("long_duplicates", test_long_duplicates), ("other_host", test_other_host), ("callers_colour_and_host", test_callers_colour_and_host),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
