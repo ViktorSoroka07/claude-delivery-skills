@@ -53,12 +53,6 @@ sys.dont_write_bytecode = True
 post = sibling("post_review", "..", "review-pr", "post-review.py")
 watch = sibling("watch_pr", "watch-pr.py")
 Stop = post.Stop
-# A forced colour or terminal turns gh's header lines into escape sequences, which
-# reads as a refused credential.
-for name in ("CLICOLOR_FORCE", "GH_FORCE_TTY"):
-    post.CHILD_ENV.pop(name, None)
-# Set, not removed: without it gh takes the host its configuration holds.
-post.CHILD_ENV["GH_HOST"] = "github.com"
 
 COMMENTS = ("pageInfo { hasNextPage endCursor } "
             "nodes { fullDatabaseId state createdAt publishedAt body author { login } }")

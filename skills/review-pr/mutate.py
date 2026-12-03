@@ -23,6 +23,14 @@ SUITE = os.path.join(HERE, "test_post_review.py")
 NO_CREATE = ": no create reached the stand-in"
 
 MUTATIONS = [
+    ("forced-colour-kept",
+     'if k not in (TOKEN_VAR, "CLICOLOR_FORCE", "GH_FORCE_TTY")}',
+     "if k != TOKEN_VAR}",
+     "a forced colour in the environment: the run reads back clean"),
+    ("host-removed-not-pinned",
+     'CHILD_ENV["GH_HOST"] = GITHUB_HOST',
+     'CHILD_ENV.pop("GH_HOST", None)',
+     "a client configured for another host only: the run reads back clean"),
     ("vocab-entry-dropped",
      '"NO-STATE", "SETTLING",',
      '"NO-STATE",',

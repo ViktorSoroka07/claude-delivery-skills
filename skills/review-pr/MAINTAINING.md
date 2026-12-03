@@ -19,6 +19,13 @@ transport (`Transport`, `read`, `classify_create`, `parse_reply`,
 that script's suite too (`test_reply_thread.py`), and `mutate.py` never runs
 beside it.
 
+It also holds, for both scripts, the environment its children get
+(`CHILD_ENV`): the Azure DevOps token left out, `CLICOLOR_FORCE` and
+`GH_FORCE_TTY` left out (both colour `gh`'s header lines, which reads as a
+refused credential) and `GH_HOST` set to `github.com`, since a `gh` with none
+takes the host its own configuration holds. Test
+`the_callers_colour_and_host_do_not_reach_gh`.
+
 ## What runs when
 
 - **Per mutation:** its own fixture. `mutate.py` runs the whole suite once as

@@ -158,10 +158,10 @@ either direction of change refuses.
 ## What a caller can trust
 
 - **The client's environment.** `CLICOLOR_FORCE` and `GH_FORCE_TTY` colour
-  `gh`'s header lines, which the borrowed transport then reads as a refused
-  credential, so the script drops both from the child's environment. `GH_HOST`
-  it sets to `github.com` instead of removing: without it the client takes the
-  host its own configuration holds, which need not be that one.
+  `gh`'s header lines, which the borrowed transport would read as a refused
+  credential, and a client with no `GH_HOST` takes the host its own
+  configuration holds. The rule is `../review-pr/post-review.py`'s
+  `CHILD_ENV`: both variables dropped, `GH_HOST` set to `github.com`.
 - **A cut-off run.** Output is line-buffered and the script says it is sending
   before it sends, so a run killed mid-way leaves that line behind. No status
   after it means the reply may be posted, or may still be on its way: a rerun

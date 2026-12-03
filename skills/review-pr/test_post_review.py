@@ -67,6 +67,8 @@ def lines_text(lines):
     return "".join(line + "\n" for line in lines)
 
 
+CLIENT_VARS = ("CLICOLOR_FORCE", "GH_FORCE_TTY", "GH_HOST", "NO_COLOR")
+
 CREATED = []
 
 
@@ -160,7 +162,7 @@ class Fixture:
             "threads": threads if threads is not None else [inline("M-1", 2)],
         }
         self.env = dict(
-            {k: v for k, v in os.environ.items() if k != TOKEN_VAR},
+            {k: v for k, v in os.environ.items() if k not in (TOKEN_VAR,) + CLIENT_VARS},
             PATH=os.path.join(self.root, "bin") + os.pathsep + os.environ["PATH"],
             FAKE_FORGE_DIR=os.path.join(self.root, "forge"),
             XDG_STATE_HOME=os.path.join(self.root, "state"),
@@ -1289,6 +1291,18 @@ def run_leaves_the_clone_and_the_review_folder_alone(r):
         landed(r, what, fx.run())
         r.eq("%s: git status is unchanged" % what, clone_status(fx), status)
         r.eq("%s: the review folder holds no new file" % what, listing(os.path.dirname(fx.findings)), reviews)
+
+
+@test
+def the_callers_colour_and_host_do_not_reach_gh(r):
+    for label, name, value in (("a forced colour", "CLICOLOR_FORCE", "1"), ("a forced terminal", "GH_FORCE_TTY", "1"),
+                               ("another host", "GH_HOST", "ghe.invalid")):
+        fx = Fixture("github")
+        fx.env[name] = value
+        landed(r, "%s in the environment" % label, fx.run())
+    fx = Fixture("github")
+    fx.model["faults"]["other_default_host"] = True
+    landed(r, "a client configured for another host only", fx.run())
 
 
 @test

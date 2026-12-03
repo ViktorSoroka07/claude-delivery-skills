@@ -372,7 +372,19 @@ def github_route(model, method, path, payload_text, fields=None):
     return json_answer(404, {"message": "Not Found"})
 
 
+def forced_colour():
+    env = os.environ
+    return bool(env.get("CLICOLOR_FORCE") or (env.get("GH_FORCE_TTY") and not env.get("NO_COLOR")))
+
+
 def gh_main(model, argv):
+    host = os.environ.get("GH_HOST")
+    if host and host != "github.com":
+        sys.stderr.write("error connecting to %s\n" % host)
+        return 1
+    if model.get("faults", {}).get("other_default_host") and not host:
+        sys.stderr.write("error connecting to ghe.invalid\n")
+        return 1
     if not argv or argv[0] != "api":
         sys.stderr.write("unknown command %r for \"gh\"\n" % (argv[0] if argv else ""))
         return 1
@@ -428,7 +440,8 @@ def gh_main(model, argv):
     if include:
         out.append("HTTP/2.0 %d %s" % (answer.status, "OK" if answer.status < 400 else "Error"))
         headers = dict(answer.headers, **{"Content-Type": answer.content_type})
-        out.extend("%s: %s" % (k, v) for k, v in sorted(headers.items()))
+        name = "\x1b[1;34m%s\x1b[m" if forced_colour() else "%s"
+        out.extend("%s: %s" % (name % k, v) for k, v in sorted(headers.items()))
         out.append("")
     out.append(answer.body)
     sys.stdout.write("\n".join(out))

@@ -53,7 +53,10 @@ THREAD_FIELDS = {"key", "path", "line", "start_line", "body", "suggestion", "mem
 SUGGESTION_FIELDS = {"start", "end", "original"}
 MEMBER_FIELDS = {"path", "line"}
 
-CHILD_ENV = {k: v for k, v in os.environ.items() if k != TOKEN_VAR}
+# A forced colour or terminal turns gh's header lines into escape sequences, which reads as a
+# refused credential. GH_HOST is set, not removed: without it gh takes the host its configuration holds.
+CHILD_ENV = {k: v for k, v in os.environ.items() if k not in (TOKEN_VAR, "CLICOLOR_FORCE", "GH_FORCE_TTY")}
+CHILD_ENV["GH_HOST"] = GITHUB_HOST
 FINISHED = ("LANDED", "CORRECTED")
 CLOSED = FINISHED + ("MOVED-MID-RUN",)
 LATEST_REVIEWS = ("query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, "
