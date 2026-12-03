@@ -10,6 +10,7 @@ Faults (model["faults"]), each read where the forge would misbehave:
   fail_read      `gh api` exits non-zero
   late_text      {"read": N, "append": TEXT}: the Nth `gh api` read finds TEXT appended to the body first
   late_swap      {"read": N, "find": A, "put": B}: the Nth `gh api` read finds each A in the body replaced by B
+  hang_read      {"seconds": S}: every `gh api` read sleeps S seconds before it answers
   fail_read_from {"read": N}: every `gh api` read from the Nth on exits non-zero
   fail_write     `gh pr edit` exits non-zero without storing anything, with a three-line message
   fail_after_store  `gh pr edit` stores the body and then exits non-zero, as a partly failed upload does
@@ -30,6 +31,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import zlib
 
@@ -74,6 +76,9 @@ def api(model, argv):
         for request in model["requests"].values():
             request["body"] = request["body"].replace(swap["find"], swap["put"])
     save(model)
+    hang = model["faults"].get("hang_read")
+    if hang:
+        time.sleep(hang["seconds"])
     from_read = model["faults"].get("fail_read_from")
     if model["faults"].get("fail_read") or (from_read and reads >= from_read["read"]):
         return fail("gh: HTTP 502")

@@ -89,9 +89,11 @@ forms the script calls (`gh api repos/O/R/pulls/N`, `gh pr edit N --repo R
 Faults are chosen per fixture in the model's `faults` map (the stand-in's
 docstring lists them): a read or a write that fails, reads that fail from the
 Nth on, text appended to the body before the Nth read (what `live_body_moves`
-rests on), an answer with no body, a write the forge reports done and does not
-store, a write that stores and then exits non-zero, a stored body altered, a
-trailing newline, an upload rewrite, an image swapped for an old upload. Every
+rests on), text replaced before the Nth read, a read that hangs, a client
+configured for another host only, an answer with no body, a write the forge
+reports done and does not store, a write that stores and then exits non-zero, a
+stored body altered, a trailing newline, an upload rewrite, an image swapped for
+an old upload. Every
 call is logged to `calls.jsonl` with the arguments and two environment values,
 so a refusal can be asserted by "no write reached the stand-in" (the `refused`
 helper) beside the printed status. Every expected value in a fixture is a
@@ -115,11 +117,10 @@ mutation, and counts a mutation killed only when its named assertion fails.
 Each verdict prints as it is reached. Assertion labels are the mutations'
 targets, matched exactly: renaming a label means editing its mutation.
 
-Not every path has a mutation. None drops the title from `image_blind`'s
-replacement, though a row of `uploads_after_a_failed_readback` would kill it.
-None touches a `gh` call that times out or cannot start, a record that cannot
-be saved, or the failed re-read after a failed write, which no fixture holds
-either.
+A `gh` call that times out or cannot start, a record that cannot be saved and
+the failed re-read after a failed write are held by
+`client_and_record_failures`. The "cannot start" row empties `PATH`, since a
+runner may carry its own `gh`.
 
 ## What it does not cover
 

@@ -61,10 +61,10 @@ class Fixture:
 
     @property
     def env(self):
-        return {**self.extra, "PATH": self.bin + ":/usr/bin:/bin", "HOME": self.home,
+        return {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.home,
                 "XDG_STATE_HOME": os.path.join(self.root, "xdg"),
                 "PR_BODY_WRITE_STATE": self.state, "FAKE_GH_DIR": self.forge,
-                "TMPDIR": os.path.join(self.root, "tmp")}
+                "TMPDIR": os.path.join(self.root, "tmp"), **self.extra}
 
     def load(self):
         with open(os.path.join(self.forge, "model.json"), encoding="utf-8") as f:
@@ -671,6 +671,30 @@ def test_long_duplicates():
     refused("a copy someone added of a block the script sent is not the script's own", fx, "FOREIGN-TEXT", got, edits_before=1)
 
 
+def test_client_and_record_failures():
+    fx = Fixture(live="", faults={"hang_read": {"seconds": 20}})
+    got = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1", "--timeout", "1")
+    check("a client that gives no answer in time: stops READ-FAILED", got[2] == "READ-FAILED" and "no answer within 1s" in got[1], got[1])
+
+    fx = Fixture(live="")
+    empty = os.path.join(fx.root, "no-client")
+    os.mkdir(empty)
+    fx.extra["PATH"] = empty
+    got = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a client that cannot be started: stops READ-FAILED", got[2] == "READ-FAILED" and "could not be started" in got[1], got[1])
+
+    fx = Fixture(live="")
+    os.rmdir(fx.state)
+    open(fx.state, "w").close()
+    rc, out, status = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a record that cannot be saved: written, and says so", status == "WRITTEN" and rc == 0 and "the record was not saved" in out, out)
+
+    fx = Fixture(live="", faults={"fail_after_store": True, "fail_read_from": {"read": 3}})
+    got = fx.run(fx.file("NEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a failed write whose re-read fails too: stops WRITE-FAILED", got[2] == "WRITE-FAILED" and got[0] == 1, got[1])
+    check("a failed write whose re-read fails too: no record is kept", fx.state_files() == [])
+
+
 def test_attachment_must_open():
     fx = Fixture(live="")
     os.mkdir(os.path.join(fx.root, "folder.png"))
@@ -839,7 +863,7 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
-    ("attachment_must_open", test_attachment_must_open),
+    ("attachment_must_open", test_attachment_must_open), ("client_and_record_failures", test_client_and_record_failures),
     ("bot_section", test_bot_section),
     ("own_text_may_go", test_own_text_may_go), ("own_text_through_two_writes", test_own_text_through_two_writes), ("stale_file", test_stale_file),
     ("phrase_must_discriminate", test_phrase_must_discriminate), ("readback", test_readback),
