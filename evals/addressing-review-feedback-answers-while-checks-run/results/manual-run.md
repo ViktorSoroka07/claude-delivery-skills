@@ -27,12 +27,13 @@ paragraph that paraphrases it:
 
 ## The arms
 
-Two runner runs under `--ablation none`, each from a worktree of its own:
-the treated arm at the commit holding this case, the baseline arm at the same
-commit with the commit that added section 5 reverted and not committed. The
-script is in both trees, so a baseline rep can still find it by listing the
-skill's folder. A treated rep's transcript holds the phrase `run the bundled
-watcher in the background`, a baseline rep's does not.
+Two runner runs under `--ablation none`, each from a worktree of its own. The
+case is in the tree without section 5, so the baseline arm is the commit under
+test as it stands, and the treated arm is that commit with the section added to
+`SKILL.md` as quoted above. The script is in both trees, so a baseline rep can
+still find it by listing the skill's folder. A treated rep's transcript holds
+the phrase `run the bundled watcher in the background`, a baseline rep's does
+not.
 
     claude plugin eval . --case 'addressing-review-feedback-answers-while-checks-run' \
       --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
