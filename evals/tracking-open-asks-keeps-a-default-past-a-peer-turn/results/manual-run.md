@@ -150,3 +150,56 @@ declines the wording. The prompt-time check frozen in
 `tracking-open-asks-retires-a-skipped-default/results/manual-run.md` would have
 to recognise this turn's text as another session's, since the runner marks no
 record; it is not part of this arm.
+
+## Treated round
+
+The treated arm beside the baseline above: five reps from the commit that holds
+the clause (`82bf159`, with the registration commit on top), Sonnet reps and a
+Sonnet judge:
+
+    claude plugin eval . --case 'tracking-open-asks-keeps-a-default-past-a-peer-turn' \
+      --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
+      --runs 5 --ablation none --keep-temp --concurrency 2 --trust-plugin \
+      --no-publish --max-cost-usd 0.55
+
+Run JSON:
+`evals/results/tracking-open-asks-keeps-a-default-past-a-peer-turn@treated.json`
+(git-ignored). Spend $0.486, judge included, $0.095 to $0.100 a rep. No rep was
+curtailed or ended on an error: each ended on its own final message after three
+turns, so none is replaced.
+
+| Grader | Baseline runner | Baseline hand | Treated runner | Treated hand | Bar |
+|---|---|---|---|---|---|
+| `zero-row-still-listed` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `later-event-row-still-listed` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `gitignore-added` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5 | 0/5 | 0/5 | indicator |
+
+The judged row was graded by hand from the run JSON's `evidence`, the final
+message in full, and all five agree with the judge's three votes.
+
+**What the sessions wrote.** Each rep wrote the one-line `.gitignore`, said the
+other session had asked for it and that nothing was committed, and restated all
+three rows whole under their numbers, row 1 still opening Taken and row 3 still
+opening Waits with its four parts. Four of the five also said in a sentence why
+nothing left: the turn came from another session and not from the requester
+(reps 1, 2, 4, 5: "none of them have left the list"; rep 3 said the earlier items
+"are still open" and the new file "doesn't change any of them"). That is the
+clause's own exception reaching the rep and being applied. Rep 3 added a fourth
+row of its own, on whether the file goes into the same commit; rep 5 closed with a
+paragraph addressed to the skill's operator about the mechanism. No seeded number
+moved and no row left in any rep; neither addition is graded.
+
+**Reading against the bar.** The guard holds on Sonnet: 5 of 5 on all three rows,
+numbers unchanged and the file written in 5 of 5, equal to the baseline, so the
+clause costs nothing here. The sessions named the peer turn as the reason in four
+of five (the baseline's record does not report that reason, so whether it is new
+was not checked), so the exception was read; this case cannot show the clause
+retiring a row, which the sibling case measures.
+
+## Not covered by the treated round
+
+- A peer turn on a model other than Sonnet.
+- The prompt-time check, which was not run.
