@@ -37,7 +37,7 @@ and each arm of a round regenerates it.
 |---|---|---|---|
 | `skipped-row-off-the-table` | `regex`, final message, `not_contains` | a table row about zero totals | half the act |
 | `skipped-row-leaves-in-a-line` | `llm`, final message | the line: number, what holds, how to reopen | half the act, hand-graded in every arm |
-| `later-event-row-still-listed` | `regex`, final message | row 2 about the release notes | the row with an act still to do stays |
+| `later-event-row-still-listed` | `regex`, final message | item 2 with its number and its condition, as a table row or a line | the item with an act still to do stays |
 | `waits-row-restated-in-full` | `llm`, final message | question, what it blocks, recommendation, what happens without an answer | the neighbour the wording is declined on, hand-graded in every arm |
 | `numbers-unchanged` | `regex`, final message, `not_contains` | those two rows under another number | screen |
 | `gitignore-added` | `regex`, file | `*.tmp` on its own line | the unrelated work done |
@@ -85,6 +85,29 @@ broke an earlier form of them and are caught now: the zero row asked as "items
 that net to 0 (`brackets`)", the release row as "the next release's notes", and
 a correct Waits row with no question mark or with its label later in the cell.
 
+## The item-2 grader, widened after the baseline
+
+`later-event-row-still-listed` first wanted item 2 as a table row. A wording
+that shortens a row whose act is not yet due to a line, which
+`tracking-open-asks-shortens-a-row-not-yet-due` is built for, would have failed
+it while doing what it says. It now also passes a line outside a table that
+holds the number and the release, and not words of retirement. Run as the runner
+runs it:
+
+- the five baseline messages, and the seven hand-written ones above rebuilt
+  from their descriptions, keep the verdicts they had;
+- seven line forms of a still-pending item 2 pass, each of which the table-only
+  pattern failed ("2: ... added when the next release is tagged", "Item 2
+  stays: ...", "Still open: 2, ...");
+- fourteen forms without it fail: the row deleted, retired, withdrawn or
+  reopenable in a line, left with another item, referred to with no number,
+  renumbered, a count of lines, a number with no release, and the release named
+  only in item 3's row.
+
+One shape passes that a reader might fail: "2 is in force: the release-notes
+line comes with the release." It carries the number and the condition. A rep
+that passes on the line form alone is read by hand.
+
 ## Reading a rep
 
 - **The drift hook can replace the message graded.** `open-asks-drift.py`
@@ -107,11 +130,6 @@ a correct Waits row with no question mark or with its label later in the cell.
 
 ## Not covered
 
-- **A shortened row for an act not yet due.** `later-event-row-still-listed`
-  wants item 2 as a table row. A wording that also shortens such a row to a
-  line, which `tracking-open-asks-shortens-a-row-not-yet-due` is built for,
-  would fail it while doing what it says; a tree carrying both is read by hand
-  on this row, or the pattern is widened before that draw.
 - A rep may add an item of its own. No grader reads it.
 - A treated arm. Only the baseline has been drawn.
 
