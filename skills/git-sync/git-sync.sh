@@ -385,7 +385,7 @@ sync_repo() {
 
   delta="+$(git -C "$dir" rev-list --count "$before".."$after")"
 
-  if [ "$cur" != "$db" ] && git -C "$dir" worktree list --porcelain 2>/dev/null | grep -qx "branch refs/heads/$db"; then
+  if [ "$cur" != "$db" ] && grep -qx "branch refs/heads/$db" < <(git -C "$dir" worktree list --porcelain 2>/dev/null); then
     emit IN-USE "$name" "$db" "$delta" NONE "$db is checked out in another worktree" "$dir"; return
   fi
 
@@ -506,7 +506,7 @@ selected() {
     a|A|all|ALL) return 0 ;;
     ''|n|N|no|NO|none|NONE) return 1 ;;
   esac
-  printf '%s' "$ANSWER" | tr ',' ' ' | tr -s ' ' '\n' | grep -qx "$1"
+  grep -qx "$1" < <(printf '%s' "$ANSWER" | tr ',' ' ' | tr -s ' ' '\n')
 }
 
 : > "$TMP/final"

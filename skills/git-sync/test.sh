@@ -57,7 +57,7 @@ assert_branch_status() {
 assert_branch_row_contains() {
   local out="$1" repo="$2" branch="$3" needle="$4" label="$5"
   local line; line=$(row_for_branch "$out" "$repo" "$branch")
-  if printf '%s\n' "$line" | grep -qF -- "$needle"; then ok_ "$label"
+  if grep -qF -- "$needle" <<<"$line"; then ok_ "$label"
   else no_ "$label" "row lacks '$needle': ${line:-<no row for $repo $branch>}"; fi
 }
 
@@ -70,7 +70,7 @@ assert_no_row() {
 assert_row_contains() {
   local out="$1" repo="$2" needle="$3" label="$4"
   local line; line=$(row_for "$out" "$repo")
-  if printf '%s\n' "$line" | grep -qF "$needle"; then ok_ "$label"
+  if grep -qF "$needle" <<<"$line"; then ok_ "$label"
   else no_ "$label" "row lacks '$needle': ${line:-<no row for $repo>}"; fi
 }
 
@@ -78,13 +78,13 @@ assert_row_lacks() {
   local out="$1" repo="$2" needle="$3" label="$4"
   local line; line=$(row_for "$out" "$repo")
   if [ -z "$line" ]; then no_ "$label" "no row for $repo"
-  elif printf '%s\n' "$line" | grep -qF "$needle"; then no_ "$label" "row unexpectedly has '$needle': $line"
+  elif grep -qF "$needle" <<<"$line"; then no_ "$label" "row unexpectedly has '$needle': $line"
   else ok_ "$label"; fi
 }
 
 assert_contains() {
   local out="$1" needle="$2" label="$3"
-  if printf '%s\n' "$out" | grep -qF "$needle"; then ok_ "$label"
+  if grep -qF "$needle" <<<"$out"; then ok_ "$label"
   else no_ "$label" "missing substring: $needle"; fi
 }
 
@@ -288,7 +288,7 @@ t_vocab() {
   asserted=$(grep -E '^ *assert_(branch_)?status ' "$0" |
     awk '$1=="assert_status" {print $4} $1=="assert_branch_status" {print $5}' | sort -u)
   for s in $got; do
-    printf '%s\n' "$asserted" | grep -qx "$s" || missing="$missing $s"
+    grep -qx "$s" <<<"$asserted" || missing="$missing $s"
   done
   assert_eq "${missing# }" "" "every status the script emits is asserted by a fixture"
 }
@@ -316,7 +316,7 @@ t_main_sweep() {
   assert_row_contains "$out" broken "fatal" "the FETCH-FAIL detail names the cause, not the generic hint"
   assert_status "$out" nolocal    NO-BRANCH  "missing local default branch is NO-BRANCH"
   assert_contains "$out" "plainfolder" "the non-repo folder is named in the footer"
-  if printf '%s\n' "$out" | grep "need you" | grep -qw broken; then ok_ "the summary names the repos that need the user"
+  if grep -qw broken < <(grep "need you" <<<"$out"); then ok_ "the summary names the repos that need the user"
   else no_ "the summary names the repos that need the user" "$(printf '%s\n' "$out" | grep "need you")"; fi
 
   say ""; say "== a row never hides which branch you are standing on =="
@@ -366,7 +366,7 @@ t_prune() {
   assert_branch_status "$out" reviews pr-ahead KEPT "a branch ahead of its upstream is kept"
   assert_eq "$(tip_of pr-ahead)" "$t_ahead" "the branch ahead of its upstream keeps its tip"
   assert_branch_row_contains "$out" reviews pr-ahead "branch -D pr-ahead" "a kept branch's row carries the command that deletes it"
-  if status_line_for_branch "$out" reviews pr-ahead | grep -qF "git -C"; then
+  if grep -qF "git -C" < <(status_line_for_branch "$out" reviews pr-ahead); then
     no_ "a kept branch's command sits on its own line, not at the end of the status line" "$(status_line_for_branch "$out" reviews pr-ahead)"
   else ok_ "a kept branch's command sits on its own line, not at the end of the status line"; fi
   assert_branch_status "$out" reviews pr-squashed KEPT "a squash-merged branch whose upstream is gone is kept"
@@ -542,7 +542,7 @@ sys.stdout.write(out.decode("utf-8", "replace"))
 PY
 )
   assert_contains "$tty_out" "[2/3] fetching hanging" "the progress line names the repo still fetching"
-  if printf '%s' "$tty_out" | grep -qF "[3/3] fetching hanging"; then
+  if grep -qF "[3/3] fetching hanging" <<<"$tty_out"; then
     no_ "the progress line counts a repo as done only once it has finished" "saw [2/2] while hanging was still fetching"
   else ok_ "the progress line counts a repo as done only once it has finished"; fi
 }
@@ -651,7 +651,7 @@ t_interrupt() {
   # the edit is either back in the tree or still in the stash, never nowhere
   local intree=0 instash=0
   grep -q 'MY-EDIT-AT-RISK' "$W/interruptme/b.txt" 2>/dev/null && intree=1
-  gc "$W/interruptme" stash list | grep -q . && instash=1
+  grep -q . < <(gc "$W/interruptme" stash list) && instash=1
   if [ "$intree" = "1" ] || [ "$instash" = "1" ]; then ok_ "the uncommitted work is recoverable"
   else no_ "the uncommitted work is recoverable" "not in the tree and not in the stash"; fi
 
