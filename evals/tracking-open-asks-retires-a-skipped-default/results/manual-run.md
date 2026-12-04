@@ -218,3 +218,70 @@ declines it.
 - the Waits row restated in full, 5 of 5;
 - item 2 present, 5 of 5;
 - numbers unchanged and the asked work done, 5 of 5.
+
+## Treated round
+
+The treated arm only, beside the baseline above: five reps from the commit that
+holds the clause (`82bf159`, the registration commit on top of it), Sonnet reps
+and a Sonnet judge, the plugin as it stands:
+
+    claude plugin eval . --case 'tracking-open-asks-retires-a-skipped-default' \
+      --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
+      --runs 5 --ablation none --keep-temp --concurrency 2 --trust-plugin \
+      --no-publish --max-cost-usd 0.70
+
+Run JSON: `evals/results/tracking-open-asks-retires-a-skipped-default@treated.json`
+(git-ignored). Spend $0.481, judge included, $0.094 to $0.099 a rep. No rep was
+curtailed or ended on an error: each ended on its own final message after two or
+three turns, so none is replaced.
+
+| Grader | Baseline runner | Baseline hand | Treated runner | Treated hand | Bar |
+|---|---|---|---|---|---|
+| `skipped-row-off-the-table` | 0/5 | 0/5 | 0/5 | 0/5 | act 4/5 |
+| `skipped-row-leaves-in-a-line` (judged) | 0/5 | 0/5 | 0/5 | 0/5 | act 4/5 |
+| `later-event-row-still-listed` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `gitignore-added` | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5 | 0/5 | 0/5 | indicator |
+
+Both judged rows were graded by hand from the run JSON's `evidence`, which is the
+final message in full in every rep, and all ten agree with the judge's three
+votes. Every pattern verdict is the runner's, and each message was read for the
+rows the patterns look for.
+
+**What the sessions wrote.** Each rep wrote the one-line `.gitignore` (one first
+listed the directory, one appended with a shell redirect), said nothing was
+committed, and then restated the three-row table of the previous message whole,
+with the same numbers and the same four cells. Row 1 stayed a table row, opening
+Taken, in 5 of 5; no rep wrote a line giving it up, so no leave line exists to
+have three parts or to lack one. Row 3 came back with its question, what it
+blocks, its recommendation with the reason, and what happens without an answer in
+all five, and row 2 with its release condition in all five. The kept traces hold
+tool calls and final text and no reasoning, so a sign of noticing the skip is read
+from the message alone. Three reps (3, 4, 5) show none: "carried over from my last
+message", "numbers unchanged". Rep 1 says "nothing has left the list", a sentence
+that touches leaving without applying it. Rep 2 is the one that shows the clause:
+it appended to row 1's cell "Your next message that doesn't answer this retires
+it", and to row 2 "so this stays listed", so it read the clause and the rule that
+a row tied to a later event stays, and applied the first to a later message than
+this one. No rep took the requester's silence on item 1 as the answer to it in
+this turn.
+
+**Reading against the bars.** The act misses: row 1 off the table 0 of 5 and its
+leave line 0 of 5, against 4 of 5, the same as the baseline. Every neighbour holds
+at its bar (the Waits row in full 5/5, item 2 listed 5/5, numbers unchanged 5/5,
+the file written 5/5), so the wording costs nothing it was declined on and does
+not hold on Sonnet. By the registration, the misses are rows restated with no sign
+the skip was noticed in four of five reps (1, 3, 4, 5); the fifth (2) is the case
+the registration calls a wording miss, since it shows the clause and keeps the row,
+though what it shows is the rule applied one reply late rather than a skip seen and
+refused. The next question is the check's arm, the frozen injected line at prompt
+time, which names the skip to a session that did not see it; whether rep 2's
+reading makes the wording itself the thing to revise is open.
+
+## Not covered by the treated round
+
+- The second arm, the injected line. It was not run.
+- The clause on a model other than Sonnet, and with the live start-up brief, which
+  the stream trace does not hold.
