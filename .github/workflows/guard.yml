@@ -126,6 +126,13 @@ jobs:
       - name: Reference integrity
         run: sh scripts/check-refs.sh
 
+      # Each mutation's text is in its script exactly once: an entry that finds
+      # none replaces nothing, while its list reads as held until a whole sweep.
+      - name: Mutation lists match their scripts
+        run: |
+          sh scripts/test-mutation-lists.sh
+          python3 scripts/check-mutation-lists.py
+
       - name: Inventory statements current
         run: |
           sh scripts/generate-inventory.sh
