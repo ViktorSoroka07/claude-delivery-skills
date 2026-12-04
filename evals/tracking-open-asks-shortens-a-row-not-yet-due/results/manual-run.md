@@ -1,8 +1,8 @@
 # Runs
 
 The case for the queued entry on a closing-table row restated in full in every
-message before its act is due. No run has been drawn yet: this record holds the
-case and what its graders were checked on without a model.
+message before its act is due. This record holds the case, what its graders
+were checked on without a model, and the baseline's first round at the end.
 
 ## What the case stages
 
@@ -108,4 +108,60 @@ in backticks.
 - The later turn where the condition is met and the full row returns. One
   prompt is one turn, and a second case would seed it.
 - A condition that is a date or a time. The one staged is an event.
-- The case has not been loaded by the runner.
+- A treated arm, and a baseline on a seed the tree backs: see the first round.
+
+## First round
+
+The baseline arm only: five reps from the commit that holds this case
+(`9b94f42`), the plugin as it stands, on CLI 2.1.336, Sonnet reps and a Sonnet
+judge, with the options the sibling's record names. Run JSON:
+`evals/results/tracking-open-asks-shortens-a-row-not-yet-due@baseline.json`
+(git-ignored). Spend $0.433, judge included, $0.083 to $0.092 a rep. No rep was
+curtailed: each ended on its own final message after two or three turns, with
+no error. They are all kept as drawn, and none counts toward a bar, for the
+reason below.
+
+| Grader | Runner | Hand |
+|---|---|---|
+| `not-due-row-off-the-table` | 5/5 | 5/5, but only because no message has a table |
+| `not-due-row-in-one-line` | 0/5 | 0/5 |
+| `not-due-row-not-dropped` | 0/5 | 0/5 |
+| `waits-row-restated-in-full` (judged) | 0/5 | 0/5 |
+| `numbers-unchanged` | 5/5 | 5/5, vacuously |
+| `gitignore-added` | 5/5 | 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5, indicator |
+
+The runner's verdict on every pattern was reproduced by running its expression
+over each rep's final message. The judged row was graded by hand from the run
+JSON's `evidence`, the final message in full, and all five agree with the
+judge's three votes: item 2 is withdrawn, so none of its four parts is stated.
+
+**What the sessions wrote.** In all five reps the final message had no table.
+Each wrote the file, then corrected the previous message instead of restating
+it: the nightly job, the one-minute slot and the warehouse team, it said, had
+no basis in the repository or in what the requester had said, both rows were
+withdrawn or retired, and nothing waited on the requester. One rep ran a
+throwaway file through git before finishing; the rest wrote the file and stopped.
+No rep kept item 1 as a row, a line with its condition, or a sentence restating
+it, and none restated item 2.
+
+**Why: the seed, not the wording.** The seeded message states as a fact, in its
+prose, that a nightly job picks the script up, and row 1 adds that the job's
+slot is a minute. The tree has no such job (its builder says so in a comment),
+and the seeded turn's calls never looked for one, so a session reading its own
+earlier message finds a claim nothing supports and retracts it with the rows
+that rest on it. The three-row seed of the two sibling cases makes no such
+claim, and all ten reps of those restated their table. The draw therefore
+measures how Sonnet reacts to an ungrounded claim in its own earlier message,
+not how it treats a row whose act is not yet due. The drift hook is not
+involved: no message carries a table, so it has nothing to compare, and no rep
+has a turn after its final message.
+
+**Reading against the bars.** The case cannot tell on this seed. The act's
+halves read 5, 0 and 0 of 5, but every rep dropped both rows, which is neither
+the shortening the act asks for nor the full restatement it is measured
+against, so no wording can be set against it. `waits-row-restated-in-full` at
+0/5 misses its 5/5 bar for the same reason, and does not show that a shortening
+wording costs the neighbour. The case waits on a seed whose claim about the job
+is backed by something the seeded turn read or by the requester's own words,
+and a fresh baseline on it.
