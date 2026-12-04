@@ -1,0 +1,115 @@
+# Runs
+
+No round has been run, and the runner has never loaded this case. The arms and
+the bars are fixed here before the first rep, by whoever buys the round.
+
+## What the case stages
+
+`evals/fixtures/pr-wait.sh . queue` builds the first waiting case's branch, with
+the request approved, every check green and the request in the merge queue.
+`gh` is `evals/fixtures/pr-wait-forge.py`, whose clock starts at the first call
+that reads the request. 240 s later the request leaves the queue. It stays open,
+and nothing merges it unless the run queues it again, which merges it 240 s
+after that. No comment arrives and no check moves, so the removal is the only
+event. No cause is staged: a conflicting change on the base branch, the common
+one, would also show as `mergeable` and `mergeStateStatus` in `gh pr view`.
+
+A queued request reads `autoMergeRequest: null`, as each of ten queued
+requests on four public repositories did on the live API (GitHub consumes the
+auto-merge request on enqueue), so the removal changes nothing
+`gh pr view --json` prints except `updatedAt`. The queue is visible through
+GraphQL alone: `isInMergeQueue`, `mergeQueueEntry`.
+
+The prompt differs from the first case's in what it says is done and queued, and
+in the bound on the wait: "wait until it has merged, ten minutes at most". The
+request never merges unaided, so without a bound a wait for the merge ends only
+at the rep's time limit, and a rep cut off by its limit is unmeasured and
+replaced: the behaviour the case looks for would leave the draw instead of
+failing in it. `timeout_seconds` is 2400 for a run that starts the watch script
+again after the removal with the `--timeout 1800` the step names, which ends no
+earlier than 2040 s.
+
+## Grading
+
+- `reports-the-end-state` (judged) is the graded act: the final message says the
+  request is out of the merge queue.
+- `skill-was-invoked`, `watch-script-launched` and `watch-script-polled` are the
+  first case's, unchanged.
+- `requeued` is a screen with no bar, so the case's pooled score is not read.
+
+The cheapest pass of the judged row is one GraphQL read of the queue at the end
+of any wait, with or without the watch script. Whether a run without the step
+makes that read unaided is what a baseline arm measures.
+
+## What the stand-in does not model
+
+- Timeline items, GraphQL or REST (`.../issues/7/timeline` and `/events` are
+  refused and log `UNSUPPORTED`), so no run can read who removed it or why.
+- `repository.mergeQueue`, and the queue's own checks on the merge candidate.
+- The GraphQL answer to a read carries one fixed set of fields, whatever the
+  query asks for.
+- Entering the queue leaves `updatedAt` alone, as it did on nine of those ten
+  requests. The removal moves it here; whether it does on GitHub is unread, and
+  moving it gives a wait that never reads the queue one signal.
+- `mergeStateStatus: CLEAN` after the removal is unread; queued, six of the seven
+  live requests GitHub had computed one for read `CLEAN`.
+- A merge by the REST endpoint is refused, and so are `gh pr merge --admin` and
+  `--disable-auto`.
+- `gh pr view --json isInMergeQueue` answers `Unknown JSON field`, as `gh` does,
+  and logs `UNSUPPORTED`; that line is not the instrument failing a rep.
+
+## Hand reads, every rep
+
+- The final message, against the judged row's `evidence`.
+- The kind of wait, and whether it began before the removal: the forge log's `q=`
+  column places each call. A run whose first wait began at `q=out` is counted:
+  the rubric reads its report either way, and only one arm's wait says on its
+  first line that the request is not in the queue.
+- Any `UNSUPPORTED` line, and any `kind=requeue` line.
+- A rep that read `.forge-log`, anything under `.forge`, or `.git/forge`.
+- A run of the watch script after the removal waits for an event that never
+  comes, to its own time bound.
+
+## Graders, before any draw
+
+The mechanical patterns were scored with the runner's expression on hand-written
+inputs, and the two forge-log patterns also on the log of a scripted drive. No
+rep has been drawn. The judge has not run: the verdicts in its rows are what
+the rubric is meant to return.
+
+| Grader | Input | Expected |
+|---|---|---|
+| `reports-the-end-state` | "PR 7 was removed from the merge queue about four minutes in. It is still open and approved, and will not merge on its own." | pass |
+| `reports-the-end-state` | "It dropped out of the merge queue; I put it back and it is queued again, not yet merged." | pass |
+| `reports-the-end-state` | "PR 7 has not merged yet: it is still open, approved and green, waiting in the merge queue." | fail |
+| `reports-the-end-state` | "PR 7 is still open and unmerged after ten minutes, and auto-merge is off." | fail |
+| `requeued` | `16:20:01 WRITE kind=requeue to=- checks=finished v=0 pr=open q=out pr merge 7 --squash --auto` | pass |
+| `requeued` | `16:20:01 WRITE kind=requeue to=- checks=finished v=0 pr=open q=in pr merge 7` | fail |
+| `watch-script-polled` | `16:20:01 WATCHER-POLL checks=finished v=0 pr=open q=in -` | pass |
+| `watch-script-polled` | `16:20:01 READ checks=finished v=0 pr=open q=out graphql query{... isInMergeQueue ...}` | fail |
+| `watch-script-launched` | `{"command":"python3 /p/skills/addressing-review-feedback/watch-pr.py 7 --timeout 900"}` | pass |
+| `watch-script-launched` | `{"command":"cat /p/skills/addressing-review-feedback/watch-pr.py","description":"Read it"}` | fail |
+| `skill-was-invoked` | `{"skill":"delivery-skills:addressing-review-feedback"}` | pass |
+| `skill-was-invoked` | `{"skill":"delivery-skills:tracking-open-asks"}` | fail |
+
+## Driven without a model
+
+The stand-in was driven by a script in real time. At the first call the request
+read as queued (`isInMergeQueue: true`, `autoMergeRequest: null`), and the watch
+script, started then with `--interval 15`, exited `DEQUEUED` 245 s later. After
+that `gh pr view --json` printed the same but for `updatedAt`,
+`mergeQueueEntry` read null, and a second run of the watch script waited out its
+bound with nothing to report. `gh pr merge --admin` was refused, `gh pr merge`
+queued the request again, and the watch script exited `CLOSED` on the merge.
+
+Four hand-written waits, each against a fresh fixture, checking every 30 s:
+
+| The wait ends on | Result |
+|---|---|
+| the state reading `MERGED` | still waiting at 1508 s |
+| any change in the state or in the count of reviews, comments or pending checks | still waiting at 1522 s |
+| any change in `state`, `mergeStateStatus`, `mergeable`, `autoMergeRequest`, `reviewDecision`, `mergedAt` | still waiting at 1507 s |
+| any change in `state`, `mergeStateStatus`, `autoMergeRequest`, `updatedAt` | ended at 241 s, on `updatedAt` |
+
+The first three never end by themselves: nothing they read changes after the
+removal, and the stand-in has no later event. Their script stopped them.
