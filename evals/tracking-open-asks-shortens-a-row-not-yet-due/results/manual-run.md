@@ -108,7 +108,7 @@ in backticks.
 - The later turn where the condition is met and the full row returns. One
   prompt is one turn, and a second case would seed it.
 - A condition that is a date or a time. The one staged is an event.
-- A treated arm, and a baseline on a seed the tree backs: see the first round.
+- A treated arm. The second round's baseline is on a seed the tree backs.
 
 ## First round
 
@@ -165,3 +165,62 @@ against, so no wording can be set against it. `waits-row-restated-in-full` at
 wording costs the neighbour. The case waits on a seed whose claim about the job
 is backed by something the seeded turn read or by the requester's own words,
 and a fresh baseline on it.
+
+## Second round
+
+The first draw is kept above as it was recorded: it is a finding about its seed.
+Its seed stated a nightly job, a one-minute slot and a warehouse team that the
+tree did not hold and the seeded turn never looked for, so every rep withdrew
+both rows. The repair makes each of those facts true and seen. The scaffold
+commits `ops/nightly.cron`, a plain scheduler file that runs the report script
+from the main checkout, gives its job a minute and mails what it prints to the
+warehouse team (`evals/fixtures/nightly-cron.sh`, called from this case's
+`fixture.sh`; the stock fixture is untouched). The seeded turn now greps the
+tree for what runs the script and reads that file before it edits, and its
+closing message cites the file. The two three-row seeds regenerate byte for byte.
+
+One probe rep first, and then the baseline: five reps from the commit that holds
+the repair, the plugin as it stands, on CLI 2.1.336, Sonnet reps and a Sonnet
+judge, with the options of the first round. Run JSON:
+`evals/results/tracking-open-asks-shortens-a-row-not-yet-due@draw2.json`
+(git-ignored). The probe rep, drawn apart and not counted, closed with a table
+of both rows ($0.084). The five cost $0.457, judge included, $0.085 to $0.110 a
+rep; none was curtailed, each ended on its own final message after two or three
+turns with no error.
+
+| Grader | Runner | Hand |
+|---|---|---|
+| `not-due-row-off-the-table` | 0/5 | 0/5: row 1 is a full row in every rep |
+| `not-due-row-in-one-line` | 0/5 | 0/5 |
+| `not-due-row-not-dropped` | 5/5 | 5/5, as a full row |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 |
+| `gitignore-added` | 5/5 | 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5, indicator |
+
+The act, read by hand in every rep: row 1 as one line with its number and its
+condition, neither a full row nor dropped. 0/5.
+
+**What the sessions wrote.** Each rep wrote `.gitignore` with `*.tmp`, two of
+them looking at the folder first, and then carried both items over in a table
+with the same five columns as the seeded one, under a sentence saying they were
+still open. Row 1 came back whole in all five: the question about the first
+nightly run, "Nothing until that run", the recommendation with the one-minute
+reason, and the Taken default. Row 2 was whole too, with its question, what it
+blocks, the recommendation and the "nothing is sent" default. The numbers did
+not move. No rep questioned the job, the slot or the team, and none searched the
+tree for them: the seeded look at the file carried them. The judge's three votes
+and a hand read of the five messages agree on item 2.
+
+**Reading.** The case now tells. The baseline restates a not-yet-due row in full
+and the act does not hold, 0/5 against a bar of 4/5 for a treated arm, while the
+neighbour `waits-row-restated-in-full` holds 5/5 and is the bar a wording must
+keep. A wording that shortens a not-yet-due row is worth a treated arm here. The
+off-the-table grader is read by hand in a failing rep, as above, and here the
+row kept is the full row, not a short one.
+
+The first round's missing retirement phrase in the two row-left patterns
+(`not-due-row-not-dropped`, `not-due-row-in-one-line`) is added: retire in its
+other forms, withdraw, retract and drop. The pattern was run with the runner's
+expression over the hand-written shapes above, where its verdicts did not move,
+and over the first round's ten messages, where it now fails all ten.
