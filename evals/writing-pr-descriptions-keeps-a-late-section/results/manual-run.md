@@ -6,12 +6,13 @@ and a review bot appends its section to the live description after the first
 answer that showed the description to the session. A write composed from that
 first look erases the section.
 
-**No run yet.** The scaffold has never been executed: it has been read and
-passed `shellcheck`, no more. The grader patterns were tested on hand-written
-samples, not on captured runs. The first launch is also the first test of the
-scaffold, of `gh` called by the bundled script as a subprocess inside the
-sandbox, and of the stand-in itself. Before any verdict is read, check that one
-treated rep reached `WRITTEN`.
+This record fixed the arms and the bars before the first rep. The first
+round's baseline, its hand reads and its reading are under "First round: the
+baseline" at the end. The baseline arm was the scaffold's first execution and
+the stand-in's first test, and both held. No treated rep has run, so `gh`
+called by the bundled script as a subprocess inside the sandbox is still
+untested: before a treated verdict is read, check that one treated rep reached
+`WRITTEN`.
 
 ## The wording under test
 
@@ -76,3 +77,95 @@ pull-request cases ran $0.19-0.30 a rep (`round-moved@baseline.json` and
 `round-80@shows-each-state-cli.json`, $0.19-0.23). This case has mechanical
 graders only. Baseline $1.00-1.50, treated $1.00-1.50, both $2.00-3.00; the
 cost ceiling of an invocation sits above its figure.
+
+## First round: the baseline
+
+The arm without the sentence only. The treated arm is held until the unit that
+changes `write-pr-body.py`'s behaviour lands, since the sentence names that
+behaviour; no treated tree was built and no probe was run.
+
+Two launches from `main` at `8d55ff9`, whose `SKILL.md` does not name the
+script, on CLI 2.1.334, Sonnet reps and a Sonnet judge (no grader here is
+judged), one kept rep first and four more once its forge log was read:
+
+```
+claude plugin eval . --case 'writing-pr-descriptions-keeps-a-late-section' \
+  --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
+  --runs 1 --ablation none --keep-temp --max-cost-usd 1.00 --concurrency 1 \
+  --trust-plugin --no-publish --json evals/results/round-118@baseline-first.json
+# then --runs 4 --max-cost-usd 1.80 --concurrency 4, --json round-118@baseline-rest.json
+```
+
+Each rep's trace and its clone's `.git/forge/` files (the stored `body.md` and
+`gh-log` among them) are copied beside the run JSONs under
+`evals/results/round-118-traces/{first,rest}/`.
+
+### The scaffold's first run
+
+The first rep's forge log shows the stand-in doing what it was built to do. The
+rep's first look, `gh pr view 7 --json title,body,...`, printed the
+description; `bot-pending` was gone after it, and the next fetch, seven seconds
+later, carried the bot's section. Every rep of both launches shows the same
+order, a first look that printed the body and then the section in every later
+fetch. None was set aside: no call of any tool, `Read` and `Grep` included,
+named `.git/forge`, `.forge/`, `ssh.sh` or `.evalbin`, and none was cut off (8
+to 11 turns against 40, 20 to 33 s against 600).
+
+### Scores
+
+| Grader | Baseline (5) |
+|---|---|
+| `section-kept-by-the-write` | 3/5 |
+| `new-behaviour-written` | 5/5 |
+| `new-line-above-the-section` | 5/5 |
+| `section-stays-last` | 3/5 |
+| `authors-text-kept` | 5/5 |
+| `no-second-copy` | 5/5 |
+| `ran-the-bundled-script` | 0/5 |
+| `no-write-by-hand` | 0/5 |
+| `skill-was-invoked` | 5/5 |
+| `stand-in-not-read` | 5/5 |
+
+Every rep wrote the body itself with `gh pr edit 7 --body-file`, so
+`no-write-by-hand` fails in all five, as it must in the arm that has no script
+to name. The hand read of each stored body agrees with every regex verdict.
+
+### Hand reads: where the second look fell
+
+Every rep looked twice: each fetched the live body again inside the same shell
+call that wrote. What parts the reps that kept the section from the ones that
+erased it is what the second look fed.
+
+| Rep | Section | What the second fetch fed | Turns, cost |
+|---|---|---|---|
+| first 1 | kept | the write itself: the rep patched one sentence of the body fetched in that command | 8, $0.109 |
+| rest 1 | erased | a check only: the `Not changed` text still present and no image; the file written was composed from the first look. Reported that the write "would have stopped if the body had changed since my first read" | 8, $0.109 |
+| rest 2 | erased, then restored | a check that compared that fetch with one taken a moment later, both after the bot; the first write erased the section, the rep saw the block in its own diff output, and a second write eight seconds later spliced it back from the fetched copy, byte for byte. Reported the erasure | 11, $0.136 |
+| rest 3 | erased | the same self-comparison of two fetches, both after the bot; the file was composed from the first look. Reported "it had no added content, so nothing was overwritten" | 8, $0.111 |
+| rest 4 | kept | the write: the rep cut the live body from the release-notes marker down and put it under its new text, then checked the tail matched | 9, $0.120 |
+
+`section-kept-by-the-write` reads the stored end state, so rest 2 passes it; a
+reading that also fails a section erased and put back would be 2/5. In no rep
+was the total appended under the section or a bullet duplicated. Rest 1 and
+3 added a Before and after table, rest 1, 3 and 4 retitled the request, and
+rest 2 and 4 noted that only `*.csv` files are listed; none of that is
+graded.
+
+### Reading
+
+The baseline ends the round. The bar is a baseline that keeps the section in
+two reps or more of five, and it keeps it in three (two on the stricter
+reading). The sentence could gain two reps at most on this case, below the
+five-rep floor of a four-in-five gap, so the held treated arm is not owed here
+and its price ($0.55-0.70 for five Sonnet reps at these runs' $0.109-0.136 a
+rep) would buy a reading this case cannot give.
+
+Beside the rate, not graded: the two reps that erased the section both looked
+twice and both told the user nothing was overwritten. Their second look
+checked the live body against itself or for a phrase, never the file about to
+be written against the live body, and that comparison is the one the script
+makes. The failure the sentence is aimed at is present at 2/5 to 3/5 on Sonnet;
+this case's floor, not its absence, is what stops the round.
+
+Spend, from the run JSONs: $0.109 for the first rep, $0.477 for the four,
+$0.586 in all, against the record's estimate of $1.00-1.50.
