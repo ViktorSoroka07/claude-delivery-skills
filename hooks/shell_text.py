@@ -244,7 +244,11 @@ def spans(text):
     quoted substitution is a letter, where the shell quotes afresh; a
     comment inside an array literal is read as no comment, so its
     apostrophe opens a quote; a heredoc opener's line continued with a
-    backslash takes its body from the next line, which the shell does not.
+    backslash takes its body from the next line, which the shell does not;
+    a `!(` opening a word is read as a negated subshell even in an argument's
+    place, so a `#` at a word start inside it opens a comment that zsh, and
+    bash with extglob, do not see, and a quote that comment holds pairs with
+    nothing.
     Each hides what follows in the reader's text, and is pinned by a row."""
     i = failed = group = depth = 0
     braces = []  # the backticks and subshells open at each `${` still open
