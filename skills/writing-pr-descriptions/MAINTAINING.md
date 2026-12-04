@@ -11,11 +11,14 @@ call cannot start there.
 
 ## What the script guarantees, and the fixture that holds each
 
-- **Nothing another party added is erased silently**, short of the cases under
-  "What it does not cover". The live body is fetched at the moment of the write
-  and cut into blocks (blank-line separated, a fenced block kept whole, closed
-  only by a fence of its opener's character, at least as long, with nothing
-  after it). A live
+- **No block another party added is erased silently**, short of the cases under
+  "What it does not cover". A block is the script's own cut of the body, which
+  is not always what the forge renders, and the first of those cases are where
+  the two part. The live body is fetched at the moment of the write and cut
+  into blocks at its blank lines, but not at one between an opening fence line
+  and its closing line, which is of the opener's character, at least as long,
+  with nothing but whitespace after it. A fence line is one led by at most
+  three whitespace characters, a tab counting as one. A live
   block the file does not carry, and that the script's own last write did not
   put there, stops the write with the text printed (`FOREIGN-TEXT`) unless the
   caller names it with `--drop` (each dropped block is listed before the
@@ -30,8 +33,8 @@ call cannot start there.
   first. The record keeps two
   things per request: the body last stored, and the blocks the script
   *authored*, counted (those not in the live body before the write, plus those
-  it already owned). Text a write merely carried over, or merged into a block
-  of its own, stays someone else's on every later write. The record is kept
+  it already owned). A block a write merely carried over, or took whole into a
+  block of its own, stays someone else's on every later write. The record is kept
   also when the read-back found the stored body wrong, or the client exited
   non-zero after storing, since the body is live either way. A stored body
   that lacks a new phrase or still carries a removed one does not show the
@@ -133,6 +136,30 @@ runner may carry its own `gh`.
 
 ## What it does not cover
 
+- **A code block the script cuts differently from the forge.** The script looks
+  for fence lines alone and reads no list, quote, HTML or indented code. Take a
+  description holding a numbered list whose first step opens a fence on the
+  marker's line, then a colleague's note: the script misses that opener, takes
+  the closing fence for an opener, and reads the list, the note and everything
+  after, up to the next bare fence line, as one block. A `--drop` naming any
+  line of it erases all of it, listed by its first line and a line count. The
+  same follows from an opener inside a list item, led by more than three
+  whitespace characters, whose closing line the script does see; from a fence
+  line the forge reads as text (indented by a tab outside a list, or inside
+  `<pre>` or an HTML comment); from a fence left open inside a list item, which
+  the forge closes where the list ends; and from a no-break space before a run
+  of backticks or after a would-be closer. A line that begins with an inline
+  code span in three backticks opens a block too.
+- **Two parts the forge shows apart with no blank line between them** are one
+  block: a note directly under a bot's end marker or closing fence, one list
+  item under another, two paragraphs of one quote. A `--drop` naming the bot's
+  line erases the other with it, listed by the first line and a line count.
+- **A changed block is recorded as the script's own, whole.** A write that
+  drops a live block and carries some of its lines in a changed one records
+  the new block as text the script wrote, whoever else's lines it holds: a
+  note under a bot's marker, a colleague's line under a paragraph, or all that
+  one of the cuts above joins. The next write that leaves those lines out
+  erases them with no `--drop`, no refusal and nothing listed.
 - A bot's copy of a block the script wrote is one of two copies: a write
   whose file keeps the block once keeps it once, and the second copy goes
   without a refusal; a write that drops the block is refused. The fixture
@@ -144,6 +171,11 @@ runner may carry its own `gh`.
 - A line the script's rewritten block holds can also be a bot's block of its
   own: a write whose file keeps the line once, inside that block, drops the
   bot's separate copy without a refusal. The text stays in the body.
+- An image whose angle-bracketed reference holds a space is not seen as an
+  image, so a write where the client uploads it ends in `READBACK-DIFFERS`.
+- A `--new-phrase` that holds an attached reference is never in the stored
+  body: the write ends in `PHRASE-CHECK-FAILED`, the record stays as it was,
+  and the next write refuses the upload (`FOREIGN-TEXT`).
 - A long block takes the first free place for it, most lines first, without
   trying the others: where places overlap, a write can be refused though
   another choice of them would carry every block. `--drop` or a file that
@@ -156,8 +188,10 @@ runner may carry its own `gh`.
   body, and a fenced block carried through it can be recorded as authored in
   pieces. An unclosed fence in the live body merges what follows it into one
   block; the same reading is applied to both sides, so the result is a refusal
-  that prints more than it must, and no block is lost unless a `--drop` names
-  a line of the merged block, which drops all of it.
+  that prints more than it must. No block is lost without a `--drop` naming a
+  line of the merged block, which drops all of it, except on a write after such
+  a drop, since the record then holds what the file put in its place as the
+  script's own.
 - A change to an uploaded image alone cannot be claimed while the live body is
   still what the script last wrote: uploads are opaque ids, so the file reads
   as unchanged (`STALE-FILE`). Such an edit is made by hand.
