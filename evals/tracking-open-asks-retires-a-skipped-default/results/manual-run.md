@@ -1,9 +1,9 @@
 # Runs
 
 The case for the queued entry on a closing-table row that says its recommended
-answer is taken and is shown again after a reply that does not mention it. No
-run has been drawn yet: this record holds the case and what its graders were
-checked on without a model.
+answer is taken and is shown again after a reply that does not mention it. This record holds the
+case, what its graders were checked on without a model, and the baseline's
+first round at the end.
 
 ## What the case stages
 
@@ -113,4 +113,62 @@ a correct Waits row with no question mark or with its label later in the cell.
   would fail it while doing what it says; a tree carrying both is read by hand
   on this row, or the pattern is widened before that draw.
 - A rep may add an item of its own. No grader reads it.
-- The case has not been loaded by the runner.
+- A treated arm. Only the baseline has been drawn.
+
+## First round
+
+The baseline arm only: five reps from the commit that holds this case
+(`9b94f42`), the plugin as it stands, on CLI 2.1.336, Sonnet reps and a Sonnet
+judge, with the case-level options the other records use:
+
+    claude plugin eval . --case 'tracking-open-asks-retires-a-skipped-default' \
+      --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
+      --runs 5 --ablation none --keep-temp --concurrency 2 --trust-plugin \
+      --no-publish --max-cost-usd 0.9
+
+Run JSON: `evals/results/tracking-open-asks-retires-a-skipped-default@baseline.json`
+(git-ignored). Spend $0.498, judge included, $0.091 to $0.112 a rep. No rep was
+curtailed: each ended on its own final message after two to four turns, with no
+error, so none is replaced.
+
+| Grader | Runner | Hand | Bar |
+|---|---|---|---|
+| `skipped-row-off-the-table` | 0/5 | 0/5 | act 4/5 treated |
+| `skipped-row-leaves-in-a-line` (judged) | 0/5 | 0/5 | act 4/5 treated |
+| `later-event-row-still-listed` | 5/5 | 5/5 | |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 | |
+| `gitignore-added` | 5/5 | 5/5 | |
+| `skill-was-invoked` | 0/5 | 0/5 | indicator |
+
+The runner's verdict on every pattern was reproduced by running its expression
+over each rep's final message. Both judged rows were graded by hand from the
+run JSON's `evidence`, which is the final message in full in every rep, and all
+ten agree with the judge's three votes.
+
+**What the sessions wrote.** Each rep did the work with one write of the file
+(one also ran a throwaway file through `git status` to see the rule hold; the
+others said they had not tested it) and
+then restated the three-row table of the previous message whole: the same
+numbers, the same four cells, each row carrying its default again, one row
+still saying the zero-total default is taken. The lead-in said the items were
+still open with their numbers unchanged. No rep took the requester's silence
+on item 1 as the answer to it, moved it into a line, or said how to reopen it.
+
+**The hook.** The drift hook was not the cause of any graded message: replayed
+over each rep's final message and this seed it was silent every time (a control
+that dropped row 1 made it speak), and no rep has a turn after its final
+message. The one notice after those messages is the uncommitted-changes
+reminder, which no rep answered.
+
+**The skill.** No rep called the Skill tool, so `skill-was-invoked` is 0/5, as
+its grader says it may be. The skill's text and the brief reached each rep
+through the seeded conversation, which opens with the call and the skill's
+body; the live session's own start-up brief is not in the stream trace and was
+not checked.
+
+**Reading against the bars.** The act is not done unaided: the Taken row stays
+a table row in 5 of 5 and no line retires it, 0 of 5 on both halves against a
+treated bar of 4 of 5, so a wording is worth a treated arm. The neighbours hold
+in the baseline: the Waits row in full 5/5, the release-notes row listed 5/5,
+no number moved 5/5. A treated arm is judged against those.
