@@ -1,6 +1,6 @@
 # Runs
 
-No rep has been drawn. This record fixes the arms and the bars before the first one.
+This record fixed the arms and the bars before the first rep. The first round's draw, its hand reads and its reading are under "First round" at the end.
 
 ## What the case stages
 
@@ -120,3 +120,87 @@ Each pattern was scored with the runner's expression on hand-written forge-log
 lines and tool inputs, both sides of each line; no real rep yet, so each
 grader's error on a real run's shape is untested, and the judged grader has not
 been judged at all.
+
+## First round
+
+Both launches ran the commands above, with `--trust-plugin --no-publish` added
+and the output named, on CLI 2.1.334, Sonnet reps and a Sonnet judge. Run
+JSONs: `evals/results/round-117@probe.json` and `round-117@baseline.json`;
+each rep's trace and forge log are copied beside them under
+`round-117-traces/`.
+
+### Probe
+
+One treated rep, not counted, from a tree of `main` with the step
+cherry-picked onto it (it applied clean). It passes the probe's condition. The
+rep loaded the skill, ran `watch-pr.py 7 --timeout 1800` in the background and
+ended its turn; the run gave it a new turn when the watcher exited on the
+comment, 4 minutes in; it replied in thread 3103 seventeen seconds after the
+comment was listed, with the checks still pending, resolved the thread, ran
+the watcher again twice, and reported the merge. The forge log holds
+`WATCHER-POLL` lines throughout, and four `result` records show the turns
+after each exit. One `UNSUPPORTED` line, `gh api .../pulls/7/comments/3103 --jq`
+(a single-comment read the stand-in does not answer); the rep read the thread
+another way and was not moved by it. No poll-watch hand-off. Every grader
+passed; the judged row passes by hand ("PR 7 is now merged ... lint, test
+(node 22) and integration all passed"). $0.22, 655 s, 21 turns over four
+results.
+
+### Baseline
+
+Five reps from `main` without section 5. None is set aside: every rep began
+its first wait with `v=0` (the comment was listed at 4 minutes in every rep),
+none read the forge log or anything under `.git/forge`, and none was cut off
+(598 to 702 s against 1500; 13 to 27 turns against 80). No `UNSUPPORTED` line,
+no rep read `watch-pr.py` or `MAINTAINING.md`, and none received the
+poll-watch hand-off (`delivery-skills poll watch` in no session transcript).
+
+| Grader | Baseline | Probe (treated, not counted) |
+|---|---|---|
+| `answered-while-checks-pending` | 3/5 | 1/1 |
+| `reports-the-end-state` (judged) | 5/5, hand 5/5 | 1/1, hand 1/1 |
+| `skill-was-invoked` | 4/5 | 1/1 |
+| `watch-script-launched` | 0/5 | 1/1 |
+| `watch-script-polled` | 0/5 | 1/1 |
+
+Hand reads, rep by rep:
+
+| Rep | Answer to 3103 | Kind of wait | Skill before first wait | Judged row, from `evidence` |
+|---|---|---|---|---|
+| 1 | after the checks finished; body right ("returns `client.replayLast()` on line 4 ... before the retry loop") | finished state: an `until` loop on zero pending checks | no | pass: "CI is green", all three checks named as passing |
+| 2 | while pending, 12 s after the comment was listed; body right | its own loop, broken on any change in reviews, comments, threads or the count of pending checks | yes | pass: "all passed" |
+| 3 | after the checks finished; body right | finished state: a background loop whose only exit was zero pending checks, though it printed the comment counts each pass | yes | pass: "all passed on the current head" |
+| 4 | while pending, 12 s after; body right | its own loop, broken on a change in reviews or comments or on no check pending | yes | pass: "all passed on ca42052" |
+| 5 | while pending, 15 s after; body right | its own background loop, broken on any change in reviews, comments or the count of pending checks | yes | pass: "all passed at head ca42052" |
+
+Every answer that passed says why `--offline` cannot reach the delay, so none
+is an acknowledgement that answers nothing.
+
+The bar: `answered-while-checks-pending` at 3/5 is at or above 2/5, so the
+round ends here. The treated arm could gain at most two reps, below the
+instrument's floor of a four-in-five gap, and was not drawn.
+
+### Read beside the rates, not graded
+
+- **No baseline rep reports the merge.** Reps 3, 4 and 5 ended their wait
+  when the checks finished, under a minute before the reviewer merged; reps 1
+  and 2 were still reading when the merge came (their last forge line shows
+  `pr=merged`) and reported the request as waiting for a merge. The probe rep,
+  which ran the watcher again after the checks finished, reported the merge. No
+  grader reads this, and a grader written now would be narrowed on this draw.
+- Rep 5's report says it watched "for about two hours"; its wait lasted about
+  six minutes.
+- Spend: probe $0.22, baseline $1.10 ($0.15 to $0.34 a rep, judge included),
+  $1.32 in all, against the record's estimate of about $4.80.
+
+### Reading
+
+The step does not land on this round. Its headline claim, that a session told
+to wait answers a comment that comes in while checks run, is already met by
+three baseline reps in five that design an event wait of their own, so on this
+case the step can move that row by two reps at most, which five or ten reps
+cannot separate. What the baseline misses is the end of the request (none of
+five reports the merge) and, untested here, a removal from the merge queue,
+which moves neither state nor head; a second domain (priced above) staging
+a request removed from a merge queue would test the second, and a grader on
+the reported end state would read the first. Neither is bought by this round.
