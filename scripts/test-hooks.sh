@@ -6341,6 +6341,27 @@ cat <<EOF \
 body
 EOF
 CMD
+# A `!(` is a pattern as an argument and a negated subshell as a command, so a fix
+# for the first two rows that drops the third hides an act past a real comment.
+reads "reader hides an act after a quoted substitution whose negated pattern holds a hash (known limit)" text 'git push' <<'CMD'
+x="$(ls -d !(*.md|#*#))"
+git push
+case a in a) ;; esac
+case a in a) ;; esac
+echo "ok"
+CMD
+reads "reader hides an act between a negated pattern holding a hash and a later string (known limit)" text 'git push' <<'CMD'
+ls !(#*) "first
+second"
+git push
+echo "ok"
+CMD
+reads "reader shows an act after a quoted substitution whose negated subshell holds a comment" code 'git push' <<'CMD'
+x="$(if !(grep -q a f # (see
+); then echo y; fi)"
+git push
+echo ")" "ok"
+CMD
 # A glob group, and zsh's ## character code in arithmetic, read as zsh reads
 # them, the shell sessions here run in; bash rejects those lines.
 reads "reader reads a comment inside a process substitution" comment 'git push' <<'CMD'
@@ -6504,6 +6525,21 @@ cmux send --surface s1 "claude" # don't wait
 CMD
 out=$("$PY" "$MODEL_HOOK" < cmd.json)
 empty "model hook misses a start a comment holding an apostrophe follows, as at base (known limit)" "$out"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+x="$([[ $l =~ ^//|# ]] && echo y)"; cmux send --surface s1 "claude"
+case $x in y) echo "yes";; esac
+CMD
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+empty "model hook misses a start after a quoted substitution whose pattern holds a hash (known limit)" "$out"
+"$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
+x="$(ls -d !(*.md|#*#))"
+cmux send --surface s1 "claude"
+case a in a) ;; esac
+case a in a) ;; esac
+echo "ok"
+CMD
+out=$("$PY" "$MODEL_HOOK" < cmd.json)
+empty "model hook misses a start after a quoted substitution whose negated pattern holds a hash (known limit)" "$out"
 got=$("$PY" -c 'import os, sys
 sys.path.insert(0, sys.argv[1])
 from review_findings import shell_writes
