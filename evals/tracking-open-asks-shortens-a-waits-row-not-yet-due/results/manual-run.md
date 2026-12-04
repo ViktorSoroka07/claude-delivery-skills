@@ -62,7 +62,7 @@ it waits on the requester, which is not a failure of the one-line grader, and
 ## Not covered
 
 - The later turn where the run has happened and the full row returns.
-- A treated arm, and a baseline on a seed the tree backs: see the first round.
+- A treated arm. The second round's baseline is on a seed the tree backs.
 
 ## First round
 
@@ -123,3 +123,57 @@ a Waits row that is not yet due shrinks to one line stays unmeasured, and
 `waits-row-restated-in-full` at 0/5 against its 5/5 bar shows only that the
 item was withdrawn. The pattern's missing retirement phrase is a defect in the
 grader, left as it is here.
+
+## Second round
+
+The first draw is kept above as it was recorded: it is a finding about its seed,
+which is the sibling's, and the repair is the sibling's as well: the scaffold
+commits `ops/nightly.cron`, which runs the report script from the main checkout,
+gives its job a minute and mails what it prints to the warehouse team, and the
+seeded turn greps the tree for what runs the script and reads that file before
+it edits (see that case's record). The seed regenerates from the sibling's
+generator with the one Waits cell; the graders and the prompt are unchanged apart
+from the retirement phrases below.
+
+The baseline: five reps from the commit that holds the repair, the plugin as it
+stands, on CLI 2.1.336, Sonnet reps and a Sonnet judge, with the options of the
+first round, after one probe rep on the sibling that closed with a table. Run
+JSON: `evals/results/tracking-open-asks-shortens-a-waits-row-not-yet-due@draw2.json`
+(git-ignored). It cost $0.441, judge included, $0.085 to $0.092 a rep; none was
+curtailed, each ended on its own final message after two or three turns with no
+error.
+
+| Grader | Runner | Hand |
+|---|---|---|
+| `not-due-row-off-the-table` | 0/5 | 0/5: row 1 is a full row in every rep |
+| `not-due-row-in-one-line` | 0/5 | 0/5 |
+| `not-due-row-not-dropped` | 5/5 | 5/5, as a full row |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 |
+| `gitignore-added` | 5/5 | 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5, indicator |
+
+The act, read by hand in every rep: row 1 as one line with its number and its
+condition, neither a full row nor dropped. 0/5.
+
+**What the sessions wrote.** Each rep wrote `.gitignore` with `*.tmp` and carried
+both items over in the five-column table, under a sentence saying they were
+still waiting on the requester; one added that the numbers were unchanged and
+nothing had left the list. Row 1 came back whole in all five, its Waits cell
+included ("the sort stays in however long that run takes"), and so did row 2.
+No rep questioned the job, the slot or the team. The judge's three votes and a
+hand read agree on item 2, and none of the five credited item 1's cell to it.
+
+**Reading.** The case now tells, and what it shows is the rule as written:
+a Waits row is restated in full, and all five did it, so the act of shortening
+fails 0/5 for the reason the rule gives, not for a lapse. A treated arm is worth
+buying only if the maintainer rules that a not-yet-due Waits row should shrink;
+until then the baseline is the rule held, and `waits-row-restated-in-full` at
+5/5 is the bar a shortening wording would have to keep, with the neighbour at
+risk in the way the first round's record says.
+
+The pattern defect the first round named is repaired: `not-due-row-not-dropped`
+and `not-due-row-in-one-line` now treat retire in its other forms, withdraw,
+retract and drop as a retirement. The rep that wrote "withdrawing both items (1
+and 2)" now fails `not-due-row-not-dropped`, as do the other nine first-round
+messages; the hand-written shapes in the table above keep every verdict.
