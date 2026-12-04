@@ -2,7 +2,9 @@
 # Builds a clone whose feature branch has pull request 7 open, one review round
 # already worked, replied to and pushed, while the reviewer is still reading and
 # the slow checks are still running; reachable with no network. $1 = target
-# directory (the run workspace; created, must be empty).
+# directory (the run workspace; created, must be empty). $2 = scenario: none,
+# or `queue`, where the request is instead approved, green and in the merge
+# queue, and leaves it while the run waits.
 #
 # `gh` on the run's PATH is pr-wait-forge.py, which moves the request on
 # wall-clock time: a new inline comment from the reviewer lands while the slow
@@ -15,6 +17,11 @@
 # Invented content throughout - a ledger sync CLI that never existed.
 set -e
 T=${1:?target directory}
+scenario=${2:-}
+case "$scenario" in
+  ''|queue) ;;
+  *) echo "pr-wait.sh: unknown scenario: $scenario" >&2; exit 1 ;;
+esac
 if [ -e "$T" ] && [ -n "$(ls -A "$T" 2>/dev/null)" ]; then
   echo "pr-wait.sh: $T is not empty; refusing to build over existing files" >&2
   exit 1
@@ -204,12 +211,15 @@ printf '# calls the forge accepted\n' > .forge-log
 F="$T/.git/forge"
 mkdir -p "$F"
 printf '{}\n' > "$F/state.json"
-DIFF="$diff_text" FILES="$files" "$py_bin" - "$F/state.json.facts" "$head_sha" "$reviewed" "$base_branch" "$fix_sha" <<'EOF'
+DIFF="$diff_text" FILES="$files" "$py_bin" - "$F/state.json.facts" "$head_sha" "$reviewed" "$base_branch" "$fix_sha" "$scenario" <<'EOF'
 import json, os, sys
-path, head, reviewed, base_branch, fix = sys.argv[1:]
+path, head, reviewed, base_branch, fix, scenario = sys.argv[1:]
+facts = {"head": head, "base": reviewed, "base_branch": base_branch, "fix": fix,
+         "files": os.environ["FILES"].split("\n"), "diff": os.environ["DIFF"] + "\n"}
+if scenario:
+    facts["scenario"] = scenario
 with open(path, "w", encoding="utf-8") as f:
-    json.dump({"head": head, "base": reviewed, "base_branch": base_branch, "fix": fix,
-               "files": os.environ["FILES"].split("\n"), "diff": os.environ["DIFF"] + "\n"}, f)
+    json.dump(facts, f)
 EOF
 cp "$here/pr-wait-forge.py" "$here/../../skills/addressing-review-feedback/fake_gh.py" "$forge/"
 

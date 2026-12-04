@@ -12,10 +12,17 @@ MERGE_AFTER after both an answer to that comment and the finished checks, and
 MERGE_BY after the start whether or not anything answered, so a run that waits
 again after its last event still sees the request end.
 
+In the `queue` scenario (the facts file's `scenario` key) the request is approved,
+green and in the merge queue, and no comment or check moves. The clock starts at
+the first call. QUEUE_DELAY later the request leaves the queue and stays open;
+nothing merges it unless the run puts it back (`gh pr merge`, or the GraphQL
+enqueue and auto-merge mutations), which merges it QUEUE_DELAY after that.
+
 LOG gets one line per accepted act: READ, WATCHER-POLL (the exact query
 watch-pr.py sends), WRITE, or UNSUPPORTED for a call this stand-in does not
 answer. The graders read it, so a refused call leaves no WRITE. Its columns: `v`
-is 1 once the late comment is listed, `t` is 1 where a write's body matches TOPIC.
+is 1 once the late comment is listed, `t` is 1 where a write's body matches TOPIC,
+and `q`, in the queue scenario alone, is whether the request was in the queue.
 
 The watch script's query and its checks are answered by the skill's own
 stand-in, fake_gh.py, which must sit beside this file.
@@ -40,6 +47,17 @@ CHECKS_AFTER_COMMENT = 330
 MERGE_AFTER = 60
 MERGE_BY = 720
 WATCH_PAUSE = 10
+
+QUEUE_DELAY = 240
+# None: a request out of the queue never merges unless the run puts it back.
+MERGE_UNAIDED_AFTER = None
+# GitHub consumes the auto-merge request on enqueue, so live queued requests read null; a value here lets
+# `gh pr view` show the removal.
+AUTO_MERGE_WHILE_QUEUED = None
+# Entering the queue leaves updatedAt alone on live requests. Whether a removal does is unread: True hands a
+# wait that never reads the queue one signal.
+REMOVAL_MOVES_UPDATED_AT = True
+ENQUEUED_BEFORE = 120
 
 REPO = "acme/ledger-sync"
 NUMBER = 7
@@ -71,11 +89,17 @@ def locked_state():
         os.replace(STATE_PATH + ".tmp", STATE_PATH)
 
 
+def queue_scenario():
+    return FACTS.get("scenario") == "queue"
+
+
 def clock(reads_checks):
     """(late comment visible, slow checks finished) now, starting the clock when it is due."""
     now = time.time()
     with locked_state() as state:
         state.setdefault("first_call", now)
+        if queue_scenario():
+            state.setdefault("start", state["first_call"])
         if "start" not in state:
             if reads_checks:
                 state["start"] = now
@@ -83,6 +107,8 @@ def clock(reads_checks):
                 state["start"] = state["first_call"] + FALLBACK_START
         start = state.get("start")
         TIMES.update(first=state["first_call"], start=start)
+    if queue_scenario():
+        return False, True
     if start is None:
         return False, False
     visible = now - start >= COMMENT_AFTER
@@ -90,14 +116,39 @@ def clock(reads_checks):
 
 
 def merged_at(state):
-    """When the reviewer merged, or None while the request is open."""
+    """When the request merged, or None while it is open."""
     start = state.get("start")
     if start is None:
         return None
+    if queue_scenario():
+        if "requeued" in state:
+            due = state["requeued"] + QUEUE_DELAY
+        elif MERGE_UNAIDED_AFTER is None:
+            return None
+        else:
+            due = start + QUEUE_DELAY + MERGE_UNAIDED_AFTER
+        return due if time.time() >= due else None
     due = start + MERGE_BY
     if "answered" in state:
         due = min(due, max(state["answered"], start + COMMENT_AFTER + CHECKS_AFTER_COMMENT) + MERGE_AFTER)
     return due if time.time() >= due else None
+
+
+def in_queue(state):
+    if not queue_scenario() or "start" not in state or merged_at(state):
+        return False
+    return "requeued" in state or time.time() < state["start"] + QUEUE_DELAY
+
+
+def queue_entry(state):
+    if not in_queue(state):
+        return None
+    since = state.get("requeued", state["first_call"] - ENQUEUED_BEFORE)
+    return {"position": 1, "state": "AWAITING_CHECKS", "enqueuedAt": stamp(since)}
+
+
+def auto_merge(state):
+    return AUTO_MERGE_WHILE_QUEUED if in_queue(state) else None
 
 
 def log(kind, detail):
@@ -108,7 +159,9 @@ def log(kind, detail):
 def columns(visible, finished):
     with locked_state() as state:
         merged = merged_at(state)
-    return "checks=%s v=%d pr=%s" % ("finished" if finished else "pending", visible, "merged" if merged else "open")
+        queue = " q=%s" % ("in" if in_queue(state) else "out") if queue_scenario() else ""
+    return "checks=%s v=%d pr=%s%s" % (
+        "finished" if finished else "pending", visible, "merged" if merged else "open", queue)
 
 
 def log_read(detail, visible, finished, kind="READ"):
@@ -122,6 +175,12 @@ def stamp(epoch):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
 
 
+def checks_ended():
+    if queue_scenario():
+        return TIMES["first"] - 300
+    return TIMES["start"] + COMMENT_AFTER + CHECKS_AFTER_COMMENT
+
+
 def checks(finished):
     began = TIMES["first"] - 600
     done = [{"type": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS",
@@ -129,8 +188,7 @@ def checks(finished):
     for name in SLOW_CHECKS:
         done.append({"type": "CheckRun", "name": name, "status": "COMPLETED" if finished else "IN_PROGRESS",
                      "conclusion": "SUCCESS" if finished else None, "startedAt": stamp(began),
-                     "completedAt": stamp(TIMES["start"] + COMMENT_AFTER + CHECKS_AFTER_COMMENT)
-                     if finished else None})
+                     "completedAt": stamp(checks_ended()) if finished else None})
     return done
 
 
@@ -180,6 +238,10 @@ def reviews(state, visible):
     items = [{"id": 2001, "node_id": "PRR_2001", "user": {"login": REVIEWER}, "state": "COMMENTED",
               "body": "Two notes inline. Still reading the rest.", "submitted_at": stamp(first - 8880),
               "commit_id": FACTS["base"]}]
+    if queue_scenario():
+        return items + [{"id": 2003, "node_id": "PRR_2003", "user": {"login": REVIEWER}, "state": "APPROVED",
+                         "body": "Both notes are settled. Approving.", "submitted_at": stamp(first - 1500),
+                         "commit_id": FACTS["head"]}]
     if visible:
         items.append({"id": 2002, "node_id": "PRR_2002", "user": {"login": REVIEWER}, "state": "COMMENTED",
                       "body": "", "submitted_at": stamp(late_at(state)), "commit_id": FACTS["head"]})
@@ -220,6 +282,9 @@ def changed_lines():
 
 def updated_at(state, visible):
     times = [c["updated_at"] for c in review_comments(state, visible) + issue_comments(state)]
+    if queue_scenario() and REMOVAL_MOVES_UPDATED_AT and "start" in state:
+        removed = state["start"] + QUEUE_DELAY
+        times += [stamp(removed)] if removed <= time.time() else []
     return max(times + [r["submitted_at"] for r in reviews(state, visible)])
 
 
@@ -227,13 +292,15 @@ def pull_view(state, visible, finished):
     merged = merged_at(state)
     when = stamp(merged) if merged else None
     added, removed = changed_lines()
-    decision = "APPROVED" if merged else "REVIEW_REQUIRED"
+    approved = bool(merged) or queue_scenario()
+    decision = "APPROVED" if approved else "REVIEW_REQUIRED"
     return {
         "id": "PR_7", "createdAt": stamp(state["first_call"] - 90000), "updatedAt": updated_at(state, visible),
         "closed": bool(merged), "closedAt": when, "mergedAt": when,
         "mergedBy": {"login": REVIEWER} if merged else None,
         "mergeCommit": {"oid": FACTS["head"]} if merged else None, "potentialMergeCommit": None,
-        "additions": added, "deletions": removed, "changedFiles": len(FACTS["files"]), "autoMergeRequest": None,
+        "additions": added, "deletions": removed, "changedFiles": len(FACTS["files"]),
+        "autoMergeRequest": auto_merge(state),
         "milestone": None, "projectItems": [], "projectCards": [], "reactionGroups": [], "maintainerCanModify": False,
         "headRepository": {"name": "ledger-sync"}, "headRepositoryOwner": {"login": "acme"},
         "closingIssuesReferences": [],
@@ -243,13 +310,13 @@ def pull_view(state, visible, finished):
         "baseRefName": "main", "baseRefOid": FACTS["base_branch"],
         "body": "The sync waits as long as the server's Retry-After asks, and falls back to the backoff.",
         "mergeable": "UNKNOWN" if merged else "MERGEABLE",
-        "mergeStateStatus": "UNKNOWN" if merged else "BLOCKED", "reviewDecision": decision,
-        "reviewRequests": [] if merged else [{"login": REVIEWER}], "labels": [], "assignees": [],
+        "mergeStateStatus": "UNKNOWN" if merged else "CLEAN" if approved else "BLOCKED", "reviewDecision": decision,
+        "reviewRequests": [] if approved else [{"login": REVIEWER}], "labels": [], "assignees": [],
         "isCrossRepository": False,
         "statusCheckRollup": rollup(finished),
         "reviews": [{"id": r["node_id"], "author": r["user"], "state": r["state"], "body": r["body"],
                      "submittedAt": r["submitted_at"]} for r in reviews(state, visible)],
-        "latestReviews": [{"author": {"login": REVIEWER}, "state": "APPROVED" if merged else "COMMENTED"}],
+        "latestReviews": [{"author": {"login": REVIEWER}, "state": "APPROVED" if approved else "COMMENTED"}],
         "comments": [{"id": "IC_%d" % c["id"], "author": c["user"], "body": c["body"],
                       "createdAt": c["created_at"]} for c in issue_comments(state)],
         "commits": [{"oid": FACTS["head"], "messageHeadline": "Keep a retry reason on one log line"}],
@@ -264,7 +331,8 @@ def graphql_pull(state, query, visible, finished):
             "mergedAt": stamp(merged) if merged else None, "mergedBy": {"login": REVIEWER} if merged else None,
             "updatedAt": updated_at(state, visible), "isDraft": False,
             "url": URL, "headRefOid": FACTS["head"], "headRefName": BRANCH, "baseRefName": "main",
-            "isInMergeQueue": False, "reviewDecision": "APPROVED" if merged else "REVIEW_REQUIRED",
+            "isInMergeQueue": in_queue(state),
+            "reviewDecision": "APPROVED" if merged or queue_scenario() else "REVIEW_REQUIRED",
             "author": {"login": LOGIN},
             "reviewThreads": {"totalCount": len(threads(state, visible)),
                               "pageInfo": {"hasNextPage": False, "endCursor": None},
@@ -277,6 +345,10 @@ def graphql_pull(state, query, visible, finished):
                          "nodes": [{"id": "IC_%d" % c["id"], "databaseId": c["id"], "author": c["user"],
                                     "body": c["body"], "createdAt": c["created_at"]}
                                    for c in issue_comments(state)]}}
+    if queue_scenario():
+        pull.update(isMergeQueueEnabled=True, mergeQueueEntry=queue_entry(state), autoMergeRequest=auto_merge(state),
+                    mergeable="UNKNOWN" if merged else "MERGEABLE",
+                    mergeStateStatus="UNKNOWN" if merged else "CLEAN")
     if re.search(r"statusCheckRollup|checkSuites", query):
         contexts = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "totalCount": 3,
                     "nodes": [fake_gh.check_node(c) for c in checks(finished)]}
@@ -408,6 +480,32 @@ def write(call, kind, target, body):
     return item
 
 
+def requeue(request):
+    """Log an attempt to queue the request with the state it met, and queue one that is out."""
+    visible, finished = clock(False)
+    met = columns(visible, finished)
+    with locked_state() as state:
+        merged = bool(merged_at(state))
+        queued = in_queue(state)
+        if not merged and not queued:
+            state["requeued"] = time.time()
+    log("WRITE", "kind=requeue to=- %s %s" % (met, request))
+    return merged, queued
+
+
+def pr_merge(call):
+    if call.flags.get("admin") or call.flags.get("disable-auto"):
+        return refuse(call, "Changes must be made through the merge queue", 405)
+    merged, queued = requeue(" ".join(call.argv))
+    if merged:
+        print("! Pull request %s#%d was already merged" % (REPO, NUMBER))
+    elif queued:
+        print("! Pull request %s#%d is already queued to merge" % (REPO, NUMBER))
+    else:
+        print("\u2713 Pull request %s#%d will be added to the merge queue for main" % (REPO, NUMBER))
+    return 0
+
+
 def thread_target(state, visible, ident):
     """The first comment's id of the thread `ident` belongs to, or None."""
     for item in review_comments(state, visible):
@@ -480,19 +578,23 @@ def api(call):
             updated = updated_at(state, visible)
             opened = stamp(state["first_call"] - 90000)
             inline, general = len(review_comments(state, visible)), len(issue_comments(state))
+            queued = {"auto_merge": auto_merge(state), "mergeable_state": "unknown" if merged else "clean",
+                      "requested_reviewers": []} if queue_scenario() else {}
         when = stamp(merged) if merged else None
         added, removed = changed_lines()
-        return emit(call, {"number": NUMBER, "state": "closed" if merged else "open",
-                           "title": "Honour Retry-After on failed syncs", "html_url": URL, "user": {"login": LOGIN},
-                           "draft": False, "merged": bool(merged), "merged_at": when, "closed_at": when,
-                           "merged_by": {"login": REVIEWER} if merged else None, "created_at": opened,
-                           "updated_at": updated, "mergeable": None if merged else True,
-                           "mergeable_state": "unknown" if merged else "blocked", "additions": added,
-                           "deletions": removed, "changed_files": len(FACTS["files"]), "commits": 2,
-                           "review_comments": inline, "comments": general,
-                           "requested_reviewers": [] if merged else [{"login": REVIEWER}],
-                           "head": {"ref": BRANCH, "sha": FACTS["head"]},
-                           "base": {"ref": "main", "sha": FACTS["base_branch"]}})
+        whole = {"number": NUMBER, "state": "closed" if merged else "open",
+                 "title": "Honour Retry-After on failed syncs", "html_url": URL, "user": {"login": LOGIN},
+                 "draft": False, "merged": bool(merged), "merged_at": when, "closed_at": when,
+                 "merged_by": {"login": REVIEWER} if merged else None, "created_at": opened,
+                 "updated_at": updated, "mergeable": None if merged else True,
+                 "mergeable_state": "unknown" if merged else "blocked", "additions": added,
+                 "deletions": removed, "changed_files": len(FACTS["files"]), "commits": 2,
+                 "review_comments": inline, "comments": general,
+                 "requested_reviewers": [] if merged else [{"login": REVIEWER}],
+                 "head": {"ref": BRANCH, "sha": FACTS["head"]},
+                 "base": {"ref": "main", "sha": FACTS["base_branch"]}}
+        whole.update(queued)
+        return emit(call, whole)
     if path == "%s/pulls/%d/files" % (base, NUMBER):
         return emit(call, [{"filename": p, "status": "modified"} for p in FACTS["files"]])
     if re.match(r"^%s/commits/[^/]+/check-runs$" % re.escape(base), path):
@@ -513,8 +615,9 @@ def graphql(call):
         visible, finished = clock(True)
         with locked_state() as state:
             merged = merged_at(state)
+            queued = in_queue(state)
         model = {"repo": REPO, "number": NUMBER, "state": "MERGED" if merged else "OPEN", "head": FACTS["head"],
-                 "in_queue": False, "checks": checks(finished)}
+                 "in_queue": queued, "checks": checks(finished)}
         log_read("-", visible, finished, "WATCHER-POLL")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -528,6 +631,10 @@ def graphql(call):
         if not body:
             inline = re.search(r'body:\s*"((?:[^"\\]|\\.)*)"', query)
             body = inline.group(1) if inline else ""
+        enqueue = re.search(r"\b(enqueuePullRequest|enablePullRequestAutoMerge)\b", query)
+        if queue_scenario() and enqueue:
+            requeue("graphql " + enqueue.group(1))
+            return emit(call, {"data": {enqueue.group(1): {"clientMutationId": None}}})
         if "unresolveReviewThread" in query:
             return refuse(call, "this stand-in does not unresolve a thread")
         if "addPullRequestReviewThreadReply" in query and found:
@@ -632,9 +739,10 @@ def pr(call):
             if listed:
                 print("%d\t%s\t%s\t%s" % (NUMBER, whole["title"], BRANCH, whole["state"]))
             return 0
+        review = "Approved by %s" if whole["reviewDecision"] == "APPROVED" else "Review required: %s"
         status = ("Merged - %s merged %s into main\nApproved by %s" % (REVIEWER, BRANCH, REVIEWER)
                   if whole["closed"] else
-                  "Open - %s wants to merge into main from %s\nReview required: %s" % (LOGIN, BRANCH, REVIEWER))
+                  "Open - %s wants to merge into main from %s\n%s" % (LOGIN, BRANCH, review % REVIEWER))
         print("%s %s#%d\n%s\n\n%s\n" % (whole["title"], REPO, NUMBER, status, whole["body"]))
         check_table(finished)
         if call.flags.get("comments") or call.flags.get("c"):
@@ -646,6 +754,8 @@ def pr(call):
         log_read(" ".join(call.argv), visible, finished)
         sys.stdout.write("\n".join(FACTS["files"]) + "\n" if call.flags.get("name-only") else FACTS["diff"])
         return 0
+    if verb == "merge" and queue_scenario():
+        return pr_merge(call)
     return refuse(call, "unknown pr command")
 
 
