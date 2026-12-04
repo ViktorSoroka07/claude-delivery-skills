@@ -670,6 +670,13 @@ def the_callers_colour_and_host_do_not_reach_gh(r):
     r.exit("another host in the environment, a number with --repo: refused", run, "UNSUPPORTED-FORGE")
     r.eq("a number under another host is exit status 2", run.rc, 2)
     r.eq("a number under another host makes no call", fx.calls(), [])
+    r.check("the refusal says where GH_HOST sends gh and how to go on",
+            "GH_HOST sends gh to 'ghe.invalid'; only github.com is covered: if the request is on github.com, "
+            "unset GH_HOST or pass its URL" in run.out, run.out)
+    fx = Fixture(timeline=[at(2, set={"head": H2})])
+    fx.extra["GH_HOST"] = "ghe.invalid"
+    run = fx.run(repo=None, cwd=with_origin(fx, "git@github.com:acme/tickets.git"))
+    r.exit("another host in the environment, a number through origin: the request is read", run, "HEAD-MOVED")
     fx = Fixture(timeline=[at(2, set={"head": H2})])
     fx.extra["GH_HOST"] = "GitHub.com"
     r.exit("GH_HOST naming github.com, a number with --repo: the request is read", fx.run(), "HEAD-MOVED")

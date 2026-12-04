@@ -119,6 +119,12 @@ lock it.
 - **The reply script under another host.** It borrows this script's resolver,
   not the refusal above: a number with `--repo` is answered on github.com
   whatever `GH_HOST` says.
+- **A host held only in the client's configuration.** With `GH_HOST` unset
+  and `gh` set up for another host alone, a number with `--repo` is read from
+  github.com with no refusal. Where the request lives on that other host, the
+  watch reports on whatever github.com holds under the same repository name and
+  number. Telling the two apart needs the client's configuration, which the
+  script does not read.
 - **Another forge.** Only GitHub is read: `UNSUPPORTED-FORGE` for an origin
   elsewhere. Azure DevOps has no merge queue and reports checks through policy
   evaluations, and GitLab through pipelines; neither shares a read with the

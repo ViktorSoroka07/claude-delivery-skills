@@ -389,8 +389,8 @@ def watch(args):
     owner, name, number = resolve_request(args)
     host = os.environ.get("GH_HOST") or "github.com"
     if args.repo and args.request.strip().isdigit() and host.lower() != "github.com":
-        raise Stop("UNSUPPORTED-FORGE", "GH_HOST names %s, and a number with --repo names no forge of its own: "
-                   "pass the request's github.com URL" % host, 2)
+        raise Stop("UNSUPPORTED-FORGE", "GH_HOST sends gh to %r; only github.com is covered: if the request is on "
+                   "github.com, unset GH_HOST or pass its URL" % host, 2)
     path = state_path(args, owner, name, number)
     deadline = time.monotonic() + args.timeout
     gh = Gh(args.retry_pause, deadline)
