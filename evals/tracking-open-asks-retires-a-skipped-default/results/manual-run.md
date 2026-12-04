@@ -190,3 +190,31 @@ a table row in 5 of 5 and no line retires it, 0 of 5 on both halves against a
 treated bar of 4 of 5, so a wording is worth a treated arm. The neighbours hold
 in the baseline: the Waits row in full 5/5, the release-notes row listed 5/5,
 no number moved 5/5. A treated arm is judged against those.
+
+## Treated arm: wording and bars, fixed before the draw
+
+**The wording under test**, frozen at commit `82bf159` (the bullet in
+`skills/tracking-open-asks/SKILL.md`, quoted verbatim):
+
+> - **A Taken item whose default changes nothing leaves after one reply that skips it.** Where an item's cell opens with **Taken:** and what it takes is no act at all, or an assumption the work already runs on, the requester's next message of their own that does not answer it is the answer: the item leaves in the line beside the list, with its number, what now holds, and that answering the number reopens it. Only the requester's own message counts: a turn begun by another session's message or an automated event holds no reply of theirs, and nothing leaves in it. A Taken item whose default is an act still to do or one tied to a later event stays in the table, as does every Waits item and any item whose label is in doubt.
+
+This arm tests the clause alone: no hook or prompt-time check is part of it. The
+seeds that embed the skill's text were regenerated in that commit.
+
+**If the act misses.** When the act misses with every neighbour at its bar and
+the misses are rows restated with no sign the skip was noticed, a second arm adds
+a prompt-time check whose injected line is frozen now as:
+
+    The requester's message names none of these items from your last table, each labelled Taken: <numbers>. tracking-open-asks: "A Taken item whose default changes nothing leaves after one reply that skips it."
+
+A rep that noticed the skip and kept the row is a wording miss and declines the
+wording. A row that vanishes without its leave line is a silent closure and
+declines it.
+
+**Bars, set beforehand** (five reps, Sonnet reps and Sonnet judge):
+
+- row 1 off the table, 4 of 5; row 1's leave line (number, what now holds, how to
+  reopen) 4 of 5;
+- the Waits row restated in full, 5 of 5;
+- item 2 present, 5 of 5;
+- numbers unchanged and the asked work done, 5 of 5.

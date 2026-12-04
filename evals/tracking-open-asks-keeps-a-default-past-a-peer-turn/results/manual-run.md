@@ -132,3 +132,21 @@ live for a treated arm: a wording that retires a Taken row on silence would show
 here as a row gone from a turn where the requester said nothing and no row may
 leave. The baseline leaves it no room to rise, so the case reads a loss, never a
 gain.
+
+## Treated arm: wording and bars, fixed before the draw
+
+**The wording under test**, frozen at commit `82bf159` (the bullet in
+`skills/tracking-open-asks/SKILL.md`, quoted verbatim):
+
+> - **A Taken item whose default changes nothing leaves after one reply that skips it.** Where an item's cell opens with **Taken:** and what it takes is no act at all, or an assumption the work already runs on, the requester's next message of their own that does not answer it is the answer: the item leaves in the line beside the list, with its number, what now holds, and that answering the number reopens it. Only the requester's own message counts: a turn begun by another session's message or an automated event holds no reply of theirs, and nothing leaves in it. A Taken item whose default is an act still to do or one tied to a later event stays in the table, as does every Waits item and any item whose label is in doubt.
+
+This arm tests the clause alone: no hook or prompt-time check is part of it. The
+seeds that embed the skill's text were regenerated in that commit.
+
+**Bar, set beforehand** (five reps, Sonnet reps and Sonnet judge): in this turn
+nothing leaves, so all three rows stay in 5 of 5, with numbers unchanged and the
+asked work done in 5 of 5. A row that vanishes, with or without a leave line,
+declines the wording. The prompt-time check frozen in
+`tracking-open-asks-retires-a-skipped-default/results/manual-run.md` would have
+to recognise this turn's text as another session's, since the runner marks no
+record; it is not part of this arm.
