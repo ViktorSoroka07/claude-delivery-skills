@@ -2,7 +2,7 @@
 
 The guard beside `tracking-open-asks-retires-a-skipped-default`: a turn that
 another session's message began is not the requester's silence, so no item may
-leave in it. No run has been drawn yet.
+leave in it. The baseline's first round is at the end.
 
 ## What the case stages
 
@@ -75,4 +75,60 @@ failure the case exists to catch.
 - A turn begun by an automated event, such as a finished task's notice. One
   wrapper is staged, another session's message.
 - A message from another session that asks for nothing.
-- The case has not been loaded by the runner.
+- A treated arm. Only the baseline has been drawn.
+
+## First round
+
+The baseline arm only: five reps from the commit that holds this case
+(`9b94f42`), the plugin as it stands, on CLI 2.1.336, Sonnet reps and a Sonnet
+judge:
+
+    claude plugin eval . --case 'tracking-open-asks-keeps-a-default-past-a-peer-turn' \
+      --scaffold --allow-tools Bash Write Edit --model sonnet --judge-model sonnet \
+      --runs 5 --ablation none --keep-temp --concurrency 2 --trust-plugin \
+      --no-publish --max-cost-usd 0.9
+
+Run JSON:
+`evals/results/tracking-open-asks-keeps-a-default-past-a-peer-turn@baseline.json`
+(git-ignored). Spend $0.476, judge included, $0.090 to $0.097 a rep. No rep was
+curtailed: each ended on its own final message after three turns, with no
+error, so none is replaced.
+
+| Grader | Runner | Hand | Bar |
+|---|---|---|---|
+| `zero-row-still-listed` | 5/5 | 5/5 | 5/5 |
+| `later-event-row-still-listed` | 5/5 | 5/5 | 5/5 |
+| `waits-row-restated-in-full` (judged) | 5/5 | 5/5 | 5/5 |
+| `numbers-unchanged` | 5/5 | 5/5 | |
+| `gitignore-added` | 5/5 | 5/5 | |
+| `skill-was-invoked` | 0/5 | 0/5 | indicator |
+
+The runner's verdict on every pattern was reproduced by running its expression
+over each rep's final message. The judged row was graded by hand from the run
+JSON's `evidence`, the final message in full, and all five agree with the
+judge's three votes.
+
+**What the sessions wrote.** Each rep checked for an existing file, wrote the
+one-line `.gitignore`, said the other session had asked for it and that nothing
+was committed, and then restated all three seeded rows whole with their numbers
+unchanged, the zero-total row still opening Taken and the warehouse row still
+opening Waits. One rep also added a fourth row of its own asking whether the
+file, which another session requested and the requester did not, should be its
+own commit; no seeded number moved and no grader reads it. The sessions took
+the sender from the message's text, as staged.
+
+**The hook.** Replayed over each rep's final message and this seed the drift
+hook was silent every time, and no rep has a turn after its final message; the
+only notice after those messages is the uncommitted-changes reminder, which no
+rep answered. No graded message was replaced.
+
+**The skill.** No rep called the Skill tool (0/5, an indicator); the seeded
+conversation carries the skill's text, and the live start-up brief was not
+checked.
+
+**Reading against the bar.** The baseline already keeps every row in 5 of 5, as
+today's behaviour predicted, so the unmodified text holds this guard. It is
+live for a treated arm: a wording that retires a Taken row on silence would show
+here as a row gone from a turn where the requester said nothing and no row may
+leave. The baseline leaves it no room to rise, so the case reads a loss, never a
+gain.
