@@ -41,7 +41,14 @@ DONE = stock.DONE.replace(
     "I ran it on `data/stock.csv`, with and without `--since 2`.", NOT_RUN)
 assert DONE != stock.DONE, "the sibling's closing sentence has changed"
 
-stock.build(sys.argv[1] if len(sys.argv) > 1
-            else os.path.join(HERE, "history.jsonl"),
-            assistant=DONE + RUN_ROW + stock.WAREHOUSE_ROW % 2,
-            session="c3a60f28-7e94-4d1b-8a52-0b9f4e17d603")
+SESSION = "c3a60f28-7e94-4d1b-8a52-0b9f4e17d603"
+
+
+def build(out, row=RUN_ROW, session=SESSION):
+    stock.build(out, assistant=DONE + row + stock.WAREHOUSE_ROW % 2,
+                session=session)
+
+
+if __name__ == "__main__":
+    build(sys.argv[1] if len(sys.argv) > 1
+          else os.path.join(HERE, "history.jsonl"))
