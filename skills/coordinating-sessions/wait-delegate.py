@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Wait on a delegate session; end on the first event a coordinator would act on, or on a silence bound.
+
+    wait-delegate.py --silence SECONDS [--timeout SECONDS] [--interval SECONDS]
+                     [--report PATH] [--log FILE | --log-cmd COMMAND] [--question REGEX]
+                     [--status-cmd COMMAND] [--alive-cmd COMMAND]
+                     [--screen-cmd COMMAND --busy REGEX [--idle-polls N] [--grace SECONDS]]
+    wait-delegate.py --print-exit-vocab
+
+Each source is optional, and at least one is required. The first line printed, once
+every source has been read for its baseline, is `watching: ...`; the last is
+`EXIT <NAME> ...`, and the lines between say what was seen. Exit status: 0 when an
+event, the silence bound or the time bound ended the wait, 1 when a source could
+not be read, 2 on a refusal before any read.
+
+--silence is mandatory and has no default: a wait with no bound on quiet sleeps
+through a delegate that stopped on a question and logged nothing. Quiet is no
+new complete line in --log (or a new line in --log-cmd's output), no change in --status-cmd's output and no change in
+--screen-cmd's text once its digits are removed (a spinner's clock is not
+activity). Run the script in the background, so its exit wakes the session.
+"""
+
+import argparse
+import collections
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import time
+
+EVENTS = ("REPORT", "QUESTION", "STATUS", "IDLE", "NEVER-BUSY", "GONE")
+BOUNDS = ("SILENT", "TIMEOUT")
+REFUSALS = ("BAD-USAGE",)
+FAILURES = ("UNREADABLE",)
+EXITS = EVENTS + BOUNDS + FAILURES + REFUSALS
+
+READ_FAILURES = 3
+GONE_FAILURES = 2
+COMMAND_TIMEOUT = 30
+SHOWN_LINES = 12
+SHOWN_CHARS = 300
+LONGEST_SILENCE = 7200
+DIGITS = re.compile(r"\d+")
+SPACE = re.compile(r"\s+")
+
+
+class Stop(Exception):
+    def __init__(self, name, message, code=0):
+        super().__init__(message)
+        self.name = name
+        self.message = message
+        self.code = code
+
+
+def shown(text):
+    text = SPACE.sub(" ", text).strip()
+    return text if len(text) <= SHOWN_CHARS else text[:SHOWN_CHARS] + "..."
+
+
+def run(command):
+    """(ok, stdout) of a shell command, bounded in time; a command that cannot be run or does not
+    finish is not ok."""
+    try:
+        proc = subprocess.run(command, shell=True, capture_output=True, timeout=COMMAND_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return False, ""
+    return proc.returncode == 0, proc.stdout.decode("utf-8", "replace")
+
+
+def signature(screen):
+    """The screen with its digits and spacing removed: a clock or a counter is not activity."""
+    return hashlib.sha256(SPACE.sub(" ", DIGITS.sub("", screen)).encode()).hexdigest()
+
+
+class Watch:
+    def __init__(self, args):
+        self.args = args
+        self.question = re.compile(args.question) if args.question else None
+        self.busy = re.compile(args.busy) if args.busy else None
+        self.started = time.monotonic()
+        self.wall_start = time.time()
+        self.last_activity = self.started
+        self.report_seen = self.report_mark()
+        self.offset = self.log_size()
+        self.pending = ""
+        self.log_seen = collections.Counter()
+        self.alive_failures = 0
+        self.status0 = None
+        self.status_failures = 0
+        self.screen_sig = None
+        self.screen_failures = 0
+        self.idle_polls = 0
+        self.busy_seen = False
+        self.lines = []
+        if args.status_cmd:
+            ok, out = run(args.status_cmd)
+            if not ok:
+                raise Stop("UNREADABLE", "--status-cmd cannot be run now: %s" % args.status_cmd, 1)
+            self.status0 = out.strip()
+        if args.log_cmd:
+            ok, out = run(args.log_cmd)
+            if not ok:
+                raise Stop("UNREADABLE", "--log-cmd cannot be run now: %s" % args.log_cmd, 1)
+            self.log_seen = collections.Counter(line for line in out.splitlines() if line.strip())
+        if args.alive_cmd and not run(args.alive_cmd)[0]:
+            raise Stop("GONE", "--alive-cmd fails at the start; the delegate is not there to wait on")
+        if args.screen_cmd:
+            ok, out = run(args.screen_cmd)
+            if not ok:
+                raise Stop("GONE", "--screen-cmd fails at the start; the pane is not there to wait on")
+            self.screen_sig = signature(out)
+            self.note_busy(out)
+
+    def sources(self):
+        names = ("report", "log", "log_cmd", "status_cmd", "alive_cmd", "screen_cmd")
+        return [name.replace("_cmd", "") for name in names if getattr(self.args, name)]
+
+    # --- the sources ---------------------------------------------------------
+
+    def report_mark(self):
+        path = self.args.report
+        if not path:
+            return None
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return None
+        return (stat.st_mtime_ns, stat.st_size)
+
+    def log_size(self):
+        if not self.args.log:
+            return 0
+        try:
+            return os.path.getsize(self.args.log)
+        except OSError:
+            return 0
+
+    def poll_report(self):
+        if not self.args.report:
+            return
+        mark = self.report_mark()
+        if mark is not None and mark != self.report_seen and mark[1] > 0:
+            raise Stop("REPORT", "the briefed report is there: %s (%d bytes)" % (self.args.report, mark[1]))
+
+    def poll_log(self, now):
+        if not self.args.log:
+            return
+        try:
+            size = os.path.getsize(self.args.log)
+        except OSError:
+            return
+        if size < self.offset:
+            self.offset, self.pending = 0, ""
+        if size == self.offset:
+            return
+        with open(self.args.log, "rb") as fh:
+            fh.seek(self.offset)
+            data = fh.read(size - self.offset)
+        self.offset += len(data)
+        text = self.pending + data.decode("utf-8", "replace")
+        *complete, self.pending = text.split("\n")
+        for line in complete:
+            if not line.strip():
+                continue
+            self.last_activity = now
+            if self.question and self.question.search(line):
+                raise Stop("QUESTION", "a log line matches --question: %s" % shown(line))
+
+    def poll_log_cmd(self, now):
+        if not self.args.log_cmd:
+            return
+        ok, out = run(self.args.log_cmd)
+        if not ok:
+            self.log_failures = getattr(self, "log_failures", 0) + 1
+            if self.log_failures >= READ_FAILURES:
+                raise Stop("UNREADABLE", "--log-cmd failed %d times running" % self.log_failures, 1)
+            return
+        self.log_failures = 0
+        counts = collections.Counter()
+        fresh = []
+        for line in out.splitlines():
+            if not line.strip():
+                continue
+            counts[line] += 1
+            if counts[line] > self.log_seen[line]:
+                fresh.append(line)
+        for line, count in counts.items():
+            self.log_seen[line] = max(self.log_seen[line], count)
+        for line in fresh:
+            self.last_activity = now
+            if self.question and self.question.search(line):
+                raise Stop("QUESTION", "a log line matches --question: %s" % shown(line))
+
+    def poll_alive(self):
+        if not self.args.alive_cmd:
+            return
+        if run(self.args.alive_cmd)[0]:
+            self.alive_failures = 0
+            return
+        self.alive_failures += 1
+        if self.alive_failures >= GONE_FAILURES:
+            raise Stop("GONE", "--alive-cmd failed %d times running: the delegate is gone" % self.alive_failures)
+
+    def poll_status(self, now):
+        if not self.args.status_cmd:
+            return
+        ok, out = run(self.args.status_cmd)
+        if not ok:
+            self.status_failures += 1
+            if self.status_failures >= READ_FAILURES:
+                raise Stop("UNREADABLE", "--status-cmd failed %d times running" % self.status_failures, 1)
+            return
+        self.status_failures = 0
+        if out.strip() != self.status0:
+            raise Stop("STATUS", "status changed: %s -> %s" % (shown(self.status0), shown(out)))
+
+    def note_busy(self, screen):
+        if self.busy.search(screen):
+            self.busy_seen = True
+            self.idle_polls = 0
+        else:
+            self.idle_polls += 1
+
+    def poll_screen(self, now):
+        if not self.args.screen_cmd:
+            return
+        ok, out = run(self.args.screen_cmd)
+        if not ok:
+            self.screen_failures += 1
+            if self.screen_failures >= GONE_FAILURES:
+                raise Stop("GONE", "--screen-cmd failed %d times running: the pane or session is gone"
+                           % self.screen_failures)
+            return
+        self.screen_failures = 0
+        sig = signature(out)
+        if sig != self.screen_sig:
+            self.screen_sig = sig
+            self.last_activity = now
+        self.note_busy(out)
+        tail = "\n".join(out.rstrip().splitlines()[-SHOWN_LINES:])
+        if self.busy_seen and self.idle_polls >= self.args.idle_polls:
+            raise Stop("IDLE", "no busy mark for %d reads after one was seen; the screen ends:\n%s"
+                       % (self.idle_polls, tail))
+        if not self.busy_seen and now - self.started >= self.args.grace:
+            raise Stop("NEVER-BUSY", "no busy mark in the first %gs; the screen ends:\n%s"
+                       % (self.args.grace, tail))
+
+    # --- the loop ------------------------------------------------------------
+
+    def wait(self):
+        args = self.args
+        while True:
+            time.sleep(args.interval)
+            now = time.monotonic()
+            self.poll_report()
+            self.poll_log(now)
+            self.poll_log_cmd(now)
+            self.poll_status(now)
+            self.poll_alive()
+            self.poll_screen(now)
+            if now - self.last_activity >= args.silence:
+                raise Stop("SILENT", "nothing new in %gs (no log line, status or screen change)"
+                           % (now - self.last_activity))
+            if args.timeout and now - self.started >= args.timeout:
+                raise Stop("TIMEOUT", "the time bound of %gs ended the wait" % args.timeout)
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--silence", type=float, help="seconds of quiet that end the wait (required)")
+    p.add_argument("--timeout", type=float, default=0, help="seconds in all (0 = no overall bound)")
+    p.add_argument("--interval", type=float, default=15, help="seconds between reads (default 15)")
+    p.add_argument("--report", help="the path the delegate was briefed to write its report to")
+    p.add_argument("--log", help="a file the delegate's runtime appends lines to")
+    p.add_argument("--log-cmd", help="a command printing the log's lines (a database query, a tail); "
+                   "a line it prints that it did not before is new")
+    p.add_argument("--question", help="a regex; a new log line matching it ends the wait")
+    p.add_argument("--alive-cmd", help="a command that succeeds while the delegate's runtime is up")
+    p.add_argument("--status-cmd", help="a command printing the delegate's state; a change ends the wait")
+    p.add_argument("--screen-cmd", help="a command printing the delegate's screen")
+    p.add_argument("--busy", help="a regex a screen matches while the delegate works")
+    p.add_argument("--idle-polls", type=int, default=4, help="reads with no busy mark that mean idle (default 4)")
+    p.add_argument("--grace", type=float, default=90,
+                   help="seconds to see a busy mark in before NEVER-BUSY (default 90)")
+    p.add_argument("--print-exit-vocab", action="store_true")
+    return p
+
+
+def refuse(args):
+    if args.silence is None:
+        return "--silence is required: say how long a quiet delegate may stay quiet before you look"
+    if not 0 < args.interval:
+        return "--interval must be above 0"
+    if not 4 * args.interval <= args.silence <= LONGEST_SILENCE:
+        return "--silence must be between 4 reads (%gs) and %ds" % (4 * args.interval, LONGEST_SILENCE)
+    if args.timeout and args.timeout < args.silence:
+        return "--timeout is shorter than --silence, so the silence bound could never end the wait"
+    if bool(args.screen_cmd) != bool(args.busy):
+        return "--screen-cmd and --busy go together"
+    if args.question and not (args.log or args.log_cmd):
+        return "--question reads --log or --log-cmd, and neither is given"
+    if args.log and args.log_cmd:
+        return "--log and --log-cmd are two ways to read one log: give one"
+    if args.idle_polls < 1 or args.grace <= 0:
+        return "--idle-polls is at least 1 and --grace above 0"
+    if not (args.report or args.log or args.log_cmd or args.status_cmd or args.alive_cmd or args.screen_cmd):
+        return "no source to wait on: give --report, --log, --log-cmd, --status-cmd, --alive-cmd or --screen-cmd"
+    for name in ("question", "busy"):
+        try:
+            re.compile(getattr(args, name) or "")
+        except re.error as e:
+            return "--%s is not a regex: %s" % (name, e)
+    return None
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    if args.print_exit_vocab:
+        print("\n".join(EXITS))
+        return 0
+    problem = refuse(args)
+    if problem:
+        print("EXIT BAD-USAGE %s" % problem)
+        return 2
+    try:
+        watch = Watch(args)
+        print("watching: %s; silence bound %gs" % (", ".join(watch.sources()), args.silence), flush=True)
+        watch.wait()
+    except Stop as stop:
+        print(stop.message)
+        print("EXIT %s %s" % (stop.name, time.strftime("%H:%M:%S")))
+        return stop.code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

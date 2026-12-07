@@ -77,6 +77,14 @@ jobs:
         timeout-minutes: 15
         run: python3 skills/addressing-review-feedback/test_reply_thread.py
 
+      # The wait script's fixtures read files and run `cat` and `echo` as the
+      # commands it waits on, which Windows lacks. The suite times things, so a
+      # failed row is run again alone before it is believed.
+      - name: coordinating-sessions wait suite
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
+        run: python3 skills/coordinating-sessions/test_wait_delegate.py
+
       # .leakwords.local never leaves the author's machine, so CI can check
       # only the committed shape patterns. The local pre-push scan, with the
       # full wordlist, remains the real gate.

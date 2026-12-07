@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Fixture suite for wait-delegate.py: one fixture per exit, each played as a timeline.
+
+    python3 test_wait_delegate.py           # every test, and the vocabulary check
+    python3 test_wait_delegate.py NAME ...  # the named tests only ("vocabulary" names the check)
+
+A fixture is a simulated delegate: files for its log, its screen, its state and its
+report, and a timeline of (seconds, action) pairs a thread plays against them while
+the script waits. The rows are shapes of waits recorded in kept coordinator sessions,
+each named for the failure it would have been: a question that only ever reached a
+log, a report written where nobody looked, a pane that went idle unseen. The suite
+times things, so a row that fails under machine load is run again alone before it is
+believed.
+
+Prints one PASS or FAIL line per assertion. $WAIT_DELEGATE_SCRIPT names the copy of
+the script to test.
+"""
+
+import concurrent.futures
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get("WAIT_DELEGATE_SCRIPT") or os.path.join(HERE, "wait-delegate.py")
+
+EXPECTED_EXITS = [
+    "REPORT", "QUESTION", "STATUS", "IDLE", "NEVER-BUSY", "GONE", "SILENT", "TIMEOUT",
+    "UNREADABLE", "BAD-USAGE",
+]
+INTERVAL = "0.1"
+CREATED = []
+WORKING = "* Working (esc to interrupt)"
+INPUT_BOX = "> "
+
+
+def write(path, text, mode="w"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, mode, encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+class Results:
+    def __init__(self, name):
+        self.name = name
+        self.rows = []
+        self.covered = set()
+
+    def check(self, label, ok, detail=""):
+        self.rows.append((label, bool(ok), detail))
+
+    def eq(self, label, got, want):
+        self.rows.append((label, got == want, "got %r, wanted %r" % (got, want)))
+
+    def exit(self, label, run, name, code=0):
+        self.covered.add(name)
+        self.check(label, run.exit == name and run.rc == code,
+                   "exit %r status %r\n%s%s" % (run.exit, run.rc, run.out, run.err))
+
+
+class Child:
+    """A delegate on disk, moved by a timeline while the script waits on it."""
+
+    def __init__(self):
+        self.root = tempfile.mkdtemp(prefix="wait-delegate-test-")
+        CREATED.append(self.root)
+        self.log = os.path.join(self.root, "task.log")
+        self.screen = os.path.join(self.root, "screen.txt")
+        self.status = os.path.join(self.root, "status.txt")
+        self.report = os.path.join(self.root, "briefed", "report.md")
+        self.reads = os.path.join(self.root, "reads.txt")
+        self.timeline = []
+
+    def at(self, seconds, action):
+        """Play `action` that many seconds after the script has read its baselines; at 0, it is the
+        state the script starts from."""
+        if seconds <= 0:
+            action()
+        else:
+            self.timeline.append((seconds, action))
+        return self
+
+    def append_log(self, seconds, text):
+        return self.at(seconds, lambda: write(self.log, text, "a"))
+
+    def show(self, seconds, text):
+        return self.at(seconds, lambda: write(self.screen, text))
+
+    def set_status(self, seconds, text):
+        return self.at(seconds, lambda: write(self.status, text))
+
+    def drop_screen(self, seconds):
+        return self.at(seconds, lambda: os.remove(self.screen))
+
+    def screen_cmd(self):
+        return "echo x >> '%s'; cat '%s'" % (self.reads, self.screen)
+
+    def status_cmd(self):
+        return "cat '%s'" % self.status
+
+    def run(self, *args, patience=25):
+        """Start the script, play the timeline from the moment it reports its baselines read (a start
+        slowed by machine load would otherwise move the timeline past the events), and collect it. The
+        error stream joins the output: a reader that took the first line holds the rest of the pipe's
+        buffer, which a second pipe's collector would not see."""
+        proc = subprocess.Popen([sys.executable, SCRIPT, "--interval", INTERVAL] + list(args),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        watchdog = threading.Timer(patience, proc.kill)
+        watchdog.start()
+        first = proc.stdout.readline()
+        start = time.monotonic()
+        stop = threading.Event()
+
+        def play():
+            for seconds, action in sorted(self.timeline, key=lambda pair: pair[0]):
+                if stop.wait(max(0, start + seconds - time.monotonic())):
+                    return
+                action()
+
+        player = threading.Thread(target=play)
+        player.start()
+        try:
+            rest = proc.stdout.read()
+            proc.wait()
+        finally:
+            watchdog.cancel()
+            stop.set()
+            player.join()
+        return Run(first + rest, b"", proc.returncode, time.monotonic() - start)
+
+
+class Run:
+    def __init__(self, out, err, rc, elapsed):
+        self.out = out.decode("utf-8", "replace")
+        self.err = err.decode("utf-8", "replace")
+        self.rc = rc
+        self.elapsed = elapsed
+        lines = [line for line in self.out.splitlines() if line.strip()]
+        self.last = lines[-1] if lines else ""
+        self.exit = self.last.split()[1] if self.last.startswith("EXIT ") else None
+
+
+TESTS = []
+
+
+def test(fn):
+    TESTS.append(fn)
+    return fn
+
+
+def run_test(fn):
+    results = Results(fn.__name__)
+    try:
+        fn(results)
+    except Exception as e:  # a fixture that cannot run is a failed row, not a crashed suite
+        results.check("the fixture ran", False, "%s: %s" % (type(e).__name__, e))
+    return results
+
+
+# --- the events ----------------------------------------------------------------
+
+
+@test
+def a_question_that_only_reached_the_log(r):
+    # A delegated task's question to a person is kept only as a line in its log; its state and
+    # waiting fields stay as they were, so a wait on those two never sees it.
+    c = Child()
+    c.set_status(0, "in-progress|")
+    c.append_log(0.0, "[work] reading the plan\n")
+    c.append_log(0.4, "[approval] waiting for the person: pick a or b\n")
+    run = c.run("--silence", "30", "--log", c.log, "--question", "waiting for the person",
+                "--status-cmd", c.status_cmd())
+    r.exit("a new log line matching the question ends the wait", run, "QUESTION")
+    r.check("the line itself is in the output", "pick a or b" in run.out, run.out)
+    r.check("the state fields never moved, and the wait did not need them", "status changed" not in run.out)
+    c = Child()
+    write(c.log, "[approval] waiting for the person: an old question\n")
+    c.append_log(0.4, "[work] carrying on\n")
+    c.set_status(0, "in-progress|")
+    run = c.run("--silence", "1.2", "--log", c.log, "--question", "waiting for the person",
+                "--status-cmd", c.status_cmd())
+    r.exit("a question already in the log at the start is not a new one", run, "SILENT")
+
+
+@test
+def a_question_in_a_query_of_the_log(r):
+    # The same question, kept as a row of a table that a query prints. A row that was there at the
+    # start is not new; the same row printed twice is two lines, and the second is.
+    c = Child()
+    write(c.log, "[work] started\n[approval] waiting for the person: an old question\n")
+    c.append_log(0.4, "[work] reading\n")
+    c.append_log(0.8, "[approval] waiting for the person: a new question\n")
+    run = c.run("--silence", "30", "--log-cmd", "cat '%s'" % c.log, "--question", "waiting for the person")
+    r.exit("a new row matching the question ends the wait", run, "QUESTION")
+    r.check("it is the new one, not the old one", "a new question" in run.out and "an old question" not in run.out,
+            run.out)
+    c = Child()
+    write(c.log, "[approval] waiting for the person: same words\n")
+    c.append_log(0.5, "[approval] waiting for the person: same words\n")
+    run = c.run("--silence", "30", "--log-cmd", "cat '%s'" % c.log, "--question", "waiting for the person")
+    r.exit("a row repeated word for word is new again", run, "QUESTION")
+    c = Child()
+    write(c.log, "a\n")
+    c.at(0.3, lambda: os.remove(c.log))
+    run = c.run("--silence", "30", "--log-cmd", "cat '%s'" % c.log)
+    r.exit("a query that starts failing is unreadable after three reads", run, "UNREADABLE", 1)
+
+
+@test
+def a_line_written_in_two_pieces_counts_once_complete(r):
+    c = Child()
+    c.append_log(0.3, "[approval] waiting for ")
+    c.append_log(0.9, "the person: which?\n")
+    run = c.run("--silence", "30", "--log", c.log, "--question", "waiting for the person")
+    r.exit("a question is matched when its line is complete", run, "QUESTION")
+    r.check("the whole line is reported", "waiting for the person: which?" in run.out, run.out)
+    r.check("and not before its newline", run.elapsed >= 0.8, run.elapsed)
+
+
+@test
+def a_status_change(r):
+    c = Child()
+    c.set_status(0, "in-progress")
+    c.set_status(0.5, "review")
+    run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
+    r.exit("a change in the status command's output ends the wait", run, "STATUS")
+    r.check("it names both states", "in-progress -> review" in run.out, run.out)
+
+
+@test
+def the_briefed_report(r):
+    c = Child()
+    c.at(0.5, lambda: write(c.report, ""))
+    c.at(1.0, lambda: write(c.report, "done: head abc, verified, window 40%\n"))
+    run = c.run("--silence", "30", "--report", c.report)
+    r.exit("a non-empty report at the briefed path ends the wait", run, "REPORT")
+    r.check("an empty file there did not", run.elapsed >= 0.9, run.elapsed)
+    c = Child()
+    write(c.report, "last round's report\n")
+    c.at(0.5, lambda: write(c.report, "this round's report, longer\n"))
+    run = c.run("--silence", "30", "--report", c.report)
+    r.exit("a report from an earlier round does not count until it changes", run, "REPORT")
+    r.check("and it ended on the change", run.elapsed >= 0.4, run.elapsed)
+
+
+@test
+def a_pane_that_went_idle(r):
+    # A finished pane, or one stopped on a question, shows no working line and the input box; the
+    # mark is on the screen for as long as nobody answers.
+    c = Child()
+    c.show(0, WORKING + "\n" + INPUT_BOX + "\n")
+    c.show(0.6, "Waiting on your answer: which branch?\n" + INPUT_BOX + "\n")
+    run = c.run("--silence", "30", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--idle-polls", "3")
+    r.exit("a screen that stops showing the working mark ends the wait", run, "IDLE")
+    r.check("the end of the screen is in the output", "which branch?" in run.out, run.out)
+    r.check("it took the reads it was told to", run.elapsed >= 0.8, run.elapsed)
+    c = Child()
+    c.show(0, WORKING + "\n")
+    c.show(0.5, "thinking\n")
+    c.show(0.65, WORKING + "\n")
+    c.show(1.0, "thinking\n")
+    c.show(1.15, WORKING + "\n")
+    c.show(2.5, "done\n")
+    run = c.run("--silence", "30", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--idle-polls", "4")
+    r.exit("a working mark that comes back before the reads are up is not idle", run, "IDLE")
+    r.check("the wait went past the dip", run.elapsed >= 2.5, run.elapsed)
+
+
+@test
+def a_ruling_the_pane_never_picked_up(r):
+    # A ruling typed into a pane that was already idle: an idle read at the start is the baseline,
+    # not an end, and a pane that never starts working is its own event.
+    c = Child()
+    c.show(0, "idle\n" + INPUT_BOX + "\n")
+    run = c.run("--silence", "30", "--grace", "0.6", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc")
+    r.exit("a pane idle from the start and never busy is NEVER-BUSY, after the grace", run, "NEVER-BUSY")
+    r.check("not at once", run.elapsed >= 0.5, run.elapsed)
+    c = Child()
+    c.show(0, "idle\n")
+    c.show(0.4, WORKING + "\n")
+    c.show(1.0, "idle again\n")
+    run = c.run("--silence", "30", "--grace", "30", "--idle-polls", "3", "--screen-cmd", c.screen_cmd(),
+                "--busy", r"Working \(esc")
+    r.exit("a pane that starts, works and stops is IDLE", run, "IDLE")
+
+
+@test
+def a_runtime_that_stopped(r):
+    # A delegate's server stopped listening while its task row still read as running.
+    c = Child()
+    alive = os.path.join(c.root, "alive")
+    write(alive, "")
+    c.set_status(0, "in-progress")
+    c.at(0.5, lambda: os.remove(alive))
+    run = c.run("--silence", "30", "--status-cmd", c.status_cmd(), "--alive-cmd", "test -e '%s'" % alive)
+    r.exit("an alive command that stops succeeding ends the wait", run, "GONE")
+    c = Child()
+    run = c.run("--silence", "30", "--alive-cmd", "test -e '%s'" % os.path.join(c.root, "never"))
+    r.exit("a runtime that is not up at the start is gone at once", run, "GONE")
+
+
+@test
+def a_pane_that_closed(r):
+    c = Child()
+    c.show(0, WORKING + "\n")
+    c.drop_screen(0.5)
+    run = c.run("--silence", "30", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc")
+    r.exit("a screen command that stops answering means the pane is gone", run, "GONE")
+    c = Child()
+    run = c.run("--silence", "30", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc")
+    r.exit("a pane that is not there at the start is gone at once", run, "GONE")
+    r.check("with no waiting for the silence bound", run.elapsed < 5, run.elapsed)
+
+
+# --- the bounds ----------------------------------------------------------------
+
+
+@test
+def silence_is_quiet_not_slowness(r):
+    # A wait with only the finished state to end it sleeps through a delegate that stopped logging;
+    # quiet is measured from the last line, and the bound is the caller's to choose.
+    c = Child()
+    c.append_log(0.0, "a\n")
+    c.append_log(0.5, "b\n")
+    run = c.run("--silence", "1.2", "--log", c.log)
+    r.exit("no new log line for the silence bound ends the wait", run, "SILENT")
+    r.check("measured from the last line, not from the start", run.elapsed >= 1.6, run.elapsed)
+    c = Child()
+    for i in range(1, 11):
+        c.append_log(0.4 * i, "line %d\n" % i)
+    run = c.run("--silence", "1.0", "--log", c.log, "--timeout", "3.2")
+    r.exit("a delegate that keeps logging does not end it", run, "TIMEOUT")
+
+
+@test
+def a_ticking_clock_is_not_activity(r):
+    c = Child()
+    c.show(0, WORKING + " 0m 0s\n")
+    for i in range(1, 30):
+        c.show(0.1 * i, "%s %dm %ds\n" % (WORKING, i // 60, i))
+    run = c.run("--silence", "1.2", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--timeout", "6")
+    r.exit("a screen whose digits alone change counts as quiet", run, "SILENT")
+    c = Child()
+    c.show(0, WORKING + "\n")
+    for i in range(1, 8):
+        c.show(0.4 * i, WORKING + "\nreading file %s\n" % ("x" * i))
+    run = c.run("--silence", "1.0", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--timeout", "3.0")
+    r.exit("a screen whose words change is activity", run, "TIMEOUT")
+
+
+@test
+def the_overall_bound(r):
+    c = Child()
+    for i in range(1, 12):
+        c.append_log(0.25 * i, "line %d\n" % i)
+    run = c.run("--silence", "1.0", "--timeout", "2.0", "--log", c.log)
+    r.exit("a delegate that keeps logging is ended by the overall bound", run, "TIMEOUT")
+    r.check("which is not early", run.elapsed >= 1.9, run.elapsed)
+
+
+@test
+def an_unreadable_source(r):
+    c = Child()
+    run = c.run("--silence", "30", "--status-cmd", "exit 1")
+    r.exit("a status command that fails at the start is unreadable", run, "UNREADABLE", 1)
+    c = Child()
+    c.set_status(0, "ok")
+    c.at(0.4, lambda: os.remove(c.status))
+    run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
+    r.exit("a status command that starts failing is unreadable after three reads", run, "UNREADABLE", 1)
+
+
+# --- the refusals --------------------------------------------------------------
+
+
+@test
+def arguments_are_checked_before_the_first_read(r):
+    c = Child()
+    write(c.screen, WORKING)
+    cases = [
+        ("no silence bound", ["--log", c.log]),
+        ("a silence bound shorter than four reads", ["--silence", "0.2", "--log", c.log]),
+        ("a silence bound longer than two hours", ["--silence", "9000", "--log", c.log]),
+        ("a time bound shorter than the silence bound", ["--silence", "5", "--timeout", "2", "--log", c.log]),
+        ("no source", ["--silence", "5"]),
+        ("a screen with no busy pattern", ["--silence", "5", "--screen-cmd", c.screen_cmd()]),
+        ("a question with no log", ["--silence", "5", "--question", "x", "--status-cmd", "true"]),
+        ("a log and a log command", ["--silence", "5", "--log", c.log, "--log-cmd", "true"]),
+        ("a question that is not a regex", ["--silence", "5", "--log", c.log, "--question", "("]),
+    ]
+    for label, args in cases:
+        run = c.run(*args, patience=10)
+        r.exit("%s is refused" % label, run, "BAD-USAGE", 2)
+    r.check("no read of the screen happened for any of them", not os.path.exists(c.reads))
+
+
+@test
+def reads_only(r):
+    c = Child()
+    c.set_status(0, "a")
+    write(c.log, "one\n")
+    write(c.report, "")
+    c.set_status(0.4, "b")
+    before = {p: open(p, "rb").read() for p in (c.log, c.report)}
+    run = c.run("--silence", "30", "--log", c.log, "--report", c.report, "--status-cmd", c.status_cmd())
+    after = {p: open(p, "rb").read() for p in (c.log, c.report)}
+    r.exit("the run ended", run, "STATUS")
+    r.check("the log and the report are as they were", before == after)
+
+
+@test
+def the_last_line_is_one_exit_line(r):
+    c = Child()
+    c.set_status(0, "a")
+    c.set_status(0.3, "b")
+    run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
+    lines = [line for line in run.out.splitlines() if line.startswith("EXIT ")]
+    r.eq("exactly one EXIT line, and it is the last", (len(lines), lines[-1:] == [run.last]), (1, True))
+
+
+# --- a session's own order of preference ---------------------------------------
+
+
+@test
+def the_report_written_where_nobody_looked(r):
+    # A report written to a path with one separator collapsed into a dash is invisible to a wait on the
+    # briefed path. The pane's idle mark, read beside it, still ends the wait.
+    c = Child()
+    c.show(0, WORKING + "\n")
+    c.at(0.4, lambda: write(os.path.join(c.root, "elsewhere-report.md"), "done\n"))
+    c.show(0.5, "all done\n" + INPUT_BOX + "\n")
+    run = c.run("--silence", "30", "--report", c.report, "--screen-cmd", c.screen_cmd(),
+                "--busy", r"Working \(esc", "--idle-polls", "3")
+    r.exit("the pane's idle mark ends the wait the briefed path never would", run, "IDLE")
+    r.check("the briefed path was never written", not os.path.exists(c.report))
+
+
+# --- the vocabulary ------------------------------------------------------------
+
+
+def vocabulary_check(covered, every_test_ran):
+    results = Results("vocabulary")
+    proc = subprocess.run([sys.executable, SCRIPT, "--print-exit-vocab"], capture_output=True)
+    printed = proc.stdout.decode().split()
+    results.eq("the exit vocabulary matches the expected list", printed, EXPECTED_EXITS)
+    if every_test_ran:
+        uncovered = set(EXPECTED_EXITS) - covered
+        results.check("every exit has a fixture", not uncovered, "without a fixture: %s" % sorted(uncovered))
+    return results
+
+
+def main(names):
+    unknown = sorted(set(names) - {fn.__name__ for fn in TESTS} - {"vocabulary"})
+    if unknown:
+        print("unknown test: %s" % ", ".join(unknown))
+        return 2
+    selected = [fn for fn in TESTS if not names or fn.__name__ in names]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        outcomes = list(pool.map(run_test, selected))
+    if not names or "vocabulary" in names:
+        outcomes.append(vocabulary_check(set().union(*(o.covered for o in outcomes)), not names))
+    passed = failed = 0
+    for outcome in outcomes:
+        print(outcome.name)
+        for label, ok, detail in outcome.rows:
+            if ok:
+                passed += 1
+                print("  PASS %s" % label)
+            else:
+                failed += 1
+                print("  FAIL %s" % label)
+                if detail:
+                    print("       %s" % str(detail)[:700])
+    print("%d passed, %d failed" % (passed, failed))
+    for root in CREATED:
+        shutil.rmtree(root, ignore_errors=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

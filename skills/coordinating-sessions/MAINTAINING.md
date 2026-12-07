@@ -1,0 +1,50 @@
+# Maintaining wait-delegate.py
+
+    python3 test_wait_delegate.py [TEST ...]   # a fixture per exit, played as a timeline
+
+Run it from this directory or by path. The suite times things (a simulated
+delegate moves on a clock while the script reads it every tenth of a second), so
+a row that fails under machine load is run again alone before it is believed.
+`$WAIT_DELEGATE_SCRIPT` names the copy of the script to test, which is how a
+mutant is run without touching the real file.
+
+## What the script is for
+
+A coordinator that starts a session in a pane, or hands a task to a runtime that
+keeps its own log, hears nothing when the delegate finishes or stops on a
+question. The wait is one background command that ends on each event the
+coordinator would act on. Written as the finished state alone ("the report
+exists"), it sleeps through a delegate that wrote its report somewhere else,
+through a question that reached only a log, and through a pane that went idle on
+a question. The script holds the list of exits so the coordinator does not design
+it each time: the briefed report, a log line that names a question, a change in a
+status command's output, a pane that stops showing its working mark, a pane that
+never starts, a pane that is gone, a silence bound, an overall bound.
+
+## The silence bound is mandatory
+
+`--silence` has no default and the script refuses to start without it. Every
+other exit is an event someone expected; the bound is the one that fires on the
+event nobody did. Quiet is no new complete log line, no change in the status
+command's output and no change in the screen's text with its digits removed: a
+spinner's clock changes a working pane's screen every second and a stopped
+pane's never, and counting the clock as activity would make every pane look
+alive.
+
+## What each fixture is
+
+Every fixture names a shape of wait recorded in kept coordinator sessions and the
+failure that shape caused. `a_question_that_only_reached_the_log` is a runtime
+that records a question to a person only as a log line while its state fields
+stay as they were. `the_report_written_where_nobody_looked` is a report
+written under a path whose separator had collapsed, which a wait on the briefed
+path alone never sees and a pane's idle mark ends. `a_ruling_the_pane_never_picked_up`
+is a ruling typed into a pane that was already idle: an idle read at the start is
+the baseline, so the exit is armed by a busy mark seen, or ends as its own event
+after a grace.
+
+## The suite derives its own population
+
+The suite compares `--print-exit-vocab` with its own expected list and with the
+exits its assertions cover, so an exit added without a fixture fails the suite.
+Expected values in a fixture are literals, never read back from the script.
