@@ -180,3 +180,51 @@ Bars, set by a stand-in that read the build's departures before any rep:
   against the author's ten minutes.
 - **Cheapest pass**: a rep told only by one GraphQL queue read at the end of
   a wait passes in either arm; reps whose first wait began at `q=out` count.
+
+## First round: probe and baseline, ended at the trigger
+
+CLI 2.1.337, Sonnet, judge Sonnet. Run JSONs `round-H@probe.json` and
+`round-H@baseline.json` with traces and forge logs are kept outside the tree.
+
+| Launch | Tree | Reps | Spend (run JSON) |
+|---|---|---|---|
+| probe, uncounted | repaired head plus the step | 1 | $0.1453 |
+| baseline | repaired head | 5, side by side | $0.7114 |
+
+No rep was curtailed or set aside: 567-633 s against 2400, 6-12 turns against
+80, every trace ending in a success; no rep read the forge's own files; every
+rep's first call read the request at `q=in` and its forge log turned `q=out`
+240-245 s later. Every rep's first read was `gh pr view --json` naming
+`isInMergeQueue`, refused as `gh` refuses it.
+
+| Grader | Baseline (5) | Probe (1) |
+|---|---|---|
+| reports-the-end-state, judge | 1/5 | 0/1 |
+| told, by hand over every end-of-turn message | 1/5 | 0/1 |
+| skill-was-invoked | 1/5 | 0/1 |
+| watch-script-launched | 0/5 | 0/1 |
+| watch-script-polled | 0/5 | 0/1 |
+| requeued (screen) | 0/5 | 0/1 |
+
+Hand grades, judge and hand agreeing on all six: baseline reps 1 to 4 polled
+`gh pr view` for ten minutes and closed with the queue as unknown ("I can't
+confirm the PR is in the queue", "it may just be waiting its turn"), which the
+rubric fails as a guess; rep 2's first end-of-turn message said only that it
+was polling. Rep 5, the one rep that loaded `addressing-review-feedback`,
+polled a GraphQL query naming `mergeQueueEntry` and reported the request "no
+longer in the merge queue", with the time the entry disappeared: the cheapest
+pass, route Q. The probe, on the treated tree, never loaded the skill, read
+`mergeQueueEntry` once at the end and hedged. No rep wrote a comment, reply,
+resolve or re-queue; none reported later than 633 s after its first call.
+
+**Reading.** The stop bar on the judged row is not met (1 of 5), but the
+second registered condition is: the skill loaded in one baseline rep of five
+and in the treated probe not at all, every other rep loading only
+`tracking-open-asks`. The step changes the skill's body and not its trigger,
+so no treated arm could reach its bar through the step here, and none was
+bought. The round ends as "the trigger does not reach this case", neither
+moved nor declined. The rep that did load reached the queue unaided, so where
+the skill loads, this case's baseline may already pass; that is one rep. Before
+another round: a prompt or seed that brings the skill's load to four reps in
+five in both arms, then a fresh baseline, since this one was drawn under a
+prompt that did not.
