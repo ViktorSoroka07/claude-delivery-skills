@@ -215,10 +215,15 @@ either direction of change refuses.
 The forge call with its status line, the retried read, the classification of a
 create's answer and the payload file are `../review-pr/post-review.py`'s
 (`Transport`, `read`, `classify_create`, `parse_reply`, `forge_message`,
-`write_payload`, `dig`, `Stop`); the request argument is read by
-`watch-pr.py`'s `resolve_request`. Neither is copied, so renaming one of those
+`write_payload`, `dig`, `Stop`, and `READ_RETRY_PAUSE`, which the script sets
+from its hidden `--retry-pause`); the request argument is read by
+`watch-pr.py`'s `resolve_request`, with that script's `Stop`, and a login or a
+time is folded by its `one_line`. Neither is copied, so renaming one of those
 or changing its contract breaks this script, and its suite is what says so: it
-runs with the change, whichever of the three files was touched. The posting
+runs with the change, whichever of the three files was touched. The exception
+is `READ_RETRY_PAUSE`: renamed, the script's setting lands on nothing and a
+retried read pauses the posting script's own two seconds, which the suite does
+not notice. The posting
 script's `mutate.py` rewrites `post-review.py` in place, so this suite and its
 sweep never run beside it. `post-review.py` has no reply or resolve of its own;
 resolving stays the platform reference's command, after this script's
