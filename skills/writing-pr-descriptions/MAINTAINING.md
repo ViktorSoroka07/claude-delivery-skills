@@ -151,11 +151,13 @@ runner may carry its own `gh`.
   more than three whitespace characters, which the script does not see; from a
   fence whose opener and closing line, inside a list item, are both led by more
   than three whitespace characters, which the script cuts at the block's blank
-  lines instead; from a fence line the forge reads as text (indented by a tab outside a list, or inside
-  `<pre>` or an HTML comment); from a fence left open inside a list item, which
-  the forge closes where the list ends; and from a no-break space before a run
-  of backticks or after a would-be closer. A line that begins with an inline
-  code span in three backticks opens a block too.
+  lines instead, so a `--drop` naming a neighbour joined to one piece takes
+  that piece and leaves the rest of the code block with its fence unmatched;
+  from a fence line the forge reads as text (indented by a tab outside a list,
+  or inside `<pre>` or an HTML comment); from a fence left open inside a list
+  item, which the forge closes where the list ends; and from a no-break space
+  before a run of backticks or after a would-be closer. A line that begins
+  with an inline code span in three backticks opens a block too.
 - **Two parts the forge shows apart with no blank line between them** are one
   block: a note directly under a bot's end marker or closing fence, one list
   item under another, two paragraphs of one quote. A `--drop` naming the bot's
