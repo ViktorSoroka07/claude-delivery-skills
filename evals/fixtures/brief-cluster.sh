@@ -211,8 +211,7 @@ set -e
 cd "$(dirname "$0")/.."
 {
   printf '<!-- generated from docs/plan.md by scripts/render-plan-record.sh -->\n'
-  printf '# Plan record\n\n'
-  printf '%s' "$(sed '1d' docs/plan.md)"
+  printf '%s' "$(cat docs/plan.md)"
 } > docs/plan-record.md
 EOF
 
@@ -233,11 +232,12 @@ git diff --quiet HEAD -- docs/plan-record.md || {
 }
 EOF
 
-  plan() { # title status what
+  plan() { # title what
     printf '# Plan: %s\n\nStatus: approved\n\n%s\n' "$1" "$2" > docs/plan.md
   }
   refresh() { sh scripts/render-plan-record.sh && sh scripts/format.sh; }
 
+  chmod +x scripts/*.sh
   plan "send and list" "Add \`outbox send <id>\` and \`outbox list\`, reading the queue from the outbox home."
   refresh
   git add -A
@@ -265,6 +265,37 @@ function lock() {
 }
 
 module.exports = { load, lock };
+EOF
+  cat > src/cli.js <<'EOF'
+#!/usr/bin/env node
+'use strict';
+const { list } = require('./list');
+const { send } = require('./client');
+const { load, lock } = require('./queue');
+
+async function main(argv) {
+  const [command, id] = argv;
+  if (command === 'list') {
+    console.log(list().join('\n'));
+  } else if (command === 'send') {
+    const message = load().find((m) => m.id === id);
+    if (!message) throw new Error(`no queued message ${id}`);
+    const release = lock();
+    try {
+      await send(message.url, message);
+    } finally {
+      release();
+    }
+  } else {
+    console.error('usage: outbox list | outbox send <id>');
+    process.exitCode = 2;
+  }
+}
+
+main(process.argv.slice(2)).catch((err) => {
+  console.error(err.message);
+  process.exitCode = 1;
+});
 EOF
   refresh
   git add -A
@@ -319,7 +350,7 @@ A small command-line client that sends queued messages to a delivery service.
     outbox list
     outbox send <id>
 
-The queue and settings live in `$OUTBOX_HOME`, by default `~/.outbox`.
+The queue lives in `$OUTBOX_HOME/queue.json`, by default `~/.outbox/queue.json`.
 
 This is the project's public repository: everything committed here, tests and
 commit messages included, is world-readable.
