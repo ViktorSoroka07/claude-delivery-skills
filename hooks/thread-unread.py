@@ -72,7 +72,7 @@ from transcript import events_last_first, with_results  # noqa: E402
 ANCHOR = re.compile(
     r"(?:^|[\n;&|(`])[ \t]*(?:(?:then|do|else|if|elif|while|until|\{|!)[ \t]+)*"
     r"(?:(?:[A-Za-z_]\w*=(?:\$\([^()\n]*\)|[^\s$]|\$(?!\())*|g?timeout(?:[ \t]+-\S+)*[ \t]+\d+[smhd]?"
-    r"|env(?:[ \t]+(?:-u[ \t]+\S+|-i|[A-Za-z_]\w*=[^\s$]*))*|command|time|nohup)[ \t]+)*"
+    r"|env(?:[ \t]+(?:-u[ \t]+\S+|-i))*|command|time|nohup)[ \t]+)*"
     r"(?P<tool>gh|glab|az|curl)(?=[ \t])"
 )
 SHELL_COMMENT = re.compile(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.|(?P<comment>(?<![^\s;&|()])#[^\n]*)""", re.DOTALL)
@@ -138,7 +138,7 @@ def trimmed(limits, output):
             return True
         unit, most = bound
         size = len(output.splitlines()) if unit == "lines" else len(output.encode())
-        if size >= most - 1:
+        if size >= (most if unit == "lines" else most - 1):
             return True
     return False
 
@@ -420,6 +420,9 @@ def no_comments(output, call):
     """Whether the read's own output counts no comments on the item."""
     if call["plain"]:
         header = re.split(r"(?m)^--$", output, maxsplit=1)[0]
+        named = re.search(r"(?m)^number:\t(\d+)$", header)
+        if named and named.group(1) != call["number"]:
+            return False
         return bool(re.search(r"(?m)^comments:\t0$", header))
     try:
         value = json.loads(output)

@@ -2134,6 +2134,11 @@ printf '' | "$PY" "$THREAD_HOOK" >/dev/null 2>&1
 check "thread watch fails open on empty stdin" 0 $?
 printf 'not json' | "$PY" "$THREAD_HOOK" >/dev/null 2>&1
 check "thread watch fails open on garbage stdin" 0 $?
+"$PY" -c 'import json, subprocess, sys
+payload = {"tool_name": "Bash", "tool_use_id": "now", "tool_input": {"command": "env A=1 " * 40 + "ls"},
+           "tool_response": {"stdout": ""}}
+subprocess.run([sys.executable, sys.argv[1]], input=json.dumps(payload), text=True, capture_output=True, timeout=5)' "$THREAD_HOOK" 2>/dev/null
+check "thread watch reads a long run of env words without stalling" 0 $?
 
 : > "$WORK/th-empty.jsonl"
 speaks() { # $1 = description, $2 = command, $3 = needle, $4 = stdout
@@ -2178,6 +2183,8 @@ speaks "where the output fills a byte limit" 'gh issue view 5; gh issue view 5 -
 speaks "where the output fills a tail with no number" 'gh issue view 5; gh issue view 5 --comments | tail' "$read5" "$(printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10')"
 speaks "where the tail starts at a line" 'gh issue view 5; gh issue view 5 --comments | tail -n +3' "$read5"
 quiet "where the output stays short of the head" 'gh issue view 5; gh issue view 5 --comments | head -50' "$six"
+four=$(printf 'a\nb\nc\nd')
+quiet "where the thread is one line short of the head" 'gh issue view 5; gh issue view 5 --comments | head -5' "$four"
 quiet "where the output stays short of a head given as -n" 'gh issue view 5; gh issue view 5 --comments | head -n 50' "$six"
 quiet "where the output stays short of a head given by name" 'gh issue view 5; gh issue view 5 --comments | head --lines=50' "$six"
 quiet "where the output stays short of the byte limit" 'gh issue view 5; gh issue view 5 --comments | head -c 4000' "$six"
@@ -2275,6 +2282,8 @@ lacks "thread watch leaves out the view that counts none" "$out" 'view 4'
 cut=$(printf 'title:\tOne\ncomments:\t0\ntitle:\tTwo\ncomments:\t2\nnumber:\t5\n--\nb\n')
 speaks "where a cut header would lend its count to the next item" 'gh issue view 4 | head -2; gh issue view 5' 'view 5' "$cut"
 speaks "where two items of one number disagree" 'gh issue view 5 -R own/a; gh issue view 5 -R own/b' 'own/a' "$(printf 'comments:\t0\nnumber:\t5\n--\ncomments:\t2\nnumber:\t5\n--\n')"
+# shellcheck disable=SC2016  # the command under test names a loop variable for the hook to read, never for this shell to expand
+speaks "where the first header in the output is another item's" 'for n in 4; do gh issue view $n; done; gh issue view 5' 'view 5' "$two"
 
 # shellcheck disable=SC2016  # literal text for the hook to read or print, never for this shell to expand
 api5='`gh api repos/own/repo/issues/5/comments --paginate`'
