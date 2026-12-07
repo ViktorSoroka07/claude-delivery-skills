@@ -276,7 +276,7 @@ def test_dry_run():
     got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run")
     refused("--dry-run still refuses foreign text", fx, "FOREIGN-TEXT", got)
     fx = Fixture(live="Their text.\n\n```\nfenced\n\nbot log\n```")
-    rc, out, status = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run", "--drop", "Their", "--drop", "bot log")
+    rc, out, status = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--dry-run", "--drop", "Their", "--drop", "fenced", "--drop", "bot log")
     check("--dry-run lists what it would drop", status == "DRY-RUN" and "would drop: Their text." in out and "would drop: ``` (5 lines)" in out, out)
 
 
@@ -720,6 +720,91 @@ def test_fence_lines():
     check("a closing fence longer than its opener closes the block", got[2] == "FOREIGN-TEXT" and "code" not in got[1], got[1])
 
 
+BOT_PARAGRAPH = "Bot block, to go."
+NOTE = "Colleague note, to keep."
+# Each body holds a block the script's fence reading joins with what follows it, where the forge
+# shows the bot's paragraph and the colleague's note as two paragraphs.
+JOINED_BY_THE_FENCE_READING = (
+    ("a code block opened on a list marker's line", "1. ```sh\n   make test\n   ```\n2. Then push."),
+    ("a bullet's code block, fence on the marker's line", "- ```\n  code\n  ```"),
+    ("a list item's fence closed by a tab", "1.  Run:\n\n    ```\n    make test\n\t```"),
+    ("a bullet's fence closed two columns in", "- Run:\n\n    ```sh\n    make test\n  ```"),
+    ("a fence three columns in holding a deeper fence line", "  ```\nshown:\n    ```\nmore\n  ```"),
+    ("a fence one column in holding a tab-led fence line", " ```\nshown:\n\t```\nmore\n ```"),
+    ("a bullet's fence holding a deeper closing line", "- Run:\n\n   ```\n   code\n      ```\n   ```"),
+    ("a tab-led fence line at the top level", "A fence marker looks like this:\n\n\t```"),
+    ("a bullet's fence left open", "- item\n  ```\n  code"),
+    ("a fence line inside pre", "<pre>\n```\n</pre>"),
+    ("a fence line inside a comment", "<!--\n```\n-->"),
+    ("a closing line followed by a no-break space", "```\ncode\n```\u00a0\nmore\n```"),
+    ("a fence line led by a no-break space", "\u00a0``` is how a fence starts."),
+)
+
+
+def test_pieces_of_a_joined_block():
+    for label, pre in JOINED_BY_THE_FENCE_READING:
+        fx = Fixture(live=pre + "\n\n%s\n\n%s" % (BOT_PARAGRAPH, NOTE))
+        got = fx.run(fx.file(pre + "\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Bot block")
+        refused("a drop naming the bot's paragraph after %s" % label, fx, "FOREIGN-TEXT", got)
+        check("%s: the colleague's note is printed" % label, NOTE in got[1], got[1])
+        check("%s: the colleague's note is still in the live body" % label, NOTE in fx.live())
+
+    pre = JOINED_BY_THE_FENCE_READING[0][1]
+    live = pre + "\n\n%s\n\n%s" % (BOT_PARAGRAPH, NOTE)
+    fx = Fixture(live=live)
+    rc, out, status = fx.run(fx.file(pre + "\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Bot block", "--drop", "Colleague note")
+    check("a joined block with each piece the file lacks named: written", status == "WRITTEN" and rc == 0 and NOTE not in fx.live(), out)
+    fx = Fixture(live=live)
+    rc, out, status = fx.run(fx.file(pre + "\n\n%s\n\nNEW1 here.\n" % NOTE), "--new-phrase", "NEW1", "--drop", "Bot block")
+    check("a joined block, the file carrying the note, the bot's paragraph named: written", status == "WRITTEN" and rc == 0, out)
+    check("a joined block, written: the note stays and the bot's paragraph goes", NOTE in fx.live() and BOT_PARAGRAPH not in fx.live(), fx.live())
+
+    fx = Fixture(live="Their text.\n\n```\nfenced\n\nbot log\n```")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "bot log")
+    refused("a fenced block with a blank line inside, one piece named", fx, "FOREIGN-TEXT", got)
+    check("a fenced block, one piece named: the other piece is printed", "fenced" in got[1] and "Their text." in got[1], got[1])
+
+
+def test_second_write_after_a_joined_block():
+    pre = JOINED_BY_THE_FENCE_READING[0][1]
+    fence_led = JOINED_BY_THE_FENCE_READING[-1][1]
+    steps = (
+        ("a drop of the bot's paragraph with the note carried", pre + "\n\n%s\n\n%s" % (BOT_PARAGRAPH, NOTE),
+         pre + "\n\n%s\n\nNEW1 here.\n" % NOTE, ("--drop", "Bot block"), pre + "\n\nNEW2 here.\n"),
+        ("an edit of a list line with the note carried", pre + "\n\n" + NOTE,
+         pre.replace("make test", "make check") + "\n\n%s\n\nNEW1 here.\n" % NOTE, ("--drop", "make test"),
+         pre.replace("make test", "make check") + "\n\nNEW2 here.\n"),
+        ("a note the fence reading had joined to the paragraph before it, carried alone",
+         "%s\n\n%s\n\n%s" % (fence_led, BOT_PARAGRAPH, NOTE), "%s\n\nNEW1 here.\n" % NOTE,
+         ("--drop", "how a fence starts", "--drop", "Bot block"), "NEW2 here.\n"))
+    for label, live, first, flags, second in steps:
+        fx = Fixture(live=live)
+        rc, out, status = fx.run(fx.file(first), "--new-phrase", "NEW1", *flags)
+        check("%s: the first write lands" % label, status == "WRITTEN" and rc == 0 and NOTE in fx.live(), out)
+        edits = len(fx.edits())
+        got = fx.run(fx.file(second, "two.md"), "--new-phrase", "NEW2")
+        refused("%s: a second write leaving the note out" % label, fx, "FOREIGN-TEXT", got, edits_before=edits)
+        check("%s: the second write prints the note" % label, NOTE in got[1], got[1])
+
+    fx = Fixture(live="")
+    log = "```\nlog\n\nmore log\n```"
+    check("a fenced block with a blank line, written: the first write lands",
+          fx.run(fx.file("Keep.\n\n%s\n\nOLD1 x.\n" % log), "--new-phrase", "OLD1")[2] == "WRITTEN")
+    check("a fenced block with a blank line, carried through a second write: written",
+          fx.run(fx.file("Keep.\n\n%s\n\nOLD1 x.\n\nNEW2 y.\n" % log, "two.md"), "--new-phrase", "NEW2")[2] == "WRITTEN")
+    rc, out, status = fx.run(fx.file("Keep.\n\nNEW3 z.\n", "three.md"), "--new-phrase", "NEW3", "--removed-phrase", "OLD1")
+    check("a fenced block with a blank line that the script wrote may be rewritten away without --drop", status == "WRITTEN" and rc == 0, out)
+
+
+def test_records_from_before_pieces():
+    for label, version, status_wanted in (("an earlier record", {}, "FOREIGN-TEXT"), ("a record of this version", {"v": 2}, "WRITTEN")):
+        fx = Fixture(live="Keep.\n\nOLD1 the script wrote this.")
+        with open(os.path.join(fx.state, "owner__repo__1.json"), "w", encoding="utf-8") as f:
+            json.dump(dict(version, repo=REPO, request=1, written=fx.live(), own=["OLD1 the script wrote this."], at=0), f)
+        got = fx.run(fx.file("Keep.\n\nNEW2 here.\n"), "--new-phrase", "NEW2")
+        check("%s holding a block as the script's own: %s" % (label, status_wanted), got[2] == status_wanted, got[1])
+
+
 def test_attachment_names():
     for label, name, reference, value in (
             ("a # in the attached file's name", "a#b.png", "./a#b.png", "./a#b.png"),
@@ -913,6 +998,9 @@ TESTS = [
     ("swapped_upload", test_swapped_upload), ("stale_images", test_stale_images),
     ("unrewritten_reference", test_unrewritten_reference), ("owned_copy_twice", test_owned_copy_live_twice),
     ("places_not_shared", test_places_are_not_shared), ("fence_lines", test_fence_lines),
+    ("pieces_of_a_joined_block", test_pieces_of_a_joined_block),
+    ("second_write_after_a_joined_block", test_second_write_after_a_joined_block),
+    ("records_from_before_pieces", test_records_from_before_pieces),
     ("absolute_attachment", test_absolute_attachment_after_a_failed_readback),
     ("unlanded_write", test_unlanded_write),
     ("attachment_names", test_attachment_names),

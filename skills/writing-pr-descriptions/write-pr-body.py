@@ -9,10 +9,11 @@
 GitHub on github.com, through the `gh` client. The write replaces the live body
 whole, so the command fetches the live body at the moment of the write and
 refuses where the file would erase a block, as the script cuts the body, that
-the script did not put there itself, unless --drop names it. MAINTAINING.md lists
-under "What it does not cover" where another party's text can still go: where
-that cut is not the forge's, and where a block or copy the script holds as its
-own carries someone else's text.
+the script did not put there itself, unless --drop names it; a --drop that takes a
+block with a blank line inside must name each of its pieces the file does not carry.
+MAINTAINING.md lists under "What it does not cover" where another party's text can
+still go: where the forge shows text apart with no blank line between, and where a
+block or copy the script holds as its own carries someone else's text.
 Once its arguments parse, the last line printed is `STATUS message`; exit 0 only for WRITTEN and DRY-RUN.
 """
 
@@ -45,6 +46,7 @@ UPLOAD = re.compile(r"https://(github\.com/user-attachments/[\w./-]+"
                     r"|(?:private-)?user-images\.githubusercontent\.com/[\w./%-]*)", re.IGNORECASE)
 ESCAPED = re.compile(r"\\([%s])" % re.escape(string.punctuation))
 SHORT_BLOCK = 40
+RECORD_VERSION = 2
 # A forced colour turns gh's answer into escape sequences despite NO_COLOR, and with no GH_HOST gh
 # takes the host its configuration holds, which need not be github.com.
 CHILD_ENV = dict({k: v for k, v in os.environ.items() if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")},
@@ -90,6 +92,21 @@ def blocks(text):
             current = []
         else:
             current.append(line)
+    if current:
+        out.append("\n".join(current))
+    return out
+
+
+def pieces(text):
+    """The text cut at every blank line, no fence read: where the fence reading parts from the
+    forge's, a blank line still ends a piece."""
+    out, current = [], []
+    for line in lines_of(text):
+        if line.strip():
+            current.append(line)
+        elif current:
+            out.append("\n".join(current))
+            current = []
     if current:
         out.append("\n".join(current))
     return out
@@ -203,6 +220,8 @@ def load_record(path, repo, request):
             raise ValueError("the fields are not what a record holds")
         if data["repo"].lower() != repo.lower() or data["request"] != request:
             raise ValueError("it belongs to %s#%s" % (data["repo"], data["request"]))
+        if data.get("v") != RECORD_VERSION:
+            own = []
         return (written, own), ""
     except FileNotFoundError:
         return (None, []), ""
@@ -213,15 +232,23 @@ def load_record(path, repo, request):
 def own_blocks(before, stored, previous):
     """The blocks of the stored body this script authored, counted: those that were not in the live
     body before the write, and those it already owned. A block it only carried over, or merged into
-    a block of its own, stays someone else's."""
+    a block of its own, stays someone else's. The cut that joined pieces the forge shows apart does
+    not make them new: a piece that stood in the body before is not the script's, whatever block it
+    stood in, and a block with a blank line inside is its own only when every piece of it is."""
     live_before = collections.Counter(raw(b) for b in blocks(before))
     had = collections.Counter(previous)
+    before_pieces = collections.Counter(pieces(before))
+    had_pieces = collections.Counter(p for b in previous for p in pieces(b))
     carried_in = [c for c in live_before if had[c] < live_before[c]]
     out = []
     for c, n in collections.Counter(raw(b) for b in blocks(stored)).items():
         if any(x != c and contained(x, c) for x in carried_in):
             continue
-        out += [c] * min(n, max(0, n - live_before[c]) + min(had[c], live_before[c]))
+        parts = pieces(c)
+        if len(parts) > 1 and any(before_pieces[p] > had_pieces[p] for p in parts):
+            continue
+        stood = max(live_before[c], before_pieces[c]) if len(parts) == 1 else live_before[c]
+        out += [c] * min(n, max(0, n - stood) + min(had[c], stood))
     return sorted(out)
 
 
@@ -246,7 +273,7 @@ def save_record(path, repo, request, written, own):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"repo": repo, "request": request, "written": written, "own": own,
+        json.dump({"v": RECORD_VERSION, "repo": repo, "request": request, "written": written, "own": own,
                    "at": int(time.time())}, f)
     os.replace(tmp, path)
 
@@ -301,16 +328,16 @@ def free_place(wanted, lines, taken):
     return None
 
 
-def foreign_blocks(live, file_text, own):
+def foreign_blocks(live_blocks, file_blocks, own):
     """Live blocks the file does not carry and the script's own writes did not put there. Each file
     block and each owned copy covers one live block, so a duplicate is not carried by one copy. A
     long block may instead stand as lines of a larger file block, on lines no other live block
     stands on. An upload no record holds is carried by its own address alone: a local reference
     says nothing about whose image it would replace."""
-    file_blocks = [raw(b) for b in blocks(file_text)]
+    file_blocks = [raw(b) for b in file_blocks]
     used = [False] * len(file_blocks)
     unmatched = []
-    for block in blocks(live):
+    for block in live_blocks:
         c = raw(block)
         found = next((i for i, f in enumerate(file_blocks) if not used[i] and f == c), None)
         if found is None:
@@ -380,6 +407,14 @@ def check_drops(foreign, drops):
         dropped += hit
         left = [b for b in left if b not in hit]
     return left, dropped
+
+
+def unnamed_pieces(dropped, file_text, drops):
+    """Pieces of the blocks a --drop took whole that the file does not carry and no --drop names. A
+    block with a blank line inside is cut where the forge may cut otherwise, so naming it by one
+    phrase names only the piece holding the phrase."""
+    parts = [p for block in dropped for p in pieces(block)]
+    return [p for p in foreign_blocks(parts, pieces(file_text), []) if not any(d in p for d in drops)]
 
 
 def attachment_test(attachments, body_file):
@@ -477,11 +512,16 @@ def run(args):
     loose = sorted({u for u in image_urls(prose) if u and local(u) and not names_attachment(u, args.file, files)})
     if loose:
         print("note: the file references local images that no --attach carries: %s" % ", ".join(loose))
-    left, dropped = check_drops(foreign_blocks(live, sent, own), args.drop)
-    if left:
-        shown = "\n\n".join("--- text the file does not carry ---\n" + b for b in left)
+    left, dropped = check_drops(foreign_blocks(blocks(live), blocks(sent), own), args.drop)
+    unnamed = unnamed_pieces(dropped, sent, args.drop)
+    if left or unnamed:
+        shown = "\n\n".join(["--- text the file does not carry ---\n" + b for b in left]
+                             + ["--- piece of a block a --drop took whole, which the file does not carry and no "
+                                "--drop names ---\n" + p for p in unnamed])
         raise Stop("FOREIGN-TEXT", "%d block(s) of the live body would be erased: carry them into the file, "
-                   "or name each with --drop if it goes on purpose" % len(left), shown)
+                   "or name each with --drop if it goes on purpose%s" % (len(left) + len(unnamed), (
+                       " (a block with a blank line inside is read piece by piece, and a --drop names only "
+                       "the piece it matches)" if unnamed else "")), shown)
 
     if args.dry_run:
         list_dropped("would drop", dropped)
