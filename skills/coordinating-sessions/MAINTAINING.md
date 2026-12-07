@@ -46,13 +46,13 @@ is a ruling typed into a pane that was already idle: an idle read at the start i
 the baseline, so the exit is armed by a busy mark seen, or ends as its own event
 after a grace.
 
+`a_log_that_was_replaced` is a runtime that rotates its log by renaming a fresh
+file over it: a fresh file longer than the old offset has its first lines read
+from the middle unless the file's identity is watched, and a question on its first
+line goes unseen.
+
 ## The suite derives its own population
 
 The suite compares `--print-exit-vocab` with its own expected list and with the
 exits its assertions cover, so an exit added without a fixture fails the suite.
 Expected values in a fixture are literals, never read back from the script.
-
-`a_log_that_was_replaced` is a runtime that rotates its log by renaming a fresh
-file over it: a fresh file longer than the old offset has its first lines read
-from the middle unless the file's identity is watched, and a question on its first
-line goes unseen.
