@@ -249,7 +249,9 @@ def spans(text):
     place, so a `#` at a word start inside it opens a comment that zsh, and
     bash with extglob, do not see, and a quote that comment holds pairs with
     nothing.
-    Each hides what follows in the reader's text, and is pinned by a row."""
+    Each but the first hides what follows in the reader's text; the first
+    reads it as a comment, which stays in that text. Each is pinned by a
+    row."""
     i = failed = group = depth = 0
     braces = []  # the backticks and subshells open at each `${` still open
     ticked = False
