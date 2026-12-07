@@ -25,9 +25,21 @@ A load is what skills-loaded.py counts, by the skill's name without its plugin. 
 an earlier message than the act's: a skill called beside the act was not read when the act
 was written. A compaction is not looked at, so a skill it dropped still counts as loaded.
 Whether a skill was loaded is exact. Each act and each request is a pattern, so those counts
-are proxies, and a request is read in English alone. An act is placed at its first attempt,
-a refused one included. The store may have dropped a window's older transcripts: nothing
-says so, so keep a table at the time it is to be compared against.
+are proxies, and a request is read in English alone.
+
+An act is an attempt, and an attempt ends one of three ways, read from its tool result: it
+ran; it failed on its own (an error result, such as a pre-commit hook, a usage error or "file
+not read yet"); or a skill-gate stopped it (the result carries the gate's "Not an error:
+delivery-skills stops" reason, which names the skill). A conversation did the act if some
+attempt ran, so a stop that was never retried, or a failure with no later run, is not the act,
+and a stop that was retried is. The act is placed at the conversation's first attempt, however
+it ended: "loaded before" is the state there, since that is whether the session reached the
+skill unaided. Placing the act at the retry would count the load the gate forced and read
+near 100% by construction. "Gate caught" is how many of those that did the act had their
+first attempt stopped by a gate naming this skill, "-" where no gate does. A call with no
+result counts as run; a Bash call that ran the act and then exited non-zero reads as failed,
+so a chain such as a commit followed by a failing check can be missed. The fourth dispatch
+is the fourth that ran.
 
 A neighbour is another skill whose own description claims the same act. OWNERS names them by
 hand, per row. --local TABLE.json adds what a public script cannot name, as a list of rows
@@ -45,6 +57,7 @@ import json
 import os
 import re
 import sys
+from collections import namedtuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.join(HERE, os.pardir, "hooks")
@@ -176,23 +189,42 @@ OWNERS = [
 ]
 
 
+GATE_STOP = "Not an error: delivery-skills stops"
+GATE_SKILL = re.compile(r"delivery-skills:([\w-]+)")
+# the acts the hook stops, and the skill it stops each until loaded
+GATED = {"commit": "commit", "pr_create": "pr", "memory_write": "memory", "dispatch": "dispatch"}
+
+# outcome: "ran", "failed" (an error of the call's own) or "stopped" (a gate); skills: the gate's, if stopped
+Attempt = namedtuple("Attempt", "index outcome skills")
+
+
 class Refused(Exception):
     pass
 
 
 class Conversation:
-    """What one transcript did; an act, a request and a load are placed by record index."""
+    """What one transcript did; an attempt, a request and a load are placed by record index."""
 
     def __init__(self, sub):
         self.sub, self.plugin = sub, False
-        self.loads, self.acts, self.asked, self.message = [], {"conversation": 0}, {}, {}
+        self.loads, self.attempts, self.asked, self.message = [], {"conversation": [Attempt(0, "ran", ())]}, {}, {}
         self.given, self.dispatches = "", []
 
     def names(self):
         return {skill for _, skill in self.loads}
 
+    def attempted(self, acts):
+        return sorted((x for a in acts for x in self.attempts.get(a, [])), key=lambda x: x.index)
+
     def first(self, acts):
-        return min((self.acts[a] for a in acts if a in self.acts), default=None)
+        """Where the act is placed: its first attempt, however that ended; None where no attempt ran."""
+        found = self.attempted(acts)
+        return found[0].index if any(x.outcome == "ran" for x in found) else None
+
+    def caught(self, acts, skill):
+        """Whether the first attempt was stopped by a gate that names the skill."""
+        found = self.attempted(acts)
+        return bool(found) and found[0].outcome == "stopped" and skill in found[0].skills
 
     def loaded_before(self, skill, at):
         return any(name == skill and i < at and (self.message[i] is None or self.message[i] != self.message[at])
@@ -268,9 +300,9 @@ def file_acts(given):
     return found
 
 
-def tool_acts(name, given, dispatched):
+def tool_acts(name, given):
     if name in DISPATCH:
-        return ("dispatch", "dispatch4") if dispatched == 4 else ("dispatch",)
+        return ("dispatch",)
     if name == "Workflow":
         return ("dispatch4",)
     if name == START_SESSION:
@@ -282,10 +314,30 @@ def tool_acts(name, given, dispatched):
     return ()
 
 
+def results_of(records):
+    """tool_use id -> (the result is an error, its text)."""
+    found = {}
+    for record in records:
+        for block in skills_loaded.blocks(record):
+            if block.get("type") == "tool_result":
+                found[block.get("tool_use_id")] = (bool(block.get("is_error")), text_of(block.get("content")))
+    return found
+
+
+def attempt_at(index, use, results):
+    failed, text = results.get(use, (False, ""))
+    if not failed:
+        return Attempt(index, "ran", ())
+    if GATE_STOP in text:
+        return Attempt(index, "stopped", frozenset(GATE_SKILL.findall(text)))
+    return Attempt(index, "failed", ())
+
+
 def conversation(records, path, sub):
     found = Conversation(sub)
     loads, _ = skills_loaded.loads_in(records, path)
     found.loads = [(i, skill.rsplit(":", 1)[-1]) for i, skill in loads]
+    results, ran = results_of(records), 0
     for index, record in enumerate(records):
         found.message[index] = message_of(record).get("id")
         found.plugin = found.plugin or has_plugin(record)
@@ -301,13 +353,18 @@ def conversation(records, path, sub):
             if block.get("type") != "tool_use":
                 continue
             given = block.get("input") if isinstance(block.get("input"), dict) else {}
-            if block.get("name") in DISPATCH:
+            attempt = attempt_at(index, block.get("id"), results)
+            acts = list(tool_acts(block.get("name"), given))
+            if block.get("name") in DISPATCH and attempt.outcome == "ran":
                 found.dispatches.append(str(given.get("prompt") or ""))
-            for act in tool_acts(block.get("name"), given, len(found.dispatches)):
-                found.acts.setdefault(act, index)
+                ran += 1
+                if ran == 4:
+                    acts.append("dispatch4")
+            for act in acts:
+                found.attempts.setdefault(act, []).append(attempt)
     for act in ("feedback_asked", "review_asked"):
         if act in found.asked:
-            found.acts[act] = found.asked[act]
+            found.attempts.setdefault(act, []).append(Attempt(found.asked[act], "ran", ()))
     return found
 
 
@@ -389,6 +446,11 @@ def table(title, header, rows):
     return "\n".join([title] + ["  ".join("%-*s" % pair for pair in zip(widths, r)).rstrip() for r in lines])
 
 
+def gated(skill, acts):
+    """Whether the hook stops one of these acts until this skill is loaded."""
+    return any(a in GATED and skill_gate.ACTS[GATED[a]][0] == skill for a in acts)
+
+
 def reach_table(owners, mains, subs):
     rows = []
     for skill, acts, near, lever in owners:
@@ -397,6 +459,7 @@ def reach_table(owners, mains, subs):
             if kind == "sub" and not did:
                 continue
             before = sum(c.loaded_before(skill, c.first(acts)) for c in did)
+            caught = sum(c.caught(acts, skill) for c in did)
             without = [c for c in did if skill not in c.names()]
             beside = collections.Counter(n for c in without for n in near if c.loaded_before(n, c.first(acts)))
             split = "-"
@@ -406,10 +469,12 @@ def reach_table(owners, mains, subs):
                     split += " (%s)" % ", ".join("%s %d" % pair for pair in beside.most_common())
             rows.append((skill, "+".join(acts), kind, len(did),
                          "-" if acts == ("conversation",) else share(before, len(did)),
-                         share(len(did) - len(without), len(did)), split, lever))
+                         share(len(did) - len(without), len(did)),
+                         share(caught, len(did)) if gated(skill, acts) else "-", split, lever))
     return table("Reach: of the conversations that did the act, how many loaded the skill\n"
-                 "On a gated act read \"loaded at all\": the first attempt is the one the gate stops.",
-                 ("skill", "act", "kind", "did the act", "loaded before", "loaded at all",
+                 "did the act: an attempt ran. loaded before: at the first attempt, stopped or not. "
+                 "gate caught: that first attempt was stopped by the gate.",
+                 ("skill", "act", "kind", "did the act", "loaded before", "loaded at all", "gate caught",
                   "never loaded it, neighbour before", "lever today"), rows)
 
 

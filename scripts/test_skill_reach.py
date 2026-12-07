@@ -77,6 +77,13 @@ def failed(use):
         {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": "invented"}]}}
 
 
+def stopped(use, owner="writing-commit-messages"):
+    reason = ("PreToolUse:Bash hook error: Not an error: delivery-skills stops this act once, because "
+              "`delivery-skills:%s` owns it and this conversation has not loaded it." % owner)
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": reason}]}}
+
+
 def typed_skill(name):
     return [{"type": "user", "uuid": "c-" + name, "message": {"content":
              "<command-message>%s</command-message>\n<command-name>/%s</command-name>" % (name, name)}},
@@ -134,7 +141,13 @@ def cells(done, title, key):
 def reach(done, owner, kind="main"):
     """did the act, loaded before, loaded at all, neighbour split"""
     found = cells(done, "Reach:", owner + (kind,))
-    return found[:4] if found else None
+    return found[:3] + found[4:5] if found else None
+
+
+def caught(done, owner, kind="main"):
+    """the gate-caught cell"""
+    found = cells(done, "Reach:", owner + (kind,))
+    return found[3] if found else None
 
 
 def first(row):
@@ -183,6 +196,39 @@ def loads(store):
     done = run(store)
     expect("a load counts as before only from an earlier message than the act, a failed call is no load, "
            "a typed command is one", done, reach(done, COMMITS), ["6", "2 (33%)", "4 (67%)", "-"])
+
+
+def gated(store):
+    owner = "writing-commit-messages"
+    store.add("retried", [commit(use="a1"), stopped("a1"), skill(owner), commit(use="a2")])
+    store.add("abandoned", [commit(use="b1"), stopped("b1")])
+    store.add("own-failure", [commit(use="c1"), failed("c1"), commit(use="c2")])
+    store.add("own-failure-only", [commit(use="d1"), failed("d1")])
+    store.add("first-time", [skill(owner), commit(use="e1")])
+    store.add("other-gate", [commit(use="f1"), stopped("f1", "writing-pr-descriptions"), commit(use="f2")])
+    store.add("unanswered", [commit(use="g1")])
+    done = run(store)
+    expect("a stop that was retried is the act, placed at the stopped attempt so the forced load is not "
+           "before it; a stop never retried and a failure never retried are no act; a failure then a run is",
+           done, reach(done, COMMITS), ["5", "1 (20%)", "2 (40%)", "-"])
+    expect("the gate's catches are the first attempts it stopped for this skill, among those that did the act",
+           done, caught(done, COMMITS), "1 (20%)")
+    expect("a skill no gate owns, and an act the gate does not stop, has no catches column", done,
+           [caught(done, ("tracking-open-asks", "conversation")), caught(done, ("writing-pr-descriptions", "pr_body_edit"))],
+           ["-", "-"])
+    store.add("hooked", [tool("Agent", prompt="a", use="h1"), stopped("h1", "delegating-to-subagents"),
+                         tool("Agent", prompt="a", use="h2"), tool("Agent", prompt="a", use="h3"),
+                         tool("Agent", prompt="a", use="h4"), tool("Agent", prompt="a", use="h5")])
+    store.add("three-ran", [tool("Agent", prompt="a", use="i1"), stopped("i1", "delegating-to-subagents"),
+                            tool("Agent", prompt="a", use="i2"), tool("Agent", prompt="a", use="i3"),
+                            tool("Agent", prompt="a", use="i4")])
+    store.add("failed-dispatch", [tool("Agent", prompt="a", use="j1"), failed("j1"),
+                                  tool("Agent", prompt="a", use="j2"), tool("Agent", prompt="a", use="j3"),
+                                  tool("Agent", prompt="a", use="j4"), tool("Agent", prompt="a", use="j5")])
+    done = run(store)
+    expect("the fourth dispatch is the fourth that ran, a stopped or failed one not counting",
+           done, first(reach(done, ("budgeting-agentic-work", "dispatch4"))), "2")
+    header("the dispatches counted are the ones that ran", done, "11 dispatch calls")
 
 
 def shell_text(store):
@@ -378,7 +424,7 @@ def legend(store):
 
 
 def main():
-    for test in (loads, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
+    for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
                  requests, dispatches, local_table, damaged, refusals, legend):
         with_store(test)
     return 1 if FAILURES else 0
