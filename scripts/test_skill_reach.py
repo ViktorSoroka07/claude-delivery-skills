@@ -102,9 +102,11 @@ class Store:
         self.config = root
         self.projects = os.path.join(root, "projects")
 
-    def add(self, name, records, project="-invented-app", day=DAY, raw="", agent_of=None, plugin=True):
+    def add(self, name, records, project="-invented-app", day=DAY, raw="", agent_of=None, plugin=True,
+            later=None, answers=True):
+        """`later`: the day the last record is stamped, where it is not the first record's."""
         records = ([listing()] if plugin else []) + list(records)
-        if not any(r.get("type") == "assistant" for r in records):
+        if answers and not any(r.get("type") == "assistant" for r in records):
             records.append({"type": "assistant", "message": {"id": "said", "content": []}})
         stamp = day.isoformat() + "T10:00:00.000Z"
         folder = os.path.join(self.projects, project)
@@ -113,7 +115,8 @@ class Store:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name + ".jsonl")
         with open(path, "w", encoding="utf-8") as f:
-            f.write("".join(json.dumps(dict(r, timestamp=stamp)) + "\n" for r in records) + raw)
+            stamps = [stamp] * (len(records) - 1) + [(later or day).isoformat() + "T10:00:00.000Z"]
+            f.write("".join(json.dumps(dict(r, timestamp=t)) + "\n" for r, t in zip(records, stamps)) + raw)
         return path
 
 
@@ -253,13 +256,15 @@ def presence(store):
     store.add("briefed", [brief(), commit()], plugin=False)
     store.add("without", [commit()], plugin=False)
     store.add("other-plugin", [listing("another:thing"), commit()], plugin=False)
+    store.add("listed-in-text", [{"type": "attachment", "attachment": {
+        "type": "skill_listing", "names": [], "content": "- delivery-skills:invented: a skill"}}, commit()], plugin=False)
     store.add("quoting", [{"type": "attachment", "attachment": {
         "type": "file", "content": "delivery-skills is installed. quoted"}}, commit()], plugin=False)
     done = run(store)
-    expect("without --plugin-only every conversation counts", done, first(reach(done, COMMITS)), "5")
+    expect("without --plugin-only every conversation counts", done, first(reach(done, COMMITS)), "6")
     done = run(store, "--plugin-only")
-    expect("--plugin-only keeps a listing or an injected brief, not a file that quotes one",
-           done, first(reach(done, COMMITS)), "2")
+    expect("--plugin-only keeps a listing by name or by its text, or an injected brief, not a file that quotes one",
+           done, first(reach(done, COMMITS)), "3")
     header("the title says the table is of plugin conversations", done, "plugin present only")
 
 
@@ -275,14 +280,26 @@ def window(store):
 def default_window(store):
     today = datetime.date.today()
     store.add("recent", [commit()], day=today - datetime.timedelta(days=1))
+    store.add("today", [commit()], day=today)
     store.add("old", [commit()], day=today - datetime.timedelta(days=40))
     done = run(store, window=False)
-    expect("with no dates the last thirty days are read", done, first(reach(done, COMMITS)), "1")
+    expect("with no dates the last thirty days are read, today included", done, first(reach(done, COMMITS)), "2")
+
+
+def dating(store):
+    store.add("long", [commit()], later=DAY + datetime.timedelta(days=5))
+    store.add("began-before", [commit()], day=DAY - datetime.timedelta(days=5), later=DAY)
+    done = run(store)
+    expect("a conversation is placed by its first record, not its last", done, first(reach(done, COMMITS)), "1")
+    done = run(store, "--since", (DAY + datetime.timedelta(days=5)).isoformat(),
+               "--until", (DAY + datetime.timedelta(days=5)).isoformat(), window=False)
+    refuses("and not by a later one", done, "no conversation")
 
 
 def discovery(store):
     store.add("kept", [commit()])
-    for project in ("-private-tmp-x", "-Users-someone-eval-rounds-y", "-invented-scratch"):
+    for project in ("-private-tmp-x", "-Users-someone-eval-rounds-y", "-invented-scratch", "-private-var-folders-q-T-z",
+                    "-Users-someone-side-session-notes-w"):
         store.add("left", [commit()], project=project)
     store.add("agent-a", [commit()], agent_of="kept")
     os.symlink(os.path.join(store.projects, "-invented-app"), os.path.join(store.projects, "-invented-link"))
@@ -343,6 +360,71 @@ def acts(store):
 LANDINGS = "landing-merged-work", "merge+branch_cleanup"
 
 
+def more_acts(store):
+    store.add("cmux", [bash("cmux new-workspace --name x")])
+    store.add("posted-api", [bash("gh api repos/o/r/issues/7/comments -f body='hi'")])
+    store.add("replied-api", [bash("gh api repos/o/r/pulls/7/comments/9/replies --input body.json")])
+    store.add("read-api", [bash("gh api repos/o/r/pulls/7/comments")])
+    store.add("plans-folder", [write("/p/docs/plans/q/briefs/unit-2.md")])
+    store.add("specs-folder", [write("/p/specs/notes.md")])
+    store.add("plain-doc", [write("/p/docs/readme.md")])
+    done = run(store)
+    got = [first(reach(done, owner)) for owner in (
+        ("coordinating-sessions", "session_start"), ("verifying-before-sending", "outward_comment"),
+        ("addressing-review-feedback", "feedback_read+feedback_asked"), ("writing-plan-docs", "plan_doc_write"))]
+    expect("cmux starts a session; a gh api post is a comment and no read; a plans or specs folder holds plan docs",
+           done, got, ["1", "2", "1", "2"])
+
+
+def segments(store):
+    store.add("help-then-open", [bash("git commit --help && gh pr create --fill")])
+    store.add("piped", [bash("git log | head -3; git commit -m x")])
+    store.add("only-help", [bash("git commit --help; gh pr create --dry-run")])
+    done = run(store)
+    expect("a command is split at its separators, so an inert segment hides none of the others",
+           done, [first(reach(done, COMMITS)), first(reach(done, ("writing-pr-descriptions", "pr_create")))],
+           ["1", "1"])
+
+
+def typed_origins(store):
+    store.add("meta", [prompt("commit this", isMeta=True), commit()])
+    store.add("summary", [prompt("commit this", isCompactSummary=True), commit()])
+    store.add("sidechain", [prompt("commit this", isSidechain=True), commit()])
+    store.add("shell-input", [prompt("<bash-input>git commit -m x</bash-input> commit this"), commit()])
+    store.add("slash", [prompt("<command-name>/commit</command-name> commit this"), commit()])
+    store.add("command-output", [prompt("<local-command-stdout>commit this</local-command-stdout>"), commit()])
+    store.add("plain", [prompt("commit this"), commit()])
+    done = run(store)
+    expect("a meta, summary or sidechain record, shell input, a slash command and command output are no request",
+           done, asked(done, COMMITS), ["1", "0", "7", "1"])
+
+
+def unanswered(store):
+    store.add("answered", [commit()])
+    store.add("only-a-prompt", [prompt("hello")], answers=False)
+    done = run(store)
+    expect("a transcript with no assistant record is no conversation", done,
+           first(reach(done, ("tracking-open-asks", "conversation"))), "1")
+
+
+def code_edits(store):
+    path = os.path.join(store.config, "local.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump([{"skill": "invented-bar", "acts": ["code_edit"]}], f)
+    for ext in ("py", "ts", "tsx", "js", "jsx", "cs", "go", "rs", "java", "kt", "swift", "sh", "rb", "sql"):
+        store.add("code-" + ext, [write("/p/a." + ext)])
+    for ext in ("md", "json", "txt", "yml"):
+        store.add("other-" + ext, [write("/p/a." + ext)])
+    done = run(store, "--local", path)
+    expect("code is the fourteen extensions, nothing else", done, first(reach(done, ("invented-bar", "code_edit"))), "14")
+    for name, body, want in (("hash", "# why\nx = 1\n", 1), ("slashes", "// why\nx = 1\n", 1), ("block", "/* why */\nx = 1\n", 1),
+                             ("stars", "/**\n * why\n */\nx = 1\n", 1), ("shebang", "#!/bin/sh\nx=1\n", 0),
+                             ("trailing", "x = 1  # why\n", 0), ("none", "x = 1\n", 0)):
+        got = acted_at([write("/p/a.py", content=body)])
+        check("comment lines are #, //, /* and * ; a shebang or a trailing comment is none: " + name,
+              len(got) == want, "got %r" % got)
+
+
 def landings(store):
     for name, command in {
             "gh": "gh pr merge 7 --squash", "auto": "gh pr merge 7 --auto --squash",
@@ -372,7 +454,8 @@ ASKS = {
     ("writing-pr-descriptions", "pr_create"): (
         ["Can you create PR", "push, then open the pull request", "Please raise a PR for it"],
         ["When are we going to open the PR?", "Are we ready to open a PR?", "push and open the pull request only after my yes",
-         "a Task with an open pull request", "Don't open a PR."]),
+         "a Task with an open pull request", "Don't open a PR.", "open the PR only when the checks pass",
+         "open a PR unless I object"]),
     ("writing-pr-descriptions", "pr_body_edit"): (
         ["add the second screen to the PR description", "sync the PR description if its table is stale", "Maybe update PR description"],
         ["Do you need to update the PR title?", "the PR description does not say whether it is fixed",
@@ -528,7 +611,9 @@ def dispatches(store):
                          tool("Agent", prompt="Do not load writing-commit-messages."),
                          tool("Agent", prompt="Load these skills:\n- `invented`\n- `writing-commit-messages`"),
                          tool("Agent", prompt="Follow writing-commit-messages when you commit."),
-                         tool("Agent", prompt="Skills loaded zero times: writing-commit-messages.")])
+                         tool("Agent", prompt="Skills loaded zero times: writing-commit-messages."),
+                         tool("Agent", prompt="Load skills/writing-commit-messages now."),
+                         tool("Agent", prompt="Read the notes first. Then writing-commit-messages is under evaluation.")])
     store.add("agent-told", [prompt("Load `delivery-skills:writing-commit-messages`.", origin=None),
                              skill("writing-commit-messages"), commit()], agent_of="parent")
     store.add("agent-pathed", [prompt("read skills/writing-commit-messages/SKILL.md", origin=None), commit()],
@@ -538,7 +623,7 @@ def dispatches(store):
     expect("a prompt tells a skill by its name, in an instruction to load or use it: not by a path that holds it, "
            "not as the subject studied, not under a negation, not in a statistic",
            done, named(done, COMMITS), ["3", "1 of 1", "0 of 2"])
-    header("the dispatch calls are counted", done, "8 dispatch calls")
+    header("the dispatch calls are counted", done, "10 dispatch calls")
 
 
 def local_table(store):
@@ -608,8 +693,8 @@ def legend(store):
 
 
 def main():
-    for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
-                 instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
+    for test in (loads, gated, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
+                 more_acts, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()
     return 1 if FAILURES else 0

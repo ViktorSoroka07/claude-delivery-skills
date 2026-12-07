@@ -108,7 +108,8 @@ ACTS = {
              "target's upstream",
     "branch_cleanup": "a shell command running git worktree remove or git branch -d or -D",
     "outward_comment": "a shell command commenting on or reviewing a pull request or issue with gh, "
-                       "filing an issue, or writing a work item's discussion",
+                       "filing an issue, posting a body to a comments, reviews or replies endpoint with gh api, "
+                       "or writing a work item's discussion",
     "feedback_read": "a shell command reading a pull request's review comments or threads",
     "feedback_asked": "a typed request to work through review feedback",
     "review_asked": "a typed request to review a pull request or branch",
@@ -116,7 +117,8 @@ ACTS = {
     "dispatch": "a subagent dispatch (the Agent or Task tool)",
     "dispatch4": "a conversation's fourth subagent dispatch, or a workflow run",
     "memory_write": "a Write or Edit under a project's memory folder",
-    "plan_doc_write": "a Write or Edit of a .md file whose name holds plan, spec, findings or analysis",
+    "plan_doc_write": "a Write or Edit of a .md file whose name holds plan, spec, findings or analysis, "
+                      "or that sits under a plans or specs folder",
     "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, CLAUDE.md, session brief or CONTRIBUTING.md, "
                          "or of an agent file in a .claude or plugins tree or that opens with frontmatter",
     "code_edit": "a Write or Edit of a source file, by its extension",
@@ -141,11 +143,13 @@ GIT_MERGE = git_verb("merge")
 # a merge that brings a target's own line in, or leaves the merge unfinished, updates a working copy
 NOT_A_LANDING = re.compile(r"^(?:(?:origin|upstream|remotes/[\w.-]+)/\S+|FETCH_HEAD|ORIG_HEAD|HEAD\S*|main|master|develop|dev|trunk)$")
 UNFINISHED = {"--abort", "--continue", "--quit", "--no-commit"}
+API_POST = re.compile(r"\bgh\s+api\b(?=[^\n;|&]*/(?:comments|reviews|replies)\b)"
+                      r"(?=[^\n;|&]*\s(?:(?:-f|-F|--field|--raw-field)\s+body=|--input\b))")
 FEEDBACK_READ = re.compile(
     r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments|reviewThreads")
 PATH_ACTS = {
     "memory_write": re.compile(r"/projects/[^/]+/memory/"),
-    "plan_doc_write": re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$", re.I),
+    "plan_doc_write": re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$|/(?:plans?|specs?)/(?:[^/]+/)*[^/]+\.md$", re.I),
     "skill_prose_write": re.compile(
         r"/skills/[^/]+/(?:SKILL|MAINTAINING)\.md$|(?:^|/)CLAUDE\.md$|session-brief\.md$|CONTRIBUTING\.md$"),
 }
@@ -384,7 +388,9 @@ def shell_acts(command):
         found.update(act for act, pattern in SHELL_ACTS.items() if pattern.search(segment))
         if lands(segment):
             found.add("merge")
-        if FEEDBACK_READ.search(quoted):
+        if API_POST.search(segment):
+            found.add("outward_comment")
+        elif FEEDBACK_READ.search(quoted):
             found.add("feedback_read")
     return found
 
