@@ -74,12 +74,14 @@ def signature(screen):
 
 
 class Watch:
+    """The clock is the wall clock: a loop counted in sleeps stops counting while the machine sleeps,
+    and a bound that must hold across a closed laptop is read from the clock."""
+
     def __init__(self, args):
         self.args = args
         self.question = re.compile(args.question) if args.question else None
         self.busy = re.compile(args.busy) if args.busy else None
-        self.started = time.monotonic()
-        self.wall_start = time.time()
+        self.started = time.time()
         self.last_activity = self.started
         self.report_seen = self.report_mark()
         self.offset = self.log_size()
@@ -252,7 +254,7 @@ class Watch:
         args = self.args
         while True:
             time.sleep(args.interval)
-            now = time.monotonic()
+            now = time.time()
             self.poll_report()
             self.poll_log(now)
             self.poll_log_cmd(now)
