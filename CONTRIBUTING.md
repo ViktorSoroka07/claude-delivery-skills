@@ -1376,8 +1376,9 @@ written with no positional `$` (a `sed` expression, a named variable), or
 lives in a referenced file, which is read rather than loaded;
 `scripts/check-refs.sh` fails on any `$` followed by a digit in a skill body.
 
-**Which suite runs when.** Six suites guard the code the plugin ships:
-`scripts/test-hooks.sh` for the hooks, git-sync's `test.sh`, review-pr's
+**Which suite runs when.** Seven suites guard the code the plugin ships:
+`scripts/test-hooks.sh` for the hooks, coordinating-sessions'
+`test_wait_delegate.py` for the wait script, git-sync's `test.sh`, review-pr's
 `test_post_review.py` for the posting script, addressing-review-feedback's
 `test_watch_pr.py` for the watch script and `test_reply_thread.py` for the
 reply script, and writing-pr-descriptions' `test_write_pr_body.py` for the
@@ -1408,15 +1409,16 @@ the change touches how the script reads git configuration.
 A sweep never runs beside another suite run, for the reason each
 `MAINTAINING.md` gives. The body-write sweep, which mutates a scratch copy and
 whose suite asserts nothing about time, may run beside a suite that times
-nothing, but never beside the watch suite or git-sync's, whose fixtures time
-the script against the machine's load. `scripts/test-hooks.sh` runs alone as
+nothing, but never beside the watch suite, the wait suite or git-sync's,
+whose fixtures time the script against the machine's load. `scripts/test-hooks.sh` runs alone as
 well: its budget rows time a hook against the machine's load, and a row that
 reads `UNMEASURED` is owed a run on a quiet machine, not counted as a pass.
 The posting script's tiers in full, the per-mutation fixture among them, are in
 `skills/review-pr/MAINTAINING.md`; the watch, reply and body-write scripts'
 notes, with how each sweep works, are in
 `skills/addressing-review-feedback/MAINTAINING.md` and
-`skills/writing-pr-descriptions/MAINTAINING.md`.
+`skills/writing-pr-descriptions/MAINTAINING.md`, and the wait script's, which
+has no sweep, in `skills/coordinating-sessions/MAINTAINING.md`.
 
 ## Versioning and releases
 
