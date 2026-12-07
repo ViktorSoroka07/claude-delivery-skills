@@ -20,8 +20,12 @@ Read from the transcript, in file order, main thread only:
   not. A start the harness reports on - the app's result says the
   session's turn end comes back as a note - is watched already and is not
   counted;
-- a child leaves when a later call closes it: `close-workspace` or `/exit` sent
-  to its workspace, or the app's archive, stop or delete call for its session;
+- a child leaves when a later call closes it: `close-workspace`
+  or `workspace close` naming its workspace, `/exit` sent to that workspace
+  (its answer says `OK` for the workspace, whatever else in the call failed), or
+  the app's archive, stop or delete call for its session. The workspace a start
+  was typed into is the one its `--workspace` word names, else the one its answer
+  names;
 - a wait is armed from a background shell call, a Monitor, a wake-up or a
   schedule until its notice says it ended, it is stopped, or the transcript ends.
   Any background command counts: the hook cannot tell a loop that reads the child
@@ -48,17 +52,20 @@ CLOSE_TOOLS = ("archive_session", "stop_session", "delete_session")
 WAIT_TOOLS = ("Monitor", "ScheduleWakeup", "CronCreate")
 END_TOOLS = ("TaskStop", "KillShell", "KillBash")
 BACKGROUND_ID = re.compile(r"(?:with ID|task)[: ]+([A-Za-z0-9_-]+)")
-HANDLE = re.compile(r"workspace:(\d+)|\b([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\b|\b(\d{4,})\b")
+HANDLE = re.compile(r"workspace:(\d+)|\b([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})\b")
+WORD = re.compile(r"(?:workspace:)?(\d+)|([0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})")
 ASSIGNED = re.compile(r"\b([A-Za-z_]\w*)=(?!\()([^\s;&|\"')]+)")
-TARGET = r"--workspace[ =]\s*\"?(\$\{?\w+\}?|[^\s\"']+)\"?\s+[\"'][^\"']*?(?:-n|--name)[ =]%s\b"
+NAME_WORD = r"(?:-n|--name)[ =]%s\b"
+WORKSPACE_WORD = r"--workspace[ =]\s*\"?(\$\{?\w+\}?|[^\s\"';&|)]+)"
+CLOSE_VERB = re.compile(r"(?:close-workspace|workspace\s+close)\b([^;&|\n]*)")
+EXIT_SEND = re.compile(WORKSPACE_WORD + r"\"?\s+[\"']?/exit\b")
 SESSION_ID = re.compile(r"session_id:\s*([\w-]+)")
 NOTICE = re.compile(r"<task-id>([\w-]+)</task-id>(.{0,600}?)(?:</task-notification>|$)", re.S)
 STATUS = re.compile(r"<status>(\w+)</status>")
-TURN_END = re.compile(r'"subtype":\s*"turn_duration"')
+TURN_END = re.compile(r'"subtype":\s*"(?:turn_duration|stop_hook_summary)"')
 SIDECHAIN = re.compile(r'"isSidechain":\s*true')
-CLOSE_TEXT = re.compile(r"close-workspace|/exit\b")
 REPORTS_BACK = "you get a note here when its turn ends"
-TOLD_KEY = re.compile(r"`([\w:.-]+)`")
+TOLD_KEY = re.compile(r"`([^`]+)`")
 
 LINE = (
     MARK + ": this session started %s (%s) and is stopping with no wait armed on %s. A session "
@@ -77,28 +84,57 @@ def handles(text):
     return {next(g for g in m.groups() if g) for m in HANDLE.finditer(text)}
 
 
+def word_handles(word):
+    """The handle a `--workspace` word is: a number, `workspace:N` or an id."""
+    found = WORD.fullmatch(word.strip("\"'"))
+    return {next(g for g in found.groups() if g)} if found else set()
+
+
+def resolve(word, assigned):
+    """A `--workspace` word read through the variable that holds it, where the
+    command sets one."""
+    return assigned.get(word.strip("${}"), "") if word.startswith("$") else word
+
+
 def handle_of(label, command, answer):
     """The handles of the pane a start named `label` was typed into: the one its `--workspace`
-    word names, read through the variable that holds it where the command sets one, else every
-    handle the command and its answer name."""
+    word names, read through the variable that holds it where the command sets one, else the
+    workspaces and ids the answer names, else those the command spells out."""
     assigned = dict(ASSIGNED.findall(command))
     assigned.update(ASSIGNED.findall(answer))
-    found = re.search(TARGET % re.escape(label), command)
-    if found:
-        word = found.group(1)
-        word = assigned.get(word.strip("${}"), "") if word.startswith("$") else word
-        if word:
-            return handles(word)
-    return handles(command + "\n" + answer)
+    at = re.search(NAME_WORD % re.escape(label), command) if label else re.search(r"\bclaude\b", command)
+    before = [m for m in re.finditer(WORKSPACE_WORD, command) if at and m.start() < at.start()]
+    if before:
+        named = word_handles(resolve(before[-1].group(1), assigned))
+        if named:
+            return named
+    return handles(answer) or handles(command)
+
+
+def closed_by(command):
+    """The handles a terminal-multiplexer command closes: the workspace a
+    `close-workspace` or `workspace close` names, and the one a `/exit` is
+    sent to."""
+    assigned = dict(ASSIGNED.findall(command))
+    found = set()
+    for verb in CLOSE_VERB.finditer(command):
+        tail = verb.group(1)
+        word = re.search(WORKSPACE_WORD, tail)
+        words = [resolve(word.group(1), assigned)] if word else tail.split()[:1]
+        for each in words:
+            found |= word_handles(each)
+    for sent in EXIT_SEND.finditer(command):
+        found |= word_handles(resolve(sent.group(1), assigned))
+    return found
 
 
 def name_of(args):
     """The name a start gives its session (-n, --name), or None."""
     for i, arg in enumerate(args):
         if arg in ("-n", "--name") and i + 1 < len(args):
-            return args[i + 1]
+            return args[i + 1].rstrip(")")
         if arg.startswith("--name="):
-            return arg.split("=", 1)[1]
+            return arg.split("=", 1)[1].rstrip(")")
     return None
 
 
@@ -171,13 +207,11 @@ class Tracker:
                 self.close(data.get("session_id") or data.get("id") or "")
             elif name == "Bash" and isinstance(data.get("command"), str):
                 command = data["command"]
-                begun = self.starts(command)
-                if begun:
-                    self.calls[call] = ("start", (command, begun))
-                if CLOSE_TEXT.search(command) and "cmux" in command:
-                    self.close_handles(handles(command))
-                if data.get("run_in_background"):
-                    self.calls[call] = ("background", command)
+                effect = {"command": command, "begun": self.starts(command),
+                          "closed": closed_by(command) if "cmux" in command else set(),
+                          "background": bool(data.get("run_in_background"))}
+                if effect["begun"] or effect["closed"] or effect["background"]:
+                    self.calls[call] = ("shell", effect)
             elif name in WAIT_TOOLS:
                 self.calls[call] = ("wait", json.dumps(data)[:200])
             elif name in END_TOOLS:
@@ -203,16 +237,32 @@ class Tracker:
                 found = SESSION_ID.search(text)
                 if found and "Started session" in text:
                     self.children[found.group(1)] = {"watched": REPORTS_BACK in text, "at": self.seen}
-            elif what == "start":
-                command, begun = detail
-                for i, start in enumerate(begun):
-                    label = name_of(start[1]) or "%s-%d" % (block.get("tool_use_id")[-6:], i + 1)
-                    self.children[label] = {"watched": False, "numbers": handle_of(label, command, text),
-                                            "at": self.seen}
+            elif what == "shell":
+                self.shell_result(block, detail, text, event)
             else:
                 task = (event.get("toolUseResult") or {}).get("taskId") if isinstance(event.get("toolUseResult"), dict) else None
                 found = BACKGROUND_ID.search(text)
                 self.waits[task or (found.group(1) if found else block.get("tool_use_id"))] = detail
+
+    def shell_result(self, block, effect, text, event):
+        """What a shell call did, as its result tells it: the children it started
+        (a start whose shell call ended non-zero still started them), the
+        workspaces it closed (only where the call did not fail), and the wait it
+        armed in the background."""
+        for i, start in enumerate(effect["begun"]):
+            label = name_of(start[1])
+            numbers = handle_of(label or "", effect["command"], text)
+            label = label or next(iter(sorted(numbers)), "%s-%d" % (block.get("tool_use_id")[-6:], i + 1))
+            self.children[label] = {"watched": False, "numbers": numbers, "at": self.seen}
+        if effect["closed"]:
+            done = effect["closed"]
+            if block.get("is_error"):
+                done = {h for h in done if re.search(r"^OK\b[^\n]*\b%s\b" % re.escape(h), text, re.M)}
+            self.close_handles(done)
+        if effect["background"]:
+            task = (event.get("toolUseResult") or {}).get("taskId") if isinstance(event.get("toolUseResult"), dict) else None
+            found = BACKGROUND_ID.search(text)
+            self.waits[task or (found.group(1) if found else block.get("tool_use_id"))] = effect["command"]
 
     def close(self, key):
         self.children.pop(key, None)
@@ -264,7 +314,7 @@ def main():
 
 MARKERS = ("start_session", "cmux", "run_in_background", "Monitor", "ScheduleWakeup", "CronCreate",
            "task-notification", "tool_result", "TaskStop", "KillShell", "KillBash", "turn_duration",
-           "hook_additional_context") + tuple(CLOSE_TOOLS)
+           "stop_hook_summary", "hook_additional_context") + tuple(CLOSE_TOOLS)
 
 if __name__ == "__main__":
     try:

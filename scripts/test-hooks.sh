@@ -3742,20 +3742,20 @@ empty "findings-folder hook leaves a path holding a variable it cannot settle" "
 out=$(folder_run Bash "echo \"cat > $LATER\"" "$SET" "$XDG")
 empty "findings-folder hook leaves a redirect inside quotes" "$out"
 out=$(folder_run Bash "cat > \"\${DELIVERY_SKILLS_REVIEW_DIR:-\$HOME/.local/state/delivery-skills/review-pr}/a/r1-1234567.md\" <<'EOF'
-x
+
 EOF" "$SET" "$XDG")
 empty "findings-folder hook is silent on a path built from the chain itself" "$out"
 
 ffresh
 out=$(folder_run Bash "R=\"\$DELIVERY_SKILLS_REVIEW_DIR\"; [ -n \"\$R\" ] || R=\"\$HOME/.local/state/delivery-skills/review-pr\"
 cat > \"\$R/a/r1-1234567.md\" <<'EOF'
-x
+
 EOF" "$SET" "$XDG")
 empty "findings-folder hook leaves a path assigned only under a condition" "$out"
 out=$(folder_run Bash "R=\$HOME/.local/state/delivery-skills/review-pr; if [ -n \"\$DELIVERY_SKILLS_REVIEW_DIR\" ]; then R=\$DELIVERY_SKILLS_REVIEW_DIR; fi; printf x > \$R/a/r1-1234567.md" "$SET" "$XDG")
 empty "findings-folder hook leaves a path an if may reassign" "$out"
 out=$(folder_run Bash "D=$(dirname "$LATER") && mkdir -p \$D && F=\$D/r1-1234567.md && cat > \$F <<'EOF'
-x
+
 EOF" "$SET" "$XDG")
 contains "findings-folder hook reads an assignment the write's own && chain runs" "$out" "$DENY"
 ffresh
@@ -6266,7 +6266,7 @@ git push
 EOF-1
 CMD
 reads "reader takes a heredoc whose tag a backtick follows as text" text 'git push' <<'CMD'
-x=`cat <<EOF`
+=`cat <<EOF`
 git push
 EOF
 CMD
@@ -6312,7 +6312,7 @@ reads "reader finds a send after the close-quote-apostrophe idiom" code 'gh api'
 echo 'it'\''s'; gh api -X POST repos/o/r -f t='x'
 CMD
 reads "reader finds a send after an apostrophe quoted inside a substitution" code 'gh api' <<'CMD'
-x="$(printf %s "it's")"; gh api -X POST repos/o/r -f t='x'
+="$(printf %s "it's")"; gh api -X POST repos/o/r -f t='x'
 CMD
 reads "reader finds a send after an apostrophe quoted inside nested braces" code 'gh api' <<'CMD'
 echo "${X:-"it's"}"; gh api -X POST repos/o/r -f t='x'
@@ -6402,10 +6402,10 @@ reads "reader finds a send after an ANSI-C quote inside quoted backticks" code '
 echo "`echo $'it\'s'`"; gh api -X POST repos/o/r -f t='x'
 CMD
 reads "reader finds a send after a double quote single-quoted inside a substitution" code 'gh api' <<'CMD'
-x="$(echo 'a"b')"; gh api -X POST repos/o/r -f t="x"
+="$(echo 'a"b')"; gh api -X POST repos/o/r -f t="x"
 CMD
 reads "reader finds a send after a double quote single-quoted inside quoted backticks" code 'gh api' <<'CMD'
-x="`echo 'a"b'`"; gh api -X POST repos/o/r -f t="x"
+="`echo 'a"b'`"; gh api -X POST repos/o/r -f t="x"
 CMD
 reads "reader leaves the rest visible past a quote nothing closes inside a substitution" code 'git push' <<'CMD'
 echo "$(echo 'x)"; git push
@@ -6490,11 +6490,11 @@ reads "reader takes a dollar pair before a quote for no ANSI-C string" text 'git
 echo $$'a\' 'git push'
 CMD
 reads "reader reads a comment inside quoted backticks" text 'git push' <<'CMD'
-x="`date # a " b`"; echo "git push"
+="`date # a " b`"; echo "git push"
 CMD
 reads "reader pairs quotes flatly where a nested scan finds no end" text 'git push' <<'CMD'
 git commit -m "$(cat <<A <<B
-x
+
 A
 don't git push
 B
@@ -6594,11 +6594,11 @@ echo a\
 #c; git push
 CMD
 reads "reader takes a hash inside a quoted substitution after an escaped space for part of the word" code 'git push' <<'CMD'
-x="$(echo a\ #b)"; git push
+="$(echo a\ #b)"; git push
 case $x in a) echo "yes";; esac
 CMD
 reads "reader reads a comment after a line continuation that starts a word inside a quoted substitution" text 'git push' <<'CMD'
-x="$(echo a \
+="$(echo a \
 #b
 )"; echo "git push"
 CMD
@@ -6665,10 +6665,10 @@ git push
 b'
 CMD
 reads "reader takes a hash in a pattern's group inside a quoted substitution for no comment" code 'git push' <<'CMD'
-x="$([[ $l =~ (#) ]] && echo 'a"b')"; git push; echo "c"
+="$([[ $l =~ (#) ]] && echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash in an arithmetic command inside a quoted substitution for no comment" code 'git push' <<'CMD'
-x="$( (( y = 1 #z )); echo 'a"b')"; git push; echo "c"
+="$( (( y = 1 #z )); echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader reads a comment between a pattern and its brackets' end" comment 'git push' <<'CMD'
 [[ $l =~ a #b; git push
@@ -6713,14 +6713,14 @@ CMD
 reads "reader shows an act after backticks past an array comment holding a backtick, though it takes it for a comment" comment 'git push' <<'CMD'
 arr=(a # tick `
 )
-x=`echo b # c`; git push
+=`echo b # c`; git push
 CMD
 reads "reader hides an act after a quoted substitution whose pattern holds a hash (known limit)" text 'git push' <<'CMD'
-x="$([[ $l =~ ^//|# ]] && echo y)"; git push
+="$([[ $l =~ ^//|# ]] && echo y)"; git push
 case $x in y) echo "yes";; esac
 CMD
 reads "reader hides an act after a quoted substitution whose braces hold a quoted brace (known limit)" text 'git push' <<'CMD'
-x="$(echo ${y:-'}'})"; git push; echo don\'t; case $x in y) echo "q";; esac
+="$(echo ${y:-'}'})"; git push; echo don\'t; case $x in y) echo "q";; esac
 CMD
 reads "reader hides an act after an array comment holding an apostrophe (known limit)" text 'git push' <<'CMD'
 files=(
@@ -6739,7 +6739,7 @@ CMD
 # A `!(` is a pattern as an argument and a negated subshell as a command, so a fix
 # for the first two rows that drops the third hides an act past a real comment.
 reads "reader hides an act after a quoted substitution whose negated pattern holds a hash (known limit)" text 'git push' <<'CMD'
-x="$(ls -d !(*.md|#*#))"
+="$(ls -d !(*.md|#*#))"
 git push
 case a in a) ;; esac
 case a in a) ;; esac
@@ -6752,7 +6752,7 @@ git push
 echo "ok"
 CMD
 reads "reader shows an act after a quoted substitution whose negated subshell holds a comment" code 'git push' <<'CMD'
-x="$(if !(grep -q a f # (see
+="$(if !(grep -q a f # (see
 ); then echo y; fi)"
 git push
 echo ")" "ok"
@@ -6805,22 +6805,22 @@ reads "reader reads a comment after a braced expansion inside a subshell" commen
 ls)
 CMD
 reads "reader takes a hash in quoted arithmetic for no comment" code 'git push' <<'CMD'
-x="$(( ##a )) $(echo 'a"b')"; git push; echo "c"
+="$(( ##a )) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash past a paren in quoted arithmetic for no comment" code 'git push' <<'CMD'
-x="$(( (1) + ##a )) $(echo 'a"b')"; git push; echo "c"
+="$(( (1) + ##a )) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash past alternated groups in quoted arithmetic for no comment" code 'git push' <<'CMD'
-x="$(( ( ##a ) )) $(echo 'a"b')"; git push; echo "c"
+="$(( ( ##a ) )) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
-x="$(ls (a|#b)*) $(echo 'a"b')"; git push; echo "c"
+="$(ls (a|#b)*) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash past a quoted paren in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
-x="$(ls (a|')'|#b)*) $(echo 'a"b')"; git push; echo "c"
+="$(ls (a|')'|#b)*) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader takes a hash past an ANSI-C quoted paren in a glob group in a quoted substitution for no comment" code 'git push' <<'CMD'
-x="$(ls (a|$'\')'|#b)*) $(echo 'a"b')"; git push; echo "c"
+="$(ls (a|$'\')'|#b)*) $(echo 'a"b')"; git push; echo "c"
 CMD
 reads "reader reads a comment after braces holding an arithmetic command inside a subshell" comment 'git push' <<'CMD'
 (echo ${x:-$( ((1)) )} # git push
@@ -6868,7 +6868,7 @@ reads "reader reads a comment after a subshell's parenthesis" comment 'git push'
 )
 CMD
 reads "reader reads a comment after a substitution's parenthesis" comment 'git push' <<'CMD'
-x=$(# git push
+=$(# git push
 )
 CMD
 reads "reader reads a comment after a tab" comment 'git push' <<'CMD'
@@ -6921,13 +6921,13 @@ CMD
 out=$("$PY" "$MODEL_HOOK" < cmd.json)
 empty "model hook misses a start a comment holding an apostrophe follows, as at base (known limit)" "$out"
 "$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
-x="$([[ $l =~ ^//|# ]] && echo y)"; cmux send --surface s1 "claude"
+="$([[ $l =~ ^//|# ]] && echo y)"; cmux send --surface s1 "claude"
 case $x in y) echo "yes";; esac
 CMD
 out=$("$PY" "$MODEL_HOOK" < cmd.json)
 empty "model hook misses a start after a quoted substitution whose pattern holds a hash (known limit)" "$out"
 "$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
-x="$(ls -d !(*.md|#*#))"
+="$(ls -d !(*.md|#*#))"
 cmux send --surface s1 "claude"
 case a in a) ;; esac
 case a in a) ;; esac
@@ -7011,7 +7011,7 @@ cat > out <<'EOF'
 EOF
 git push
 cat <<'EOF'
-x
+
 EOF
 CMD
 reads "reader takes the body of the heredoc after an empty one as text" text 'git push' <<'CMD'
@@ -7055,7 +7055,7 @@ EOF
 CMD
 reads "reader reads a comment after a subshell paren on the line after a heredoc" comment 'git push' <<'CMD'
 cat <<EOF
-x
+
 EOF
 (# git push
 ls)
@@ -7130,7 +7130,7 @@ check "unwatched hook fails open on empty stdin" 0 $?
 out=$(printf '{"hook_event_name":"Stop"}' | "$PY" "$UNWATCHED_HOOK")
 empty "unwatched hook stays silent where the harness names no transcript" "$out"
 out=$(unwatched_run "[$START_A, T()]")
-contains "unwatched hook names the child a stop leaves with no wait" "$out" '`child-a`'
+contains "unwatched hook names the child a stop leaves with no wait" "$out" "\`child-a\`"
 msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
 check "unwatched hook hands its line as the Stop hook's additional context" 0 $?
 contains "unwatched hook's context is a Stop hook's" "$msg" "Stop delivery-skills delegate watch"
@@ -7139,16 +7139,46 @@ contains "unwatched hook leaves a hand-over a way out" "$msg" "hands the work to
 out=$(unwatched_run "[$START_A, B('while :; do sleep 9; done'), T()]")
 empty "unwatched hook stays silent while a background wait is armed" "$out"
 out=$(unwatched_run "[$START_A, B('while :; do sleep 9; done'), D('bg1'), T()]")
-contains "unwatched hook speaks once the wait has ended" "$out" '`child-a`'
+contains "unwatched hook speaks once the wait has ended" "$out" "\`child-a\`"
 out=$(unwatched_run "[$START_A, X('cmux send --workspace workspace:11 \"/exit\" && cmux send-key --workspace workspace:11 enter'), T()]")
 empty "unwatched hook stays silent after the child is exited" "$out"
 out=$(unwatched_run "[S('B=11111111-2222-4333-8444-555555555555; cmux send --workspace \$B \"claude --model m -n child-b\" && cmux send-key --workspace \$B enter'), T()]")
-contains "unwatched hook names a child whose pane is a variable" "$out" '`child-b`'
+contains "unwatched hook names a child whose pane is a variable" "$out" "\`child-b\`"
 out=$(unwatched_run "[S('B=11111111-2222-4333-8444-555555555555; C=66666666-7777-4888-8999-000000000000; cmux send --workspace \$B \"claude --model m -n child-b\"; cmux send --workspace \$C \"claude --model m -n child-c\"'), X('cmux send --workspace 11111111-2222-4333-8444-555555555555 /exit'), T()]")
-contains "unwatched hook keeps a child whose sibling was exited" "$out" '`child-c`'
-lacks "unwatched hook drops the child that was exited by its id" "$out" '`child-b`'
+contains "unwatched hook keeps a child whose sibling was exited" "$out" "\`child-c\`"
+lacks "unwatched hook drops the child that was exited by its id" "$out" "\`child-b\`"
+out=$(unwatched_run "[$START_A, X('cmux workspace close workspace:11'), T()]")
+empty "unwatched hook stays silent after the child's workspace is closed with the canonical verb" "$out"
+out=$(unwatched_run "[$START_A, X('cmux close-workspace --workspace 11'), T()]")
+empty "unwatched hook reads a closed workspace given as a bare number" "$out"
+out=$(unwatched_run "[$START_A, X('cmux close-workspace --workspace workspace:12'), T()]")
+contains "unwatched hook keeps a child when another workspace is closed" "$out" "\`child-a\`"
+out=$(unwatched_run "[$START_A, S('cmux workspace close workspace:11', text='Exit code 1: confirmation_required', error=True), T()]")
+contains "unwatched hook keeps a child whose close failed" "$out" "\`child-a\`"
+out=$(unwatched_run "[$START_A, S('cmux send --workspace workspace:11 \"/exit\" && cmux read-screen --workspace workspace:11 | grep zzz', text='Exit code 1\nOK surface:5 workspace:11', error=True), T()]")
+empty "unwatched hook counts a close its answer confirms though a later part of the call failed" "$out"
+out=$(unwatched_run "[$START_A, X('cmux read-screen --workspace workspace:11 | grep /exit'), T()]")
+contains "unwatched hook does not read a closing word inside a read as a close" "$out" "\`child-a\`"
+out=$(unwatched_run "[$START_A, X('cmux send --workspace workspace:12 \"brief: do not type /exit\"'), T()]")
+contains "unwatched hook does not read an exit word in another pane's brief as a close" "$out" "\`child-a\`"
+out=$(unwatched_run "[B('cmux send --workspace workspace:11 \"claude --model m -n child-a\" && cmux send-key --workspace workspace:11 enter', 'bg9'), D('bg9'), T()]")
+contains "unwatched hook counts a start run in a background shell call" "$out" "\`child-a\`"
+out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude --model m -n lane/c\"'), T(), H('\`lane/c\`'), T()]")
+empty "unwatched hook reads back a label that holds a slash" "$out"
+# shellcheck disable=SC2016  # the pane variable is spelled for the hook to read
+START_Q='S("A=11111111-2222-4333-8444-555555555555; cmux send --workspace $A \"claude --model m --append \\\"x y\\\" -n child-q\" && cmux send-key --workspace $A enter", text="OK workspace:77")'
+# shellcheck disable=SC2016  # the pane variable is spelled for the hook to read
+CLOSE_Q='X("A=11111111-2222-4333-8444-555555555555; cmux send --workspace $A \"/exit\"")'
+out=$(unwatched_run "[$START_Q, $CLOSE_Q, T()]")
+empty "unwatched hook reads the pane of a start whose text holds quotes, closed by the id its variable holds" "$out"
+out=$(unwatched_run "[$START_Q, T()]")
+contains "unwatched hook still names that child while it is open" "$out" "\`child-q\`"
+out=$(unwatched_run "[S('cmux send --surface s1 \"claude --model m -n child-a see workspace:50\"', text='OK workspace:11'), X('cmux workspace close workspace:50'), T()]")
+contains "unwatched hook takes the pane a start was typed into from its answer, not from its brief" "$out" "\`child-a\`"
+out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude --model m\"', text='OK workspace:11'), T()]")
+contains "unwatched hook names an unnamed start by its workspace" "$out" "\`11\`"
 out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude --model m -n child-a\"; grep -q nothing /dev/null', text='Exit code 1', error=True), T()]")
-contains "unwatched hook counts a start whose shell call ended non-zero" "$out" '`child-a`'
+contains "unwatched hook counts a start whose shell call ended non-zero" "$out" "\`child-a\`"
 out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -n child-a\"', text='Hook denied this call', error=True), T()]")
 empty "unwatched hook does not count a start a hook refused" "$out"
 out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -p hello\"'), T()]")
@@ -7163,7 +7193,7 @@ APP='{"initiation":"user_asked","title":"t","prompt":"p","model":"m"}'
 out=$(unwatched_run "[A($APP, 'Started session \"t\" (session_id: local_aa-11, name: t). It runs on its own; you get a note here when its turn ends.'), T()]")
 empty "unwatched hook leaves a session the app reports on" "$out"
 out=$(unwatched_run "[A($APP, 'Started session \"t\" (session_id: local_aa-11, name: t). It runs on its own.'), T()]")
-contains "unwatched hook names an app session nothing reports on" "$out" '`local_aa-11`'
+contains "unwatched hook names an app session nothing reports on" "$out" "\`local_aa-11\`"
 out=$(unwatched_run "[A({'initiation':'own_initiative','title':'t','prompt':'p'}, 'Proposed \"t\" (task_id: task_1). The user sees a card'), T()]")
 empty "unwatched hook does not count a proposal card" "$out"
 out=$("$PY" -c 'import json; print(json.dumps({"hook_event_name": "Stop", "transcript_path": "/nonexistent/t.jsonl"}))' | "$PY" "$UNWATCHED_HOOK")
