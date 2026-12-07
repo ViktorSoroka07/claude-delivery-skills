@@ -7089,6 +7089,92 @@ git push
 word
 CMD
 
+
+echo
+UNWATCHED_HOOK="$ROOT/hooks/delegate-unwatched.py"
+
+# 20e. Delegate-unwatched hook: a session that started another and stops with
+#      no wait armed on it is told once that nothing will wake it. $1 = the
+#      transcript's records, Python source for a list built from S(cmd) a shell
+#      call (error=True a refused one, text= its answer), A(input, text) the
+#      app's start tool, B(cmd, task) a background shell call, D(task) the
+#      notice that it ended, X(cmd) a shell call, T() the end of a turn,
+#      side() a subagent's start, H(keys) the hook's own line already injected.
+#      $2 = the payload's own fields, Python source for a dict.
+unwatched_run() {
+  "$PY" -c 'import json, sys
+n = [0]
+def call(name, inp, text, error=False, **extra):
+    n[0] += 1
+    u = "toolu_%03d" % n[0]
+    return [{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": u, "name": name, "input": inp}]}, **extra},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": u, "content": text, "is_error": error}]}, **extra}]
+def S(cmd, text="OK", **kw): return call("Bash", {"command": cmd}, text, **kw)
+def X(cmd): return call("Bash", {"command": cmd}, "OK")
+def B(cmd, task="bg1"): return call("Bash", {"command": cmd, "run_in_background": True}, "Command running in background with ID: %s. Output is being written" % task)
+def D(task): return [{"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>\n<task-id>%s</task-id>\n<status>completed</status>\n</task-notification>" % task}]
+def A(inp, text): return call("mcp__ccd_session__start_session", inp, text)
+def T(): return [{"type": "system", "subtype": "turn_duration", "durationMs": 5}]
+def H(keys): return [{"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["delivery-skills delegate watch: this session started another session (" + keys + ")"]}}]
+def side(): return [dict(r, isSidechain=True) for r in S("cmux send --workspace workspace:99 \"claude -n ghost\" && cmux send-key --workspace workspace:99 enter")]
+records = [r for part in eval(sys.argv[1]) for r in part]
+with open(sys.argv[2], "w") as fh:
+    for r in records:
+        fh.write(json.dumps(r) + "\n")
+print(json.dumps({"hook_event_name": "Stop", "transcript_path": sys.argv[2], **eval(sys.argv[3])}))' \
+    "$1" "$WORK/unwatched.jsonl" "${2:-dict()}" | "$PY" "$UNWATCHED_HOOK"
+}
+START_A='S("cmux send --workspace workspace:11 \"claude --model m -n child-a\" && cmux send-key --workspace workspace:11 enter")'
+printf '' | "$PY" "$UNWATCHED_HOOK" >/dev/null 2>&1
+check "unwatched hook fails open on empty stdin" 0 $?
+out=$(printf '{"hook_event_name":"Stop"}' | "$PY" "$UNWATCHED_HOOK")
+empty "unwatched hook stays silent where the harness names no transcript" "$out"
+out=$(unwatched_run "[$START_A, T()]")
+contains "unwatched hook names the child a stop leaves with no wait" "$out" '`child-a`'
+msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
+check "unwatched hook hands its line as the Stop hook's additional context" 0 $?
+contains "unwatched hook's context is a Stop hook's" "$msg" "Stop delivery-skills delegate watch"
+contains "unwatched hook says nothing woke the session" "$msg" "nothing wakes this session"
+contains "unwatched hook leaves a hand-over a way out" "$msg" "hands the work to a successor"
+out=$(unwatched_run "[$START_A, B('while :; do sleep 9; done'), T()]")
+empty "unwatched hook stays silent while a background wait is armed" "$out"
+out=$(unwatched_run "[$START_A, B('while :; do sleep 9; done'), D('bg1'), T()]")
+contains "unwatched hook speaks once the wait has ended" "$out" '`child-a`'
+out=$(unwatched_run "[$START_A, X('cmux send --workspace workspace:11 \"/exit\" && cmux send-key --workspace workspace:11 enter'), T()]")
+empty "unwatched hook stays silent after the child is exited" "$out"
+out=$(unwatched_run "[S('B=11111111-2222-4333-8444-555555555555; cmux send --workspace \$B \"claude --model m -n child-b\" && cmux send-key --workspace \$B enter'), T()]")
+contains "unwatched hook names a child whose pane is a variable" "$out" '`child-b`'
+out=$(unwatched_run "[S('B=11111111-2222-4333-8444-555555555555; C=66666666-7777-4888-8999-000000000000; cmux send --workspace \$B \"claude --model m -n child-b\"; cmux send --workspace \$C \"claude --model m -n child-c\"'), X('cmux send --workspace 11111111-2222-4333-8444-555555555555 /exit'), T()]")
+contains "unwatched hook keeps a child whose sibling was exited" "$out" '`child-c`'
+lacks "unwatched hook drops the child that was exited by its id" "$out" '`child-b`'
+out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude --model m -n child-a\"; grep -q nothing /dev/null', text='Exit code 1', error=True), T()]")
+contains "unwatched hook counts a start whose shell call ended non-zero" "$out" '`child-a`'
+out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -n child-a\"', text='Hook denied this call', error=True), T()]")
+empty "unwatched hook does not count a start a hook refused" "$out"
+out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -p hello\"'), T()]")
+empty "unwatched hook does not count a headless run" "$out"
+out=$(unwatched_run "[side(), T()]")
+empty "unwatched hook does not count a subagent's start" "$out"
+out=$(unwatched_run "[$START_A, T(), H('\`child-a\`'), T()]")
+empty "unwatched hook names a child once" "$out"
+out=$(unwatched_run "[$START_A, T()]" "{'stop_hook_active': True}")
+empty "unwatched hook leaves the stop its own line caused" "$out"
+APP='{"initiation":"user_asked","title":"t","prompt":"p","model":"m"}'
+out=$(unwatched_run "[A($APP, 'Started session \"t\" (session_id: local_aa-11, name: t). It runs on its own; you get a note here when its turn ends.'), T()]")
+empty "unwatched hook leaves a session the app reports on" "$out"
+out=$(unwatched_run "[A($APP, 'Started session \"t\" (session_id: local_aa-11, name: t). It runs on its own.'), T()]")
+contains "unwatched hook names an app session nothing reports on" "$out" '`local_aa-11`'
+out=$(unwatched_run "[A({'initiation':'own_initiative','title':'t','prompt':'p'}, 'Proposed \"t\" (task_id: task_1). The user sees a card'), T()]")
+empty "unwatched hook does not count a proposal card" "$out"
+out=$("$PY" -c 'import json; print(json.dumps({"hook_event_name": "Stop", "transcript_path": "/nonexistent/t.jsonl"}))' | "$PY" "$UNWATCHED_HOOK")
+empty "unwatched hook stays silent on a transcript that is not there" "$out"
+"$PY" -c 'import json, sys
+for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
+    if any("delegate-unwatched.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json"
+check "registration runs the unwatched hook at the stop" 0 $?
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
