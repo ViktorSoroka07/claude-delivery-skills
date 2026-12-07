@@ -278,7 +278,8 @@ def window(store):
 
 
 def default_window(store):
-    today = datetime.date.today()
+    # UTC, as the script takes today: the local date differs from it for hours each day.
+    today = datetime.datetime.now(datetime.timezone.utc).date()
     store.add("recent", [commit()], day=today - datetime.timedelta(days=1))
     store.add("today", [commit()], day=today)
     store.add("old", [commit()], day=today - datetime.timedelta(days=40))
