@@ -2,6 +2,8 @@
 
 `CONTRIBUTING.md` owns the process; this file is the short form a session reads first. Where the two disagree, CONTRIBUTING wins and this file is fixed.
 
+Before writing a plan, spec or findings file, load the `writing-plan-docs` skill; before starting another session (a session, not a subagent), load the `coordinating-sessions` skill.
+
 ## What to do, in which order
 
 The order of work lives outside the tree: the maintainer keeps a plan under `docs/plans/` (git-ignored) and a memory note that holds the current ordered steps. Read those before choosing a task; do not infer the order from the git log. A session covers the tasks its plan assigns and stops at the boundary the plan names, even with context to spare; at the stop it commits, rewrites the memory note's current steps in place, hands over any push, and says whether a fresh session can continue from the files alone.
