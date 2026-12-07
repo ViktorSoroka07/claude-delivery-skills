@@ -36,12 +36,16 @@ class Unreadable(Exception):
     pass
 
 
-def find(session):
+def projects_dir():
     config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    pattern = os.path.join(glob.escape(config), "projects", "*", glob.escape(session) + ".jsonl")
+    return os.path.join(config, "projects")
+
+
+def find(session):
+    pattern = os.path.join(glob.escape(projects_dir()), "*", glob.escape(session) + ".jsonl")
     found = sorted({os.path.realpath(p) for p in glob.glob(pattern)})
     if not found:
-        raise Unreadable("no transcript for session %s under %s" % (session, os.path.join(config, "projects")))
+        raise Unreadable("no transcript for session %s under %s" % (session, projects_dir()))
     if len(found) > 1:
         raise Unreadable("%d transcripts for session %s, give one by path: %s"
                          % (len(found), session, " ".join(found)))
@@ -94,10 +98,10 @@ def blocks(record):
     return [b for b in content or [] if isinstance(b, dict)]
 
 
-def loads(path):
-    """(position, skill) per load, and the position of the last compaction."""
+def loads_in(read, path):
+    """(position, skill) per load in the records read from path, and the position of the last compaction."""
     found, typed, failed, unnamed, compacted = [], {}, set(), [], -1
-    for position, record in enumerate(records(path)):
+    for position, record in enumerate(read):
         if record.get("subtype") == "compact_boundary":
             compacted = position
         for block in blocks(record):
@@ -127,7 +131,7 @@ def loads(path):
 
 
 def line_for(path):
-    found, compacted = loads(path)
+    found, compacted = loads_in(records(path), path)
     last = {}
     for position, skill in sorted(found):
         last[skill] = position

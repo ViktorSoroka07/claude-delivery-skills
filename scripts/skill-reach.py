@@ -1,0 +1,493 @@
+#!/usr/bin/env python3
+"""Skill reach: of the conversations that did a skill's act, how many loaded the skill.
+
+    python3 scripts/skill-reach.py [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--plugin-only]
+                                   [--project TEXT] [--local TABLE.json]
+
+Reads every transcript under the projects folder of $CLAUDE_CONFIG_DIR, or of ~/.claude,
+and writes nothing. A conversation is one main session or one subagent, counted where its
+first record falls in the window (UTC dates, both ends included; the last thirty days by
+default). Project folders of eval and scratch runs are left out, and a file reached by two
+paths is read once. --plugin-only keeps the conversations that listed this plugin's skills or
+were given its brief; --project keeps those whose project folder name holds TEXT.
+
+It prints four tables:
+- Reach: conversations that did the act; of them, loaded the skill before the first such act,
+  and at any point; and of those that never loaded it, how many had loaded a neighbour before
+  that act.
+- Requests: main conversations where what the person typed names the act, and, of those that
+  did the act without the skill, how many had asked by then.
+- Dispatch prompts: dispatch calls that name the skill, and, of the subagents that did the
+  act, how many loaded it where their prompt named it and where it did not.
+- Acts: what each detector matches.
+
+A load is what skills-loaded.py counts, by the skill's name without its plugin. "Before" is
+an earlier message than the act's: a skill called beside the act was not read when the act
+was written. A compaction is not looked at, so a skill it dropped still counts as loaded.
+Whether a skill was loaded is exact. Each act and each request is a pattern, so those counts
+are proxies, and a request is read in English alone. An act is placed at its first attempt,
+a refused one included. The store may have dropped a window's older transcripts: nothing
+says so, so keep a table at the time it is to be compared against.
+
+A neighbour is another skill whose own description claims the same act. OWNERS names them by
+hand, per row. --local TABLE.json adds what a public script cannot name, as a list of rows
+{"skill": ..., "acts": [...], "neighbours": [...], "lever": ...}: a row whose skill and acts
+OWNERS holds gains the neighbours, and any other is added.
+
+Exit 0 with the tables; otherwise one line on stderr, exit 1.
+"""
+import argparse
+import collections
+import datetime
+import glob
+import importlib.util
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOOKS = os.path.join(HERE, os.pardir, "hooks")
+sys.path.insert(0, HOOKS)
+from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
+
+
+def module_at(path):
+    spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3].replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+skills_loaded = module_at(os.path.join(HERE, "skills-loaded.py"))
+skill_gate = module_at(os.path.join(HOOKS, "skill-gate.py"))
+
+LEFT_OUT = re.compile(r"eval-rounds|private-tmp|var-folders|side-session-notes|scratch")
+PLUGIN = "delivery-skills"
+BRIEF = "delivery-skills is installed"
+DISPATCH = ("Agent", "Task")
+START_SESSION = "mcp__ccd_session__start_session"
+
+ACTS = {
+    "conversation": "every conversation",
+    "commit": "a shell command running git commit",
+    "pr_create": "a shell command running gh pr create or az repos pr create",
+    "pr_body_edit": "a shell command running gh pr edit with --body or --title",
+    "merge": "a shell command running gh pr merge or git merge",
+    "branch_cleanup": "a shell command running git worktree remove or git branch -d or -D",
+    "outward_comment": "a shell command commenting on or reviewing a pull request or issue with gh, "
+                       "filing an issue, or writing a work item's discussion",
+    "feedback_read": "a shell command reading a pull request's review comments or threads",
+    "feedback_asked": "a typed request to work through review feedback",
+    "review_asked": "a typed request to review a pull request or branch",
+    "session_start": "cmux new-workspace, or the desktop app's start-session tool",
+    "dispatch": "a subagent dispatch (the Agent or Task tool)",
+    "dispatch4": "a conversation's fourth subagent dispatch, or a workflow run",
+    "memory_write": "a Write or Edit under a project's memory folder",
+    "plan_doc_write": "a Write or Edit of a .md file whose name holds plan, spec, findings or analysis",
+    "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, agent file, CLAUDE.md, "
+                         "session brief or CONTRIBUTING.md",
+    "code_edit": "a Write or Edit of a source file, by its extension",
+    "comment_written": "a source-file Write or Edit whose new text has more comment lines than the old",
+}
+
+SHELL_ACTS = {
+    "commit": git_verb("commit"),
+    "pr_create": PR_CREATE,
+    "pr_body_edit": re.compile(r"\bgh\s+pr\s+edit\b[^\n;|&]*--(?:body|title)"),
+    "merge": re.compile(r"\bgh\s+pr\s+merge\b|" + git_verb("merge").pattern),
+    "branch_cleanup": re.compile(git_verb("worktree").pattern + r"\s+remove\b|"
+                                 + git_verb("branch").pattern + r"\s+-[dD]\b"),
+    "outward_comment": re.compile(
+        r"\bgh\s+(?:pr|issue)\s+comment\b|\bgh\s+issue\s+create\b|\bgh\s+pr\s+review\b"
+        r"|\baz\s+boards\s+work-item\s+(?:update|create)\b[^\n;|&]*--discussion"),
+    "session_start": re.compile(r"\bcmux\s+new-workspace\b"),
+}
+FEEDBACK_READ = re.compile(
+    r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments|reviewThreads")
+PATH_ACTS = {
+    "memory_write": re.compile(r"/projects/[^/]+/memory/"),
+    "plan_doc_write": re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$", re.I),
+    "skill_prose_write": re.compile(
+        r"/skills/[^/]+/(?:SKILL|MAINTAINING)\.md$|/agents/[^/]+\.md$|(?:^|/)CLAUDE\.md$"
+        r"|session-brief\.md$|CONTRIBUTING\.md$"),
+}
+CODE_FILE = re.compile(r"\.(?:py|ts|tsx|js|jsx|cs|go|rs|java|kt|swift|sh|rb|sql)$")
+COMMENT_LINE = re.compile(r"(?m)^\s*(?://|#(?!!)|/\*|\* )\s*\w")
+
+ORDER = r"(?:^|[.!?;,:]\s+|\n\s*|\b(?:and|then|please|now|also|to)\s+)"
+PULL_REQUEST = r"(?:PR|pull request|MR)"
+REQUESTS = {act: re.compile(pattern, re.I) for act, pattern in {
+    "commit": r"(?<!the )(?<!a )(?<!last )(?<!this )(?<!that )\bcommit\s+(?:this|it|these|them|all|everything"
+              r"|the\s+(?:changes?|fix|work|files?))\b|" + ORDER + r"commit\b(?!\s*(?:hash|message|history|id\b|sha\b|log\b|\d))",
+    "pr_create": r"\b(?:open|create|raise|make|file|submit)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?" + PULL_REQUEST + r"\b",
+    "pr_body_edit": r"\b" + PULL_REQUEST + r"(?:'s)?\s+(?:description|body|title)\b",
+    "merge": r"\b(?:merge|land)\s+(?:it|this|that|them|the|both|PR\b|#\d)|" + ORDER
+             + r"merge\b(?!\s+(?:commit|conflict|queue|base))",
+    "branch_cleanup": r"\b(?:clean[ -]?up|delete|remove|prune)\b[^.\n]{0,30}\b(?:branch(?:es)?|worktrees?)\b",
+    "outward_comment": r"\b(?:post|leave|add|send|write|file|create|open)\b[^.\n]{0,30}?(?<!code )"
+                       r"\b(?:comment|review|reply|issue)s?\b|\bcomment on (?:the |this )?"
+                       r"(?:" + PULL_REQUEST + r"|issue|ticket|work item)\b|\breply (?:to|on) (?:the |this |that )?"
+                       r"(?:thread|comment|review)",
+    "feedback_asked": r"\baddress (?:the |these |those )?(?:comments|review|feedback)\b"
+                      r"|\bgo through the (?:review|comments)\b|\bbot threads\b|\bresolve the threads\b"
+                      r"|\breply to the reviewers?\b",
+    "review_asked": r"\breview\s+(?:(?:this|the|my)\s+)?(?:" + PULL_REQUEST + r"|branch|changes)\b|\bdeep review\b",
+    "session_start": r"\b(?:start|spawn|open|launch|create|run)\b[^.\n]{0,25}\bsessions?\b|\bcoordinat(?:e|or)\b",
+    "dispatch": r"\bsub-?agents?\b|\b(?:spawn|dispatch|use|run|launch)\b[^.\n]{0,20}\bagents?\b|\bdelegate\b"
+                r"|\bfan[ -]out\b",
+    "dispatch4": r"\bmulti-?agent\b|\bfan[ -]out\b|\b(?:run|use) a workflow\b|\b(?:agents|sessions) in parallel\b"
+                 r"|\bparallel agents\b",
+    "memory_write": r"\bremember (?:this|that)\b|\b(?:save|add|write|record|update|prune|put)\b[^.\n]{0,30}"
+                    r"\bmemor(?:y|ies)\b",
+    "plan_doc_write": r"\b(?:write|create|update|sync|draft|make|save)\b[^.\n]{0,30}\b(?:plan|spec|findings|write-?up)\b",
+    "skill_prose_write": r"\b(?:update|edit|change|rewrite|fix|add (?:it |this |that )?to|put (?:it |this |that )?in)\b"
+                         r"[^.\n]{0,30}(?:\bskills?\b|CLAUDE\.md|CONTRIBUTING|\bagent (?:file|definition)\b)",
+    "code_edit": r"\b(?:implement|refactor)\b|\bfix (?:the|this|that) (?:bug|test|code|build)\b"
+                 r"|\bwrite (?:a |the )?(?:test|function|script)s?\b",
+    "comment_written": r"\bcode comments?\b|\bdocstrings?\b|\bcomment (?:the|this) (?:code|function|method|file)\b",
+}.items()}
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content\b[^>]*>", re.S)
+
+# skill, the acts it owns, its neighbours, what makes a session load it today
+OWNERS = [
+    ("writing-commit-messages", ("commit",), (), "gate"),
+    ("writing-pr-descriptions", ("pr_create",), (), "gate"),
+    ("maintaining-project-memory", ("memory_write",), (), "gate, brief"),
+    ("delegating-to-subagents", ("dispatch",), (), "gate"),
+    ("tracking-open-asks", ("conversation",), (), "brief's first call"),
+    ("coordinating-sessions", ("session_start",), (), "none"),
+    ("addressing-review-feedback", ("feedback_read", "feedback_asked"), (), "none"),
+    ("review-pr", ("review_asked",), (), "the request"),
+    ("landing-merged-work", ("merge", "branch_cleanup"), (), "hook's remark after"),
+    ("writing-code-comments", ("comment_written",), (), "brief, remark after"),
+    ("writing-pr-descriptions", ("pr_body_edit",), ("addressing-review-feedback",), "none"),
+    ("writing-plan-docs", ("plan_doc_write",),
+     ("writing-plans", "plan-feature", "implement-plan", "brainstorming", "executing-plans"), "none"),
+    ("implementation-gates", ("pr_create", "merge"),
+     ("writing-pr-descriptions", "landing-merged-work", "verification-before-completion"), "none"),
+    ("verifying-before-sending", ("outward_comment",),
+     ("writing-pr-descriptions", "addressing-review-feedback"), "none"),
+    ("verifying-before-sending", ("skill_prose_write",),
+     ("writing-skills", "skill-creator", "maintaining-project-memory", "writing-for-audiences"), "none"),
+    ("budgeting-agentic-work", ("dispatch4",),
+     ("dispatching-parallel-agents", "subagent-driven-development"), "none"),
+]
+
+
+class Refused(Exception):
+    pass
+
+
+class Conversation:
+    """What one transcript did; an act, a request and a load are placed by record index."""
+
+    def __init__(self, sub):
+        self.sub, self.plugin = sub, False
+        self.loads, self.acts, self.asked, self.message = [], {"conversation": 0}, {}, {}
+        self.given, self.dispatches = "", []
+
+    def names(self):
+        return {skill for _, skill in self.loads}
+
+    def first(self, acts):
+        return min((self.acts[a] for a in acts if a in self.acts), default=None)
+
+    def loaded_before(self, skill, at):
+        return any(name == skill and i < at and (self.message[i] is None or self.message[i] != self.message[at])
+                   for i, name in self.loads)
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(str(b.get("text") or "") for b in content or []
+                     if isinstance(b, dict) and b.get("type") == "text")
+
+
+def message_of(record):
+    message = record.get("message")
+    return message if isinstance(message, dict) else {}
+
+
+def typed_text(record):
+    """What the person asks in this record, "" where they sent nothing: their own words, or the
+    paste where a message holds nothing else."""
+    if record.get("type") == "attachment":
+        source = record.get("attachment") or {}
+        if source.get("type") != "queued_command":
+            return ""
+        content = source.get("prompt")
+    elif record.get("type") == "user" and not any(map(record.get, ("isMeta", "isCompactSummary", "isSidechain"))):
+        source, content = record, message_of(record).get("content")
+    else:
+        return ""
+    origin = source.get("origin")
+    if not isinstance(origin, dict) or origin.get("kind") != "human":
+        return ""
+    text = REMINDER.sub(" ", text_of(content)).strip()
+    if text.startswith(("<command-", "<bash-", "<local-command")):
+        return ""
+    return PASTED.sub(" ", text).strip() or "\n".join(PASTED.findall(text)).strip()
+
+
+def has_plugin(record):
+    attachment = record.get("attachment")
+    if not isinstance(attachment, dict):
+        return False
+    if attachment.get("type") == "skill_listing":
+        return (any(str(n).startswith(PLUGIN + ":") for n in attachment.get("names") or [])
+                or re.search(r"(?m)^- %s:" % PLUGIN, str(attachment.get("content"))) is not None)
+    return attachment.get("type") == "hook_additional_context" and BRIEF in json.dumps(attachment.get("content"))
+
+
+def shell_acts(command):
+    """The acts a shell command performs, split and skipped as the gate does it."""
+    unfenced, stripped = blank(command)
+    found, start = set(), 0
+    for end in [m.start() for m in skill_gate.SEPARATOR.finditer(stripped)] + [len(stripped)]:
+        segment, quoted = stripped[start:end], unfenced[start:end]
+        start = end + 1
+        if skill_gate.INERT.search(segment):
+            continue
+        found.update(act for act, pattern in SHELL_ACTS.items() if pattern.search(segment))
+        if FEEDBACK_READ.search(quoted):
+            found.add("feedback_read")
+    return found
+
+
+def file_acts(given):
+    path = str(given.get("file_path") or "").replace("\\", "/")
+    found = [act for act, pattern in PATH_ACTS.items() if pattern.search(path)]
+    if CODE_FILE.search(path):
+        found.append("code_edit")
+        new = str(given.get("new_string") or given.get("content") or "")
+        if len(COMMENT_LINE.findall(new)) > len(COMMENT_LINE.findall(str(given.get("old_string") or ""))):
+            found.append("comment_written")
+    return found
+
+
+def tool_acts(name, given, dispatched):
+    if name in DISPATCH:
+        return ("dispatch", "dispatch4") if dispatched == 4 else ("dispatch",)
+    if name == "Workflow":
+        return ("dispatch4",)
+    if name == START_SESSION:
+        return ("session_start",)
+    if name == "Bash":
+        return shell_acts(str(given.get("command") or ""))
+    if name in ("Write", "Edit"):
+        return file_acts(given)
+    return ()
+
+
+def conversation(records, path, sub):
+    found = Conversation(sub)
+    loads, _ = skills_loaded.loads_in(records, path)
+    found.loads = [(i, skill.rsplit(":", 1)[-1]) for i, skill in loads]
+    for index, record in enumerate(records):
+        found.message[index] = message_of(record).get("id")
+        found.plugin = found.plugin or has_plugin(record)
+        typed = "" if sub else typed_text(record)
+        for act, pattern in REQUESTS.items():
+            if typed and pattern.search(typed):
+                found.asked.setdefault(act, index)
+        if sub and not found.given and record.get("type") == "user" and not record.get("isMeta"):
+            found.given = text_of(message_of(record).get("content"))
+        if record.get("type") != "assistant":
+            continue
+        for block in skills_loaded.blocks(record):
+            if block.get("type") != "tool_use":
+                continue
+            given = block.get("input") if isinstance(block.get("input"), dict) else {}
+            if block.get("name") in DISPATCH:
+                found.dispatches.append(str(given.get("prompt") or ""))
+            for act in tool_acts(block.get("name"), given, len(found.dispatches)):
+                found.acts.setdefault(act, index)
+    for act in ("feedback_asked", "review_asked"):
+        if act in found.asked:
+            found.acts[act] = found.asked[act]
+    return found
+
+
+def read_records(path):
+    """The records of a transcript, and how many of its complete lines are none."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.read().split("\n")
+    records, unread = [], 0
+    for number, line in enumerate(lines, 1):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            record = None
+        if isinstance(record, dict):
+            records.append(record)
+        elif line and number < len(lines):
+            unread += 1
+    return records, unread
+
+
+def scan(root, since, until, project):
+    """The window's conversations, and a count of what was passed over."""
+    found, seen, passed = [], set(), collections.Counter()
+    for path in sorted(glob.glob(os.path.join(glob.escape(root), "**", "*.jsonl"), recursive=True)):
+        real = os.path.realpath(path)
+        if real in seen:
+            passed["twice"] += 1
+            continue
+        seen.add(real)
+        parts = os.path.relpath(real, os.path.realpath(root)).split(os.sep)
+        if LEFT_OUT.search(parts[0]) or (project and project not in parts[0]):
+            continue
+        try:
+            records, unread = read_records(real)
+            began = next((r["timestamp"][:10] for r in records if isinstance(r.get("timestamp"), str)), "")
+            if not since <= began <= until or not any(r.get("type") == "assistant" for r in records):
+                continue
+            passed["lines"] += unread
+            found.append(conversation(records, real, "subagents" in parts))
+        except (OSError, skills_loaded.Unreadable):
+            passed["conversations"] += 1
+    return found, passed
+
+
+def names_skill(text, skill):
+    """Whether `text` names the skill itself, a path through its folder not counting."""
+    return re.search(r"(?<![\w-])(?<!\w/)%s(?![\w/-])" % re.escape(skill), text) is not None
+
+
+def owners_with(path):
+    rows = {(skill, acts): (list(near), lever) for skill, acts, near, lever in OWNERS}
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                added = json.load(f)
+            for entry in added:
+                key = (str(entry["skill"]), tuple(entry["acts"]))
+                unknown = [a for a in key[1] if a not in ACTS]
+                if unknown:
+                    raise Refused("unknown act %s in %s" % (", ".join(unknown), path))
+                near, lever = rows.get(key, ([], entry.get("lever", "-")))
+                rows[key] = (near + [n for n in entry.get("neighbours", []) if n not in near], lever)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            raise Refused("cannot read %s: %r" % (path, e)) from e
+    return [(skill, acts, near, lever) for (skill, acts), (near, lever) in rows.items()]
+
+
+def share(count, of):
+    return "%d (%d%%)" % (count, round(100 * count / of)) if of else "-"
+
+
+def of(count, total):
+    return "%d of %d" % (count, total) if total else "-"
+
+
+def table(title, header, rows):
+    widths = [max(len(str(r[i])) for r in [header] + rows) for i in range(len(header))]
+    lines = [header, ["-" * w for w in widths]] + rows
+    return "\n".join([title] + ["  ".join("%-*s" % pair for pair in zip(widths, r)).rstrip() for r in lines])
+
+
+def reach_table(owners, mains, subs):
+    rows = []
+    for skill, acts, near, lever in owners:
+        for kind, pool in (("main", mains), ("sub", subs)):
+            did = [c for c in pool if c.first(acts) is not None]
+            if kind == "sub" and not did:
+                continue
+            before = sum(c.loaded_before(skill, c.first(acts)) for c in did)
+            without = [c for c in did if skill not in c.names()]
+            beside = collections.Counter(n for c in without for n in near if c.loaded_before(n, c.first(acts)))
+            split = "-"
+            if near:
+                split = of(sum(any(c.loaded_before(n, c.first(acts)) for n in near) for c in without), len(without))
+                if beside:
+                    split += " (%s)" % ", ".join("%s %d" % pair for pair in beside.most_common())
+            rows.append((skill, "+".join(acts), kind, len(did),
+                         "-" if acts == ("conversation",) else share(before, len(did)),
+                         share(len(did) - len(without), len(did)), split, lever))
+    return table("Reach: of the conversations that did the act, how many loaded the skill\n"
+                 "On a gated act read \"loaded at all\": the first attempt is the one the gate stops.",
+                 ("skill", "act", "kind", "did the act", "loaded before", "loaded at all",
+                  "never loaded it, neighbour before", "lever today"), rows)
+
+
+def request_table(owners, mains):
+    rows = []
+    for skill, acts, _near, _lever in owners:
+        if not set(acts) & set(REQUESTS):
+            continue
+        asked = [c for c in mains if set(acts) & set(c.asked)]
+        without = [c for c in mains if c.first(acts) is not None and skill not in c.names()]
+        rows.append((skill, "+".join(acts), len(asked), sum(skill in c.names() for c in asked), len(without),
+                     sum(any(c.asked[a] <= c.first(acts) for a in acts if a in c.asked) for c in without)))
+    return table("Requests that name the act (main conversations, what the person typed)",
+                 ("skill", "act", "asked", "asked and loaded", "did the act, never loaded", "of those, asked first"), rows)
+
+
+def dispatch_table(owners, conversations, subs):
+    prompts = [p for c in conversations for p in c.dispatches]
+    rows = []
+    for skill, acts, _near, _lever in owners:
+        cells = []
+        for told in (True, False):
+            group = [c for c in subs if c.first(acts) is not None and names_skill(c.given, skill) is told]
+            cells.append(of(sum(skill in c.names() for c in group), len(group)))
+        rows.append((skill, "+".join(acts), sum(names_skill(p, skill) for p in prompts), *cells))
+    return table("Dispatch prompts that name the skill (%d dispatch calls)" % len(prompts),
+                 ("skill", "act", "calls naming it", "subagent told, loaded", "subagent not told, loaded"), rows)
+
+
+def report(args):
+    owners = owners_with(args.local)
+    root = skills_loaded.projects_dir()
+    conversations, passed = scan(root, args.since, args.until, args.project)
+    if args.plugin_only:
+        conversations = [c for c in conversations if c.plugin]
+    if not conversations:
+        raise Refused("no conversation in the window under %s" % root)
+    mains = [c for c in conversations if not c.sub]
+    subs = [c for c in conversations if c.sub]
+    title = "Skill reach: conversations that began %s to %s" % (args.since, args.until)
+    title += ", plugin present only" if args.plugin_only else ""
+    title += ", project folders holding %r" % args.project if args.project else ""
+    read = ("Read %d main and %d subagent conversations. Passed over: %d paths reached a file already read, "
+            "%d unreadable lines, %d conversations left out as unreadable."
+            % (len(mains), len(subs), passed["twice"], passed["lines"], passed["conversations"]))
+    legend = "Acts, as each is detected\n" + "\n".join("  %-18s %s" % pair for pair in ACTS.items())
+    return "\n\n".join([title + "\n" + read, reach_table(owners, mains, subs), request_table(owners, mains),
+                        dispatch_table(owners, conversations, subs), legend])
+
+
+def day(text):
+    try:
+        return datetime.date.fromisoformat(text).isoformat()
+    except ValueError as e:
+        raise Refused("not a date: %s" % text) from e
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--since", help="first date of the window, thirty days ago by default")
+    parser.add_argument("--until", help="last date of the window, today by default")
+    parser.add_argument("--plugin-only", action="store_true", help="keep conversations the plugin was present in")
+    parser.add_argument("--project", help="keep project folders whose name holds this")
+    parser.add_argument("--local", help="a JSON table of rows and neighbours to add")
+    args = parser.parse_args(argv)
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    try:
+        args.since = day(args.since or (today - datetime.timedelta(days=30)).isoformat())
+        args.until = day(args.until or today.isoformat())
+        if args.until < args.since:
+            raise Refused("the window ends before it begins: %s to %s" % (args.since, args.until))
+        out = report(args)
+    except Refused as e:
+        print("skill-reach: %s" % e, file=sys.stderr)
+        return 1
+    print(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

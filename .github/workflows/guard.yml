@@ -93,6 +93,13 @@ jobs:
         timeout-minutes: 15
         run: python3 scripts/test_skills_loaded.py
 
+      # The reach table over invented transcripts. Its fixtures link a folder
+      # and it has not been run on Windows, so it is left out there.
+      - name: skill-reach suite
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
+        run: python3 scripts/test_skill_reach.py
+
       # .leakwords.local never leaves the author's machine, so CI can check
       # only the committed shape patterns. The local pre-push scan, with the
       # full wordlist, remains the real gate.

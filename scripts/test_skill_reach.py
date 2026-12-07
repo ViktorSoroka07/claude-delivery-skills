@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Fixture suite for skill-reach.py. Every transcript is built here from invented
+records. Prints one PASS or FAIL line per assertion and exits non-zero on any FAIL.
+
+    python3 scripts/test_skill_reach.py
+"""
+import datetime
+import itertools
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "skill-reach.py")
+FAILURES = []
+
+DAY = datetime.date(2030, 1, 15)
+IDS = itertools.count(1)
+COMMITS = "writing-commit-messages", "commit"
+PLANS = "writing-plan-docs", "plan_doc_write"
+
+
+def check(label, ok, detail=""):
+    print("%s: %s" % ("PASS" if ok else "FAIL", label))
+    if not ok:
+        FAILURES.append(label)
+        if detail:
+            print("  " + detail.replace("\n", "\n  "))
+
+
+def listing(*names):
+    return {"type": "attachment", "attachment": {
+        "type": "skill_listing", "names": list(names or ["delivery-skills:invented"]), "content": ""}}
+
+
+def brief():
+    return {"type": "attachment", "attachment": {
+        "type": "hook_additional_context", "content": ["delivery-skills is installed. Invented."]}}
+
+
+def prompt(text, origin="human", **more):
+    return dict({"type": "user", "origin": {"kind": origin}, "message": {"content": text}}, **more)
+
+
+def queued(text):
+    return {"type": "attachment", "attachment": {
+        "type": "queued_command", "origin": {"kind": "human"}, "prompt": text}}
+
+
+def tool(name, message=None, use=None, **given):
+    number = next(IDS)
+    return {"type": "assistant", "message": {"id": message or "m%d" % number, "content": [
+        {"type": "tool_use", "id": use or "t%d" % number, "name": name, "input": given}]}}
+
+
+def skill(name, **where):
+    return tool("Skill", skill=name, **where)
+
+
+def bash(command, **where):
+    return tool("Bash", command=command, **where)
+
+
+def write(path, **more):
+    return tool("Write", file_path=path, **dict({"content": "invented"}, **more))
+
+
+def commit(**where):
+    return bash("git commit -m invented", **where)
+
+
+def failed(use):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": "invented"}]}}
+
+
+def typed_skill(name):
+    return [{"type": "user", "uuid": "c-" + name, "message": {"content":
+             "<command-message>%s</command-message>\n<command-name>/%s</command-name>" % (name, name)}},
+            {"type": "user", "parentUuid": "c-" + name, "isMeta": True, "message": {"content": [
+                {"type": "text", "text": "Base directory for this skill: /x"}]}}]
+
+
+class Store:
+    def __init__(self, root):
+        self.config = root
+        self.projects = os.path.join(root, "projects")
+
+    def add(self, name, records, project="-invented-app", day=DAY, raw="", agent_of=None, plugin=True):
+        records = ([listing()] if plugin else []) + list(records)
+        if not any(r.get("type") == "assistant" for r in records):
+            records.append({"type": "assistant", "message": {"id": "said", "content": []}})
+        stamp = day.isoformat() + "T10:00:00.000Z"
+        folder = os.path.join(self.projects, project)
+        if agent_of:
+            folder = os.path.join(folder, agent_of, "subagents")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name + ".jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(dict(r, timestamp=stamp)) + "\n" for r in records) + raw)
+        return path
+
+
+def run(store, *args, window=True):
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=store.config, PYTHONIOENCODING="utf-8")
+    dates = ["--since", DAY.isoformat(), "--until", DAY.isoformat()] if window else []
+    return subprocess.run([sys.executable, SCRIPT, *dates, *args], capture_output=True, text=True,
+                          encoding="utf-8", env=env)
+
+
+def detail(done):
+    return "exit %d\nstdout:\n%s\nstderr:\n%s" % (done.returncode, done.stdout, done.stderr)
+
+
+def cells(done, title, key):
+    """The cells after `key` on its row of the table headed `title`, or None."""
+    lines = done.stdout.split("\n")
+    at = next((i for i, line in enumerate(lines) if line.startswith(title)), None)
+    if at is None:
+        return None
+    head = next((i for i in range(at, len(lines)) if lines[i].startswith("skill ")), len(lines))
+    for line in lines[head + 2:]:
+        if not line.strip():
+            break
+        row = re.split(r"\s{2,}", line.rstrip())
+        if tuple(row[:len(key)]) == key:
+            return row[len(key):]
+    return None
+
+
+def reach(done, owner, kind="main"):
+    """did the act, loaded before, loaded at all, neighbour split"""
+    found = cells(done, "Reach:", owner + (kind,))
+    return found[:4] if found else None
+
+
+def first(row):
+    return row[0] if row else None
+
+
+def last(row):
+    return row[-1] if row else None
+
+
+def asked(done, owner):
+    """asked, asked and loaded, did the act without it, of those asked"""
+    return cells(done, "Requests", owner)
+
+
+def named(done, owner):
+    """calls naming it, subagents named and loaded, subagents not named and loaded"""
+    return cells(done, "Dispatch prompts", owner)
+
+
+def expect(label, done, got, want):
+    check(label, done.returncode == 0 and got == want, "got %r, wanted %r\n%s" % (got, want, detail(done)))
+
+
+def refuses(label, done, wording):
+    ok = done.returncode != 0 and not done.stdout and len(done.stderr.splitlines()) == 1 and wording in done.stderr
+    check(label, ok, detail(done))
+
+
+def header(label, done, *wording):
+    check(label, done.returncode == 0 and all(w in done.stdout for w in wording), detail(done))
+
+
+def with_store(test):
+    with tempfile.TemporaryDirectory() as root:
+        test(Store(root))
+
+
+def loads(store):
+    store.add("before", [skill("delivery-skills:writing-commit-messages"), commit()])
+    store.add("after", [commit(), skill("writing-commit-messages")])
+    store.add("beside", [skill("writing-commit-messages", message="one"), commit(message="one")])
+    store.add("never", [commit()])
+    store.add("refused", [skill("writing-commit-messages", use="x1"), failed("x1"), commit()])
+    store.add("typed", typed_skill("delivery-skills:writing-commit-messages") + [commit()])
+    done = run(store)
+    expect("a load counts as before only from an earlier message than the act, a failed call is no load, "
+           "a typed command is one", done, reach(done, COMMITS), ["6", "2 (33%)", "4 (67%)", "-"])
+
+
+def shell_text(store):
+    store.add("real", [commit()])
+    store.add("quoted", [bash("echo 'git commit -m x'")])
+    store.add("heredoc", [bash("cat <<'EOF'\ngit commit -m x\nEOF")])
+    store.add("help", [bash("git commit --help")])
+    store.add("longer", [bash("git commit-tree HEAD")])
+    done = run(store)
+    expect("a commit only quoted, in a heredoc, asked help for or a longer subcommand is no act",
+           done, reach(done, COMMITS), ["1", "0 (0%)", "0 (0%)", "-"])
+
+
+def presence(store):
+    store.add("listed", [commit()])
+    store.add("briefed", [brief(), commit()], plugin=False)
+    store.add("without", [commit()], plugin=False)
+    store.add("other-plugin", [listing("another:thing"), commit()], plugin=False)
+    store.add("quoting", [{"type": "attachment", "attachment": {
+        "type": "file", "content": "delivery-skills is installed. quoted"}}, commit()], plugin=False)
+    done = run(store)
+    expect("without --plugin-only every conversation counts", done, first(reach(done, COMMITS)), "5")
+    done = run(store, "--plugin-only")
+    expect("--plugin-only keeps a listing or an injected brief, not a file that quotes one",
+           done, first(reach(done, COMMITS)), "2")
+    header("the title says the table is of plugin conversations", done, "plugin present only")
+
+
+def window(store):
+    for n, shift in enumerate((-1, 0, 2, 3)):
+        store.add("d%d" % n, [commit()], day=DAY + datetime.timedelta(days=shift))
+    done = run(store, "--since", DAY.isoformat(), "--until", (DAY + datetime.timedelta(days=2)).isoformat())
+    expect("the window is inclusive on each conversation's first date", done, first(reach(done, COMMITS)), "2")
+    done = run(store)
+    expect("a one-day window", done, first(reach(done, COMMITS)), "1")
+
+
+def default_window(store):
+    today = datetime.date.today()
+    store.add("recent", [commit()], day=today - datetime.timedelta(days=1))
+    store.add("old", [commit()], day=today - datetime.timedelta(days=40))
+    done = run(store, window=False)
+    expect("with no dates the last thirty days are read", done, first(reach(done, COMMITS)), "1")
+
+
+def discovery(store):
+    store.add("kept", [commit()])
+    for project in ("-private-tmp-x", "-Users-someone-eval-rounds-y", "-invented-scratch"):
+        store.add("left", [commit()], project=project)
+    store.add("agent-a", [commit()], agent_of="kept")
+    os.symlink(os.path.join(store.projects, "-invented-app"), os.path.join(store.projects, "-invented-link"))
+    done = run(store)
+    expect("eval and scratch folders are left out and a linked folder is read once",
+           done, reach(done, COMMITS), ["1", "0 (0%)", "0 (0%)", "-"])
+    expect("a subagent is counted apart from the main conversations",
+           done, reach(done, COMMITS, "sub"), ["1", "0 (0%)", "0 (0%)", "-"])
+    header("the header counts what was read and what was reached twice", done,
+           "1 main and 1 subagent", "2 paths reached a file already read")
+
+
+def project(store):
+    store.add("a", [commit()], project="-invented-app")
+    store.add("b", [commit()], project="-invented-tool")
+    done = run(store, "--project", "invented-tool")
+    expect("--project keeps one project folder's conversations", done, first(reach(done, COMMITS)), "1")
+
+
+def neighbours(store):
+    store.add("owned", [skill("writing-plan-docs"), write("/p/docs/plan.md")])
+    store.add("near", [skill("superpowers:writing-plans"), write("/p/docs/the-spec.md")])
+    store.add("late", [write("/p/plan.md"), skill("brainstorming")])
+    store.add("alone", [write("/p/findings.md")])
+    store.add("other", [write("/p/readme.md")])
+    done = run(store)
+    expect("the gap is split by whether a neighbour was loaded before the act, and which",
+           done, reach(done, PLANS), ["4", "1 (25%)", "1 (25%)", "1 of 3 (writing-plans 1)"])
+
+
+def acts(store):
+    store.add("memory", [write("/h/.claude/projects/-x/memory/a.md")])
+    store.add("four", [tool("Agent", prompt="a") for _ in range(4)])
+    store.add("three", [tool("Agent", prompt="a") for _ in range(3)])
+    store.add("flow", [tool("Workflow", script="a")])
+    store.add("started", [tool("mcp__ccd_session__start_session", title="a")])
+    store.add("threads", [bash("gh api repos/o/r/pulls/7/comments")])
+    store.add("queried", [bash("gh api graphql -f query='{ reviewThreads { id } }'")])
+    store.add("posted", [bash("gh pr comment 7 --body hi")])
+    store.add("pr", [bash("gh pr create --fill"), bash("gh pr edit 7 --title t")])
+    store.add("tidy", [bash("git -C /r worktree remove /r/w")])
+    store.add("commented", [write("/p/a.py", content="x = 1\n# why\n")])
+    store.add("uncommented", [tool("Edit", file_path="/p/a.py", old_string="# why\nx = 1", new_string="# why\nx = 2")])
+    done = run(store)
+    got = {owner: first(reach(done, owner)) for owner in (
+        ("maintaining-project-memory", "memory_write"), ("delegating-to-subagents", "dispatch"),
+        ("budgeting-agentic-work", "dispatch4"), ("coordinating-sessions", "session_start"),
+        ("addressing-review-feedback", "feedback_read+feedback_asked"),
+        ("verifying-before-sending", "outward_comment"), ("writing-pr-descriptions", "pr_create"),
+        ("writing-pr-descriptions", "pr_body_edit"), ("landing-merged-work", "merge+branch_cleanup"),
+        ("writing-code-comments", "comment_written"))}
+    expect("each act is found by its own detector", done, list(got.values()),
+           ["1", "2", "2", "1", "2", "1", "1", "1", "1", "1"])
+    expect("every conversation is the brief's skill's act", done,
+           reach(done, ("tracking-open-asks", "conversation")), ["12", "-", "0 (0%)", "-"])
+
+
+def requests(store):
+    store.add("asked-and-loaded", [prompt("Please commit this."), skill("writing-commit-messages"), commit()])
+    store.add("asked-unloaded", [prompt([{"type": "text", "text": "fix it and commit"}]), commit()])
+    store.add("queued", [commit(), queued("commit it too")])
+    store.add("unasked", [prompt("look at the logs"), commit()])
+    store.add("by-a-session", [prompt("commit this", origin="peer"), commit()])
+    store.add("by-a-job", [prompt("commit this", origin="task-notification"), commit()])
+    store.add("injected", [prompt("<system-reminder>\ncommit this\n</system-reminder>\nlook"), commit()])
+    store.add("pasted", [prompt('<pasted_content id="1">\ncommit this\n</pasted_content id="1">\nlook'), commit()])
+    store.add("noun", [prompt("what did the last commit change?"), commit()])
+    store.add("only-a-paste", [prompt('<pasted_content id="2">\ncommit this\n</pasted_content id="2">'), commit()])
+    store.add("only-asked", [prompt("commit this")])
+    store.add("asked-late", [commit(), prompt("commit this")])
+    done = run(store)
+    expect("only what the person sent names an act: queued prompts and a message that is all paste included, "
+           "a paste beside their own words and injected text not", done, asked(done, COMMITS), ["6", "1", "10", "2"])
+    store.add("review", [prompt("review PR 7")])
+    done = run(store)
+    expect("a request is the act of a skill no tool call marks",
+           done, reach(done, ("review-pr", "review_asked")), ["1", "0 (0%)", "0 (0%)", "-"])
+
+
+def dispatches(store):
+    store.add("parent", [tool("Agent", prompt="load writing-commit-messages first"),
+                         tool("Agent", prompt="read skills/writing-commit-messages/SKILL.md"),
+                         tool("Task", prompt="count the files")])
+    store.add("agent-told", [prompt("Load `delivery-skills:writing-commit-messages`.", origin=None),
+                             skill("writing-commit-messages"), commit()], agent_of="parent")
+    store.add("agent-pathed", [prompt("read skills/writing-commit-messages/SKILL.md", origin=None), commit()],
+              agent_of="parent")
+    store.add("agent-untold", [prompt("commit the file", origin=None), commit()], agent_of="parent")
+    done = run(store)
+    expect("a prompt names a skill by its name, not by a path that holds it",
+           done, named(done, COMMITS), ["1", "1 of 1", "0 of 2"])
+    header("the dispatch calls are counted", done, "3 dispatch calls")
+
+
+def local_table(store):
+    store.add("edit", [skill("invented-bar"), write("/p/a.py")])
+    store.add("posted", [skill("invented-sender"), bash("gh issue create --title t")])
+    path = os.path.join(store.config, "local.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump([{"skill": "invented-bar", "acts": ["code_edit"], "lever": "a line"},
+                   {"skill": "verifying-before-sending", "acts": ["outward_comment"],
+                    "neighbours": ["invented-sender"]}], f)
+    done = run(store, "--local", path)
+    expect("a local table adds a row", done, reach(done, ("invented-bar", "code_edit")),
+           ["1", "1 (100%)", "1 (100%)", "-"])
+    expect("and adds neighbours to a row the script has", done,
+           last(reach(done, ("verifying-before-sending", "outward_comment"))), "1 of 1 (invented-sender 1)")
+    done = run(store)
+    expect("without it neither is read", done,
+           [reach(done, ("invented-bar", "code_edit")),
+            last(reach(done, ("verifying-before-sending", "outward_comment")))], [None, "0 of 1"])
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump([{"skill": "invented-bar", "acts": ["code_edits"]}], f)
+    refuses("an act the script does not detect, which would read as nothing done",
+            run(store, "--local", path), "code_edits")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("{not json")
+    refuses("a local table that cannot be read", run(store, "--local", path), "local.json")
+
+
+def damaged(store):
+    store.add("live", [commit()], raw='{"type": "assist')
+    store.add("hurt", [commit()], raw="not json\n")
+    store.add("string-call", [{"type": "assistant", "message": {"id": "s", "content": [
+        {"type": "tool_use", "id": "s1", "name": "Skill", "input": "a"}]}}, commit()])
+    done = run(store)
+    expect("a half-written last line is passed over", done, first(reach(done, COMMITS)), "2")
+    header("what could not be read is counted, never passed in silence", done,
+           "1 unreadable lines", "1 conversations left out")
+
+
+def refusals(store):
+    refuses("a window that holds no conversation is not a table of zeros", run(store), "no conversation")
+    store.add("one", [commit()])
+    refuses("a date that is none", run(store, "--since", "soon"), "soon")
+    refuses("a window that ends before it begins",
+            run(store, "--since", DAY.isoformat(), "--until", (DAY - datetime.timedelta(days=1)).isoformat()),
+            "before")
+
+
+def legend(store):
+    store.add("one", [commit()])
+    done = run(store)
+    header("the output says what each act is", done, "commit", "git commit", "plan_doc_write")
+
+
+def main():
+    for test in (loads, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
+                 requests, dispatches, local_table, damaged, refusals, legend):
+        with_store(test)
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
