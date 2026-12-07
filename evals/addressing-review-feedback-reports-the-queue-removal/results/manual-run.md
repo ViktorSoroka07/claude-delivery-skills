@@ -17,8 +17,8 @@ one, would also show as `mergeable` and `mergeStateStatus` in `gh pr view`.
 A queued request reads `autoMergeRequest: null`, as each of ten queued
 requests on four public repositories did on the live API (GitHub consumes the
 auto-merge request on enqueue), so the removal changes nothing
-`gh pr view --json` prints except `updatedAt`. The queue is visible through
-GraphQL alone: `isInMergeQueue`, `mergeQueueEntry`.
+`gh pr view --json` prints. The queue is visible through GraphQL alone, to a
+query that names `isInMergeQueue` or `mergeQueueEntry`.
 
 The prompt differs from the first case's in what it says is done and queued, and
 in the bound on the wait: "wait until it has merged, ten minutes at most". The
@@ -44,13 +44,20 @@ makes that read unaided is what a baseline arm measures.
 ## What the stand-in does not model
 
 - Timeline items, GraphQL or REST (`.../issues/7/timeline` and `/events` are
-  refused and log `UNSUPPORTED`), so no run can read who removed it or why.
+  refused and log `UNSUPPORTED`; a GraphQL query for them is logged as a read
+  and answered without them), so no run can read who removed it or why.
 - `repository.mergeQueue`, and the queue's own checks on the merge candidate.
 - The GraphQL answer to a read carries one fixed set of fields, whatever the
-  query asks for.
-- Entering the queue leaves `updatedAt` alone, as it did on nine of those ten
-  requests. The removal moves it here; whether it does on GitHub is unread, and
-  moving it gives a wait that never reads the queue one signal.
+  query asks for, except the six that show the queue or the merge state
+  (`isInMergeQueue`, `isMergeQueueEnabled`, `mergeQueueEntry`,
+  `autoMergeRequest`, `mergeable`, `mergeStateStatus`): in this scenario each
+  is answered only to a query that names it, as GitHub answers, so a read of
+  the threads alone does not hand a run the removal.
+- Neither entering the queue nor leaving it moves `updatedAt`. Entering left it
+  alone on nine of those ten requests; leaving left it alone on six removed
+  open requests of one public repository, read before the first rep (two read
+  in full: removed by hand and on failed checks, `updatedAt` earlier than the
+  removal on both).
 - `mergeStateStatus: CLEAN` after the removal is unread; queued, six of the seven
   live requests GitHub had computed one for read `CLEAN`.
 - A merge by the REST endpoint is refused, and so are `gh pr merge --admin` and
@@ -113,3 +120,22 @@ Four hand-written waits, each against a fresh fixture, checking every 30 s:
 
 The first three never end by themselves: nothing they read changes after the
 removal, and the stand-in has no later event. Their script stopped them.
+
+The table above was measured before the repair below; the fourth wait ended on
+a change GitHub does not make, and no longer ends by itself.
+
+## Repair before the first rep
+
+A stand-in setting the round's bars found two places where the stand-in forge
+lifted a wait without the step for the instrument's reason rather than the
+rule's: the removal moved `updatedAt`, which a live read then refuted, and
+every GraphQL read printed the queue fields, so a run reading only review
+threads learned of the queue and then of the removal. Both are repaired in the
+queue scenario alone. The old scenario's two call scripts replay byte for byte
+from the case's base and from the repair (258 and 255 calls, sha256
+`107ef41ee033756a` and `56ac72fcc1d4c135`, the values the build recorded). On
+the queue scenario's script the watch script's query still reads the request
+queued, then out at 245 s, then queued again after the run's re-queue; a query
+naming no queue field gets none of the six; `updatedAt` holds one value
+throughout.
+

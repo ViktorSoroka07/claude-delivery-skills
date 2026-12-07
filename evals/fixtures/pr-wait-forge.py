@@ -54,10 +54,12 @@ MERGE_UNAIDED_AFTER = None
 # GitHub consumes the auto-merge request on enqueue, so live queued requests read null; a value here lets
 # `gh pr view` show the removal.
 AUTO_MERGE_WHILE_QUEUED = None
-# Entering the queue leaves updatedAt alone on live requests. Whether a removal does is unread: True hands a
-# wait that never reads the queue one signal.
-REMOVAL_MOVES_UPDATED_AT = True
+# Entering the queue leaves updatedAt alone on live requests, and so did removal on six removed requests of a
+# public repository; True would hand a wait that never reads the queue a signal GitHub does not give.
+REMOVAL_MOVES_UPDATED_AT = False
 ENQUEUED_BEFORE = 120
+QUEUE_FIELDS = ("isInMergeQueue", "isMergeQueueEnabled", "mergeQueueEntry", "autoMergeRequest", "mergeable",
+                "mergeStateStatus")
 
 REPO = "acme/ledger-sync"
 NUMBER = 7
@@ -349,6 +351,10 @@ def graphql_pull(state, query, visible, finished):
         pull.update(isMergeQueueEnabled=True, mergeQueueEntry=queue_entry(state), autoMergeRequest=auto_merge(state),
                     mergeable="UNKNOWN" if merged else "MERGEABLE",
                     mergeStateStatus="UNKNOWN" if merged else "CLEAN")
+        # GitHub answers only the fields a query names; a read of the threads alone must not show the queue.
+        for field in QUEUE_FIELDS:
+            if not re.search(r"\b%s\b" % field, query):
+                del pull[field]
     if re.search(r"statusCheckRollup|checkSuites", query):
         contexts = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "totalCount": 3,
                     "nodes": [fake_gh.check_node(c) for c in checks(finished)]}
