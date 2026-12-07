@@ -158,6 +158,14 @@ def main():
         write(os.path.join(config, "projects", "-second-project", "split.jsonl"), [PROMPT])
         refuses("a session id with two transcripts", run(config, "split"), "2 transcripts")
 
+        unnamed = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "9", "name": "Skill", "input": "a"}]}}
+        refuses("a Skill call whose input is not an object, which could hide a load",
+                run(config, session("string-input", [PROMPT, unnamed])), "line 2")
+        says("a failed Skill call is no load, whatever its input is",
+             run(config, session("string-failed", [PROMPT, unnamed, result("9", failed=True)])),
+             "string-failed: loaded none")
+
         session("half", [PROMPT])
         write(os.path.join(project, "half", "subagents", "agent-bad.jsonl"), [], tail="not json\n")
         refuses("one unreadable subagent leaves no partial answer", run(config, "--subagents", "half"),

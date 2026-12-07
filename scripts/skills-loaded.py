@@ -96,16 +96,18 @@ def blocks(record):
 
 def loads(path):
     """(position, skill) per load, and the position of the last compaction."""
-    found, typed, failed, compacted = [], {}, set(), -1
+    found, typed, failed, unnamed, compacted = [], {}, set(), [], -1
     for position, record in enumerate(records(path)):
         if record.get("subtype") == "compact_boundary":
             compacted = position
         for block in blocks(record):
             if record.get("type") == "assistant":
                 if block.get("type") == "tool_use" and block.get("name") == "Skill":
-                    skill = (block.get("input") or {}).get("skill")
-                    if skill:
-                        found.append((position, str(skill), block.get("id")))
+                    given = block.get("input") or {}
+                    if not isinstance(given, dict):
+                        unnamed.append((position, block.get("id")))
+                    elif given.get("skill"):
+                        found.append((position, str(given["skill"]), block.get("id")))
             elif block.get("type") == "tool_result" and block.get("is_error"):
                 failed.add(block.get("tool_use_id"))
             elif block.get("type") == "text":
@@ -118,6 +120,9 @@ def loads(path):
                         typed[record["uuid"]] = command.group(1)
                 elif text.startswith(SKILL_BODY) and record.get("parentUuid") in typed:
                     found.append((position, typed[record["parentUuid"]], None))
+    for position, use in unnamed:
+        if use not in failed:
+            raise Unreadable("cannot read the Skill call on line %d of %s" % (position + 1, path))
     return [(p, s) for p, s, use in found if use is None or use not in failed], compacted
 
 
