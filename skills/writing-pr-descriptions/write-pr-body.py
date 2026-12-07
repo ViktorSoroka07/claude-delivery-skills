@@ -8,7 +8,11 @@
 
 GitHub on github.com, through the `gh` client. The write replaces the live body
 whole, so the command fetches the live body at the moment of the write and
-refuses where the file would erase text the script did not put there itself.
+refuses where the file would erase a block, as the script cuts the body, that
+the script did not put there itself, unless --drop names it. MAINTAINING.md lists
+under "What it does not cover" where another party's text can still go: where
+that cut is not the forge's, and where a block or copy the script holds as its
+own carries someone else's text.
 Once its arguments parse, the last line printed is `STATUS message`; exit 0 only for WRITTEN and DRY-RUN.
 """
 

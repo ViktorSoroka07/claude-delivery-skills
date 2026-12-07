@@ -144,8 +144,12 @@ runner may carry its own `gh`.
   after, up to the next bare fence line, as one block. A `--drop` naming any
   line of it erases all of it, listed by its first line and a line count. The
   same follows from an opener inside a list item, led by more than three
-  whitespace characters, whose closing line the script does see; from a fence
-  line the forge reads as text (indented by a tab outside a list, or inside
+  whitespace characters, whose closing line the script does see; from an
+  opener the script does see whose closing line, inside a list item, is led by
+  more than three whitespace characters, which the script does not see; from a
+  fence whose opener and closing line, inside a list item, are both led by more
+  than three whitespace characters, which the script cuts at the block's blank
+  lines instead; from a fence line the forge reads as text (indented by a tab outside a list, or inside
   `<pre>` or an HTML comment); from a fence left open inside a list item, which
   the forge closes where the list ends; and from a no-break space before a run
   of backticks or after a would-be closer. A line that begins with an inline
