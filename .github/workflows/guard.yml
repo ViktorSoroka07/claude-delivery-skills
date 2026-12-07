@@ -149,6 +149,13 @@ jobs:
           sh scripts/test-mutation-lists.sh
           python3 scripts/check-mutation-lists.py
 
+      # A parked entry waits for a second sighting, so one that records two
+      # has left the queue's reach while being eligible for it.
+      - name: Parked entries record one sighting
+        run: |
+          python3 scripts/test_check_parked.py
+          python3 scripts/check-parked.py
+
       - name: Inventory statements current
         run: |
           sh scripts/generate-inventory.sh
