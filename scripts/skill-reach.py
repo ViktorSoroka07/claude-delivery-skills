@@ -25,7 +25,17 @@ A load is what skills-loaded.py counts, by the skill's name without its plugin. 
 an earlier message than the act's: a skill called beside the act was not read when the act
 was written. A compaction is not looked at, so a skill it dropped still counts as loaded.
 Whether a skill was loaded is exact. Each act and each request is a pattern, so those counts
-are proxies, and a request is read in English alone.
+are proxies.
+
+A request is read in English alone, one sentence at a time, and names the act as an instruction
+to the session. It is not one where the words are a noun or a name ("PR description",
+post-review.py, the implement-plan skill, "coordinator" as a role); where the sentence is a
+question, unless it asks politely ("can you", "could you", "would you", "will you", "please");
+where a prohibition, an intention or a doubt stands before the words ("don't", "going to",
+"I wonder"); or where a deferral follows ("only after my yes", "until"). A question about whether
+or when a future act is due ("when are we going to open the PR?") is read as no request: the
+person has not said to do it. A typed /review-pr command is the request and the load of that
+row in one, and its act is placed after the skill's text arrived.
 
 An act is an attempt, and an attempt ends one of three ways, read from its tool result: it
 ran; it failed on its own (an error result, such as a pre-commit hook, a usage error or "file
@@ -133,38 +143,62 @@ PATH_ACTS = {
 CODE_FILE = re.compile(r"\.(?:py|ts|tsx|js|jsx|cs|go|rs|java|kt|swift|sh|rb|sql)$")
 COMMENT_LINE = re.compile(r"(?m)^\s*(?://|#(?!!)|/\*|\* )\s*\w")
 
-ORDER = r"(?:^|[.!?;,:]\s+|\n\s*|\b(?:and|then|please|now|also|to)\s+)"
+# where an instruction may begin: a sentence or clause start, or after a word that hands one over
+ORDER = (r"(?:^|[.!?;,:]\s+|\n\s*|\b(?:and|then|please|now|also|to|just|first|yes|ok|okay|so|can you|could you"
+         r"|would you|will you|let'?s|go ahead and|you can|you should|I want you to|I need you to|want to|need to)\s+)")
 PULL_REQUEST = r"(?:PR|pull request|MR)"
+WORD = r"(?<![\w/.:-])"
 REQUESTS = {act: re.compile(pattern, re.I) for act, pattern in {
     "commit": r"(?<!the )(?<!a )(?<!last )(?<!this )(?<!that )\bcommit\s+(?:this|it|these|them|all|everything"
               r"|the\s+(?:changes?|fix|work|files?))\b|" + ORDER + r"commit\b(?!\s*(?:hash|message|history|id\b|sha\b|log\b|\d))",
-    "pr_create": r"\b(?:open|create|raise|make|file|submit)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?" + PULL_REQUEST + r"\b",
-    "pr_body_edit": r"\b" + PULL_REQUEST + r"(?:'s)?\s+(?:description|body|title)\b",
-    "merge": r"\b(?:merge|land)\s+(?:it|this|that|them|the|both|PR\b|#\d)|" + ORDER
-             + r"merge\b(?!\s+(?:commit|conflict|queue|base))",
-    "branch_cleanup": r"\b(?:clean[ -]?up|delete|remove|prune)\b[^.\n]{0,30}\b(?:branch(?:es)?|worktrees?)\b",
-    "outward_comment": r"\b(?:post|leave|add|send|write|file|create|open)\b[^.\n]{0,30}?(?<!code )"
-                       r"\b(?:comment|review|reply|issue)s?\b|\bcomment on (?:the |this )?"
-                       r"(?:" + PULL_REQUEST + r"|issue|ticket|work item)\b|\breply (?:to|on) (?:the |this |that )?"
-                       r"(?:thread|comment|review)",
+    "pr_create": ORDER + r"(?:open|create|raise|make|file|submit)\s+(?:a\s+|an\s+|the\s+|one\s+)?(?:draft\s+)?"
+                 + PULL_REQUEST + r"\b",
+    "pr_body_edit": WORD + r"(?:update|edit|change|rewrite|sync|fix|refresh|revise|add|put|include|write)\b[^.\n?]{0,40}?\b"
+                    + PULL_REQUEST + r"(?:'s)?\s+(?:description|body|title)\b",
+    "merge": WORD + r"(?:merge|land)\s+(?:it|this|that|them|the|both|PR\b|#\d)|" + ORDER
+             + r"(?<!PR and )(?<!request and )(?<!MR and )merge(?![-\w])(?!\s+(?:commit|conflict|queue|base))",
+    "branch_cleanup": WORD + r"(?:clean[ -]?up|delete|remove|prune)\b[^.\n]{0,30}\b(?:branch(?:es)?|worktrees?)\b",
+    "outward_comment": WORD + r"(?:post|leave|add|send|write|file|create|raise)\s+(?:as\s+)?(?:(?:a|an|the|this|that|my|your"
+                       r"|some|another|new|one)\s+)?(?:(?!and\b|or\b)[\w-]+\s+){0,2}?(?:comment|review|reply|issue|ticket)s?\b"
+                       r"|" + WORD + r"open\s+(?:a|an|the|new)\s+(?:new\s+)?(?:issue|ticket)\b"
+                       r"|\bcomment on (?:the |this )?(?:" + PULL_REQUEST + r"|issue|ticket|work item)\b"
+                       r"|\breply (?:to|on) (?:the |this |that )?(?:thread|comment|review)",
     "feedback_asked": r"\baddress (?:the |these |those )?(?:comments|review|feedback)\b"
                       r"|\bgo through the (?:review|comments)\b|\bbot threads\b|\bresolve the threads\b"
                       r"|\breply to the reviewers?\b",
-    "review_asked": r"\breview\s+(?:(?:this|the|my)\s+)?(?:" + PULL_REQUEST + r"|branch|changes)\b|\bdeep review\b",
-    "session_start": r"\b(?:start|spawn|open|launch|create|run)\b[^.\n]{0,25}\bsessions?\b|\bcoordinat(?:e|or)\b",
-    "dispatch": r"\bsub-?agents?\b|\b(?:spawn|dispatch|use|run|launch)\b[^.\n]{0,20}\bagents?\b|\bdelegate\b"
-                r"|\bfan[ -]out\b",
+    "review_asked": WORD + r"review\s+(?:(?:this|the|my|that)\s+)?(?:" + PULL_REQUEST + r"|branch|changes|#\d+)\b",
+    "session_start": WORD + r"(?:start|spawn|open|launch|create|run)\b[^.\n]{0,25}\b(?:sub-?)?sessions?\b"
+                     r"|\bcoordinate\b[^.\n]{0,40}\b(?:through|via|with|using)\b[^.\n]{0,15}\bsessions\b"
+                     r"|" + WORD + r"(?:spawn|start|launch|open)\s+(?:another|a|an|a new|one more)\s+(?:new\s+)?"
+                     r"(?:coordinator|worker|child)\b",
+    "dispatch": ORDER + r"(?:re-?)?delegate\b(?!s?['\u2019])|" + WORD + r"(?:spawn|dispatch|launch|use|run|send|start)\s+"
+                r"(?:(?:a|an|the|some|\d+|few|fresh|new|parallel|more)\s+){0,2}(?:sub-?agents?|agents?)\b(?![-\w]|['\u2019]s)"
+                r"|\b(?:have|let|ask|get)\s+(?:a|an|the|your|some)\s+(?:fresh\s+|new\s+)?(?:sub-?agents?|agent)\b(?![-\w])"
+                r"|\bor\s+(?:a|an)\s+(?:fresh|new)\s+sub-?agent\b(?![-\w])|\bfan[ -]out\b",
     "dispatch4": r"\bmulti-?agent\b|\bfan[ -]out\b|\b(?:run|use) a workflow\b|\b(?:agents|sessions) in parallel\b"
                  r"|\bparallel agents\b",
-    "memory_write": r"\bremember (?:this|that)\b|\b(?:save|add|write|record|update|prune|put)\b[^.\n]{0,30}"
+    "memory_write": ORDER + r"remember\s+(?:this|that)\b|" + WORD + r"(?:save|add|write|record|update|prune|put)\b[^.\n]{0,30}"
                     r"\bmemor(?:y|ies)\b",
-    "plan_doc_write": r"\b(?:write|create|update|sync|draft|make|save)\b[^.\n]{0,30}\b(?:plan|spec|findings|write-?up)\b",
-    "skill_prose_write": r"\b(?:update|edit|change|rewrite|fix|add (?:it |this |that )?to|put (?:it |this |that )?in)\b"
-                         r"[^.\n]{0,30}(?:\bskills?\b|CLAUDE\.md|CONTRIBUTING|\bagent (?:file|definition)\b)",
-    "code_edit": r"\b(?:implement|refactor)\b|\bfix (?:the|this|that) (?:bug|test|code|build)\b"
+    "plan_doc_write": WORD + r"(?:write|create|update|sync|draft|make|save)\b[^.\n]{0,30}\b(?:plan|spec|findings|write-?up)"
+                      r"(?![-/\w])",
+    "skill_prose_write": WORD + r"(?:update|edit|change|rewrite|fix|add (?:it |this |that )?to|put (?:it |this |that )?in)\b"
+                         r"[^.\n]{0,30}(?:(?<![\w-])skills?(?![\w-])|CLAUDE\.md|CONTRIBUTING|\bagent (?:file|definition)\b)",
+    "code_edit": WORD + r"(?:implement|refactor)(?![-/\w])|\bfix (?:the|this|that) (?:bug|test|code|build)\b"
                  r"|\bwrite (?:a |the )?(?:test|function|script)s?\b",
-    "comment_written": r"\bcode comments?\b|\bdocstrings?\b|\bcomment (?:the|this) (?:code|function|method|file)\b",
+    "comment_written": WORD + r"(?:add|write|put|include)\b[^.\n]{0,20}\b(?:code comments?|docstrings?)\b"
+                       r"|\bcomment (?:the|this) (?:code|function|method|file)\b",
 }.items()}
+# what makes a match no request. A question is none unless polite; a prohibition, an intention, a doubt
+# before the match, or a deferral after it, is none.
+POLITE = re.compile(r"^(?:(?:and|so|ok|okay|yes|well|also)[, ]+)*(?:can|could|would|will) you\b|\bplease\b", re.I)
+BEFORE = re.compile(r"\b(?:don'?t|do not|doesn'?t|didn'?t|never|not|no need to|shouldn'?t|won'?t|can'?t|cannot|without|avoid"
+                    r"|stop|instead of|going to|gonna|will|would|might|plans? to|about to|wonder|should we|if we should)\b", re.I)
+AFTER = re.compile(r"\b(?:only (?:after|when|if|once)|until|unless|wait(?:ing)? for|after my)\b", re.I)
+SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+LOOK_BEFORE, LOOK_AFTER = 45, 40
+# a typed slash command that is the request for the act of the skill it names
+COMMAND = re.compile(r"<command-name>/?(?:[\w-]+:)?([\w-]+)</command-name>")
+COMMANDS = {"review_asked": "review-pr"}
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content\b[^>]*>", re.S)
 
@@ -213,7 +247,7 @@ class Conversation:
     def __init__(self, sub):
         self.sub, self.plugin = sub, False
         self.loads, self.attempts, self.asked, self.message = [], {"conversation": [Attempt(0, "ran", ())]}, {}, {}
-        self.given, self.dispatches = "", []
+        self.given, self.dispatches, self.commanded = "", [], {}
 
     def names(self):
         return {skill for _, skill in self.loads}
@@ -232,7 +266,7 @@ class Conversation:
         return bool(found) and found[0].outcome == "stopped" and skill in found[0].skills
 
     def loaded_before(self, skill, at):
-        return any(name == skill and i < at and (self.message[i] is None or self.message[i] != self.message[at])
+        return any(name == skill and i < at and (self.message[i] is None or self.message[i] != self.message.get(at))
                    for i, name in self.loads)
 
 
@@ -267,6 +301,34 @@ def typed_text(record):
     if text.startswith(("<command-", "<bash-", "<local-command")):
         return ""
     return PASTED.sub(" ", text).strip() or "\n".join(PASTED.findall(text)).strip()
+
+
+def typed_command(record):
+    """The name of the slash command the person typed in this record, else ""."""
+    if record.get("type") != "user" or not isinstance(record.get("origin"), dict) or record["origin"].get("kind") != "human":
+        return ""
+    content = message_of(record).get("content")
+    found = COMMAND.search(content) if isinstance(content, str) and content.lstrip().startswith("<command-") else None
+    return found.group(1) if found else ""
+
+
+def asked_acts(text):
+    """The acts a typed message asks for. A question counts only where it is polite ("can you ...");
+    a match that follows a prohibition, an intention or a doubt, or precedes a deferral, does not.
+    A question about a future act ("when are we going to open the PR?") is no request: it asks
+    whether or when, and the person has not yet said do it."""
+    found = set()
+    for sentence in SENTENCE.split(text):
+        sentence = sentence.strip()
+        if sentence.rstrip("\"')]*_`").endswith("?") and not POLITE.search(sentence):
+            continue
+        for act, pattern in REQUESTS.items():
+            for m in pattern.finditer(sentence):
+                if not BEFORE.search(sentence[max(0, m.start() - LOOK_BEFORE):m.start() + 3]) \
+                        and not AFTER.search(sentence[m.end():m.end() + LOOK_AFTER]):
+                    found.add(act)
+                    break
+    return found
 
 
 def has_plugin(record):
@@ -367,9 +429,12 @@ def conversation(records, path, sub):
         found.message[index] = message_of(record).get("id")
         found.plugin = found.plugin or has_plugin(record)
         typed = "" if sub else typed_text(record)
-        for act, pattern in REQUESTS.items():
-            if typed and pattern.search(typed):
-                found.asked.setdefault(act, index)
+        for act in asked_acts(typed):
+            found.asked.setdefault(act, index)
+        command = "" if sub else typed_command(record)
+        for act, named in COMMANDS.items():
+            if command == named and act not in found.asked:
+                found.asked[act] = found.commanded[act] = index
         if sub and not found.given and record.get("type") == "user" and not record.get("isMeta"):
             found.given = text_of(message_of(record).get("content"))
         if record.get("type") != "assistant":
@@ -389,7 +454,11 @@ def conversation(records, path, sub):
                 found.attempts.setdefault(act, []).append(attempt)
     for act in ("feedback_asked", "review_asked"):
         if act in found.asked:
-            found.attempts.setdefault(act, []).append(Attempt(found.asked[act], "ran", ()))
+            at = found.asked[act]
+            if found.commanded.get(act) == at:
+                # a typed command is the ask and the load in one: the act is placed after the skill's text arrived
+                at = max([i + 1 for i, name in found.loads if name == COMMANDS[act] and at <= i <= at + 1] or [at])
+            found.attempts.setdefault(act, []).append(Attempt(at, "ran", ()))
     return found
 
 

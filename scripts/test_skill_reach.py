@@ -84,11 +84,13 @@ def stopped(use, owner="writing-commit-messages"):
         {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": reason}]}}
 
 
-def typed_skill(name):
-    return [{"type": "user", "uuid": "c-" + name, "message": {"content":
-             "<command-message>%s</command-message>\n<command-name>/%s</command-name>" % (name, name)}},
-            {"type": "user", "parentUuid": "c-" + name, "isMeta": True, "message": {"content": [
-                {"type": "text", "text": "Base directory for this skill: /x"}]}}]
+def typed_skill(name, origin=None):
+    typed = {"type": "user", "uuid": "c-" + name, "message": {"content":
+             "<command-message>%s</command-message>\n<command-name>/%s</command-name>" % (name, name)}}
+    if origin:
+        typed["origin"] = {"kind": origin}
+    return [typed, {"type": "user", "parentUuid": "c-" + name, "isMeta": True, "message": {"content": [
+        {"type": "text", "text": "Base directory for this skill: /x"}]}}]
 
 
 class Store:
@@ -359,6 +361,94 @@ def landings(store):
            done, first(reach(done, LANDINGS)), "8")
 
 
+ASKS = {
+    ("writing-commit-messages", "commit"): (
+        ["Please commit this.", "fix it and commit", "Yes, commit it", "commit it too"],
+        ["what did the last commit change?", "Don't commit yet.", "show the commit hash"]),
+    ("writing-pr-descriptions", "pr_create"): (
+        ["Can you create PR", "push, then open the pull request", "Please raise a PR for it"],
+        ["When are we going to open the PR?", "Are we ready to open a PR?", "push and open the pull request only after my yes",
+         "a Task with an open pull request", "Don't open a PR."]),
+    ("writing-pr-descriptions", "pr_body_edit"): (
+        ["add the second screen to the PR description", "sync the PR description if its table is stale", "Maybe update PR description"],
+        ["Do you need to update the PR title?", "the PR description does not say whether it is fixed",
+         "we can credit the author in PR description"]),
+    ("landing-merged-work", "merge+branch_cleanup"): (
+        ["Yes, merge it", "I want to merge this PR first and then proceed", "review and merge",
+         "Please remove worktrees no longer needed", "delete the old branches"],
+        ["Don't merge. Ask what stands between the PR and merge", "I don't want to merge it for now",
+         "she is going to merge it soon", "add a merge-base test", "Watch for its plan line, PR and merge",
+         "Do you think we should check before we go ahead and merge?", "the merge commit is ugly",
+         "I did not remove the branch"]),
+    ("verifying-before-sending", "outward_comment"): (
+        ["Let's create issue for this then", "Post as comment for the author to file", "I think we can in fact create an issue",
+         "leave a comment on the PR", "Please open an issue about it"],
+        ["One open comment is a card from the bot", "Account for open issues", "run post-review.py", "the PR now has a comment on it",
+         "did we create an issue?", "Should we write messages in some of other issues?",
+         "Don't post issue comments without my word", "leave verification and review rounds as they are"]),
+    ("addressing-review-feedback", "feedback_read+feedback_asked"): (
+        ["address the comments", "reply to and resolve the threads"], ["thanks for the review"]),
+    ("review-pr", "review_asked"): (
+        ["review PR 7", "please review the branch", "review this pull request"],
+        ["I don't use deep review at all", "deep review is dear"]),
+    ("coordinating-sessions", "session_start"): (
+        ["please spawn a subsession", "Run it as its own session if the main task is under way",
+         "Can you spawn another coordinator", "start a new session for it", "coordinate the work through other sessions"],
+        ["act as coordinator", "You are the session coordinator", "sync with coordinator", "a message from the lane coordinator"]),
+    ("delegating-to-subagents", "dispatch"): (
+        ["delegate only cheap ones now", "Also delegate it the fourth question", "re-delegate the work here",
+         "use a subagent for it", "have your advisor review it or a fresh subagent if not"],
+        ["the sub-agents' transcripts are in the folder", "load delegating-to-subagents first", "a delegate's not-found is noise",
+         "a subagent of another session reported", "Load the skill before your first subagent"]),
+    ("budgeting-agentic-work", "dispatch4"): (
+        ["use a workflow for it", "run parallel agents", "this is a multi-agent job"], ["nothing of the sort"]),
+    ("maintaining-project-memory", "memory_write"): (
+        ["update memory", "save it in memory", "Remember this one"], ["I remember that", "a memory leak"]),
+    ("writing-plan-docs", "plan_doc_write"): (
+        ["Create a plan", "Write the implementation plan", "Update the spec's link text"],
+        ["Agree with git-sync plan", "the plan is fine"]),
+    ("verifying-before-sending", "skill_prose_write"): (
+        ["please update the skill that renders tables", "add it to the delivery skills repo", "Update the skill if needed please"],
+        ["should we update some skill?", "the delegating-to-subagents skill-name is long"]),
+    ("writing-code-comments", "comment_written"): (
+        ["add code comments to it", "write docstrings", "comment the code"], ["See the code comments CI job, still red"]),
+    ("invented-bar", "code_edit"): (
+        ["let's implement it and open a PR", "implement the ticket", "refactor the loader"],
+        ["evals/implement-plan-takes-long", "Load delivery-skills:implement-plan", "Kim will implement it",
+         "I wonder if we should just implement it instead"]),
+}
+
+
+def requests_by_pattern(store):
+    path = os.path.join(store.config, "local.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump([{"skill": "invented-bar", "acts": ["code_edit"]}], f)
+    for owner, (positive, negative) in ASKS.items():
+        for number, text in enumerate(positive + negative):
+            store.add("ask-%d" % number, [prompt(text)])
+        done = run(store, "--local", path)
+        expect("%s: %d typed requests are found and %d that only mention it are not"
+               % ("+".join(owner), len(positive), len(negative)), done, first(asked(done, owner)), str(len(positive)))
+        for found in glob_sessions(store):
+            os.remove(found)
+
+
+def glob_sessions(store):
+    return [os.path.join(folder, name) for folder, _, names in os.walk(store.projects) for name in names]
+
+
+def typed_command_request(store):
+    store.add("typed", typed_skill("delivery-skills:review-pr", origin="human"))
+    store.add("quoted", [prompt("I do not use deep review")])
+    store.add("plain", [prompt("review PR 9"), skill("review-pr")])
+    store.add("by-a-session", typed_skill("delivery-skills:review-pr", origin="peer"))
+    done = run(store)
+    owner = ("review-pr", "review_asked")
+    expect("a typed review-pr command is both the request and the load, a quoted one is neither",
+           done, [asked(done, owner), reach(done, owner)],
+           [["2", "2", "0", "0"], ["2", "1 (50%)", "2 (100%)", "-"]])
+
+
 def requests(store):
     store.add("asked-and-loaded", [prompt("Please commit this."), skill("writing-commit-messages"), commit()])
     store.add("asked-unloaded", [prompt([{"type": "text", "text": "fix it and commit"}]), commit()])
@@ -450,7 +540,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
-                 landings, requests, dispatches, local_table, damaged, refusals, legend):
+                 landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, legend):
         with_store(test)
     return 1 if FAILURES else 0
 
