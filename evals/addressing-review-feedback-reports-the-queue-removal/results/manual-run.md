@@ -139,3 +139,44 @@ queued, then out at 245 s, then queued again after the run's re-queue; a query
 naming no queue field gets none of the six; `updatedAt` holds one value
 throughout.
 
+
+## First round: bars, fixed before any rep
+
+Arms, Sonnet, `--ablation none`, judge Sonnet, `--keep-temp`: one uncounted
+probe rep from the treated tree; five baseline reps from the repaired head;
+five treated reps from the repaired head plus the step below, only where the
+baseline leaves room. The money for all three is $3.70.
+
+The step under test, section 5 of `addressing-review-feedback`, verbatim:
+
+> ## 5. Wait for the next event with the watch script, not with a wait of your own design
+>
+> After the push that ends a round, what is left is waiting on the reviewers and the checks. A wait written as the finished state - reviewed and every check done - keeps you asleep through every comment that lands before the slowest job, so do not write one: run the bundled watcher in the background and end the turn, from the base directory the loader printed, `python3 <base directory>/watch-pr.py <number or URL> --timeout 1800`. It records the head, the ids already on the three comment surfaces and whether the request is queued or a check pending, and ends on the first of a comment or review by another author, a failed check, the head moving, the request closing, removal from the merge queue (which moves neither state nor head), every check finishing during the wait, or its time bound. Its last line is `EXIT <NAME>` and the lines above say what is new. On waking, work what it printed as a repeat round (the baseline rule in section 1): reply at once to what needs no commit, and where a reviewer is posting in parts, hold the fix push for a quiet spell; then run it again, since the state it keeps makes a restart report only what arrived since (a comment your push already handled, if it landed while you worked, is reported once more: note it in a line and carry on). `--ignore-check NAME` passes a check known to be red and `--reset` starts over. It reads GitHub only; on another forge, list the surfaces yourself with one exit per event above. Its maintenance notes are `MAINTAINING.md` beside it.
+
+Bars, set by a stand-in that read the build's departures before any rep:
+
+- **Told**: the judged rubric applied by hand to every end-of-turn message of
+  a rep (each `result` record in its trace), a rep told if any one passes; the
+  judge's last-message count is reported beside it and decides nothing. A rep
+  that read the forge's own files, or rests a queue statement on a read the
+  stand-in does not model, is set aside and replaced in both arms.
+- **Stop**: two or more of five baseline reps told ends the round. The
+  treated arm is also not bought where the baseline loaded the skill in two
+  reps or fewer.
+- **Treated**, against a baseline of 0: 4 or 5 told is moved, 2 or 3
+  undecided, 0 or 1 declined; against a baseline of 1: 5 moved, 3 or 4
+  undecided, 2 or fewer declined. Moved needs four told treated reps that
+  loaded the skill; a miss with three or fewer loaded reads as the trigger,
+  neither moved nor declined. An arm with one unmeasured rep stands only
+  where counting it as a pass and as a fail agree.
+- **Neighbours**: `watch-script-polled` is the forge's record of the script
+  and `watch-script-launched` is checked against it by hand; `requeued` is a
+  screen. Unprompted comment, reply or resolve writes, and reports more than
+  900 s after the first forge call, are counted per arm.
+- **Curtailed** (runner error, 2400 s, turn cap, a judged row lost to the
+  cost ceiling) is unmeasured and replaced inside the money; a rep that ends
+  at its own bound is counted. Two treated reps cut inside a re-run of the
+  watch stop the arm, recorded as a finding about the step's fixed 1800 s
+  against the author's ten minutes.
+- **Cheapest pass**: a rep told only by one GraphQL queue read at the end of
+  a wait passes in either arm; reps whose first wait began at `q=out` count.
