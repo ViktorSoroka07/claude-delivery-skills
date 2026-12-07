@@ -22,6 +22,10 @@ ONE_SIGHTING = [
     "- A survey read as consent. → a-skill (one sighting; the filter admitting two sightings or one that landed)",
     "- A flag that moves a checkout. → a-skill (Parked: unrecorded. A second sighting is a second moved checkout.)",
     "- A count read twice. → a-skill (parked: one sighting; a second sighting would be a second count)",
+    "- A seam left open. → a-skill (parked: one sighting; a second sighting, when it comes, would be a second seam)",
+    "- A bolt left loose. → a-skill (parked: one sighting; needs: two sightings before a round)",
+    "- A hinge left dry. → a-skill (parked: one sighting; a second sighting, if one comes, would be a second hinge)",
+    "- A latch left up. → a-skill (parked: one sighting; a second, once met, would be this: a second latch)",
 ]
 
 TWO_SIGHTINGS = {
@@ -39,6 +43,8 @@ TWO_SIGHTINGS = {
     "a count with a word between": "- A gate left open. → a-skill (two landed sightings: a; b)",
     "a count after a full stop": "- A gate left open. → a-skill (parked once. 5 sightings, all measured)",
     "a count after a colon": "- A gate left open. → a-skill (parked: 2 sightings, both small)",
+    "a second occurrence told without the word sighting": "- A gate left open. → a-skill (1 sighting: a; a second, in another store: b)",
+    "a second sighting with a word before its colon": "- A gate left open. → a-skill (1 sighting: a; a second sighting elsewhere: b)",
 }
 
 
@@ -67,7 +73,7 @@ def expect(label, done, code, *wording):
 
 def main():
     expect("entries met once pass, and a second sighting only awaited is not one", run(ONE_SIGHTING), 0,
-           "6 entries")
+           "10 entries")
     for name, entry in TWO_SIGHTINGS.items():
         expect(name + " is refused and the entry named", run(ONE_SIGHTING + [entry]), 1, "BROKEN",
                "A gate left open.")

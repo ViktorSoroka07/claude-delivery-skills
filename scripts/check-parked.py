@@ -5,10 +5,17 @@
 
 A parked entry waits for a second occurrence, so one that records two belongs back in
 BACKLOG.md's queue. Two written forms are read: a count of two or more opening a clause
-("(2 sightings", "; three landed sightings"), and a second or later sighting narrated as
-a clause of its own ("; a second sighting, ...", ". A second sighting of the same ...").
-A recurrence told in other words is not seen. Exit 0 clean; exit 1 with one BROKEN line per
-entry, or when the file cannot be read or holds no entry.
+("(2 sightings", "; three landed sightings"), and a second or later occurrence narrated as
+a clause of its own ("; a second sighting, ...", ". A second sighting of the same ...",
+"; a second sighting elsewhere: ...", "; a second, in another store: ..."). A count after
+"needs", and a narration that goes on "when", "if" or "once", state a condition and pass.
+
+Not seen: a recurrence told in other words, among them a second sighting followed by any
+word but "elsewhere" before its colon, "a second" followed by neither "sighting" nor a
+comma, and a real second occurrence whose narration goes on "when", "if" or "once". A
+condition worded another way ("a second sighting, were one met, ...", "wants two
+sightings") is refused. Exit 0 clean; exit 1 with one BROKEN line per entry, or when the
+file cannot be read or holds no entry.
 """
 import os
 import re
@@ -16,8 +23,9 @@ import sys
 
 CLAUSE = r"(?:[(;:.,]| -)\s*"
 COUNT = r"(?:[2-9]|[1-9]\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several) (?:[a-z]+ )?sightings\b"
-NARRATED = r"(?:and )?(?:a |the )?(?:second|third|fourth) sighting(?:\s*[,:(]| of the same\b)"
-RECURRED = re.compile(CLAUSE + "(?:" + COUNT + "|" + NARRATED + ")", re.IGNORECASE)
+NARRATED = (r"(?:and )?(?:a |the )?(?:second|third|fourth)(?!(?: sighting)?, (?:when|if|once)\b)"
+            r"(?: sighting(?:\s*[,:(]| of the same\b| elsewhere\s*:)|, [^;:.()]*:)")
+RECURRED = re.compile(r"(?<!needs)" + CLAUSE + "(?:" + COUNT + "|" + NARRATED + ")", re.IGNORECASE)
 PARKED = os.path.join("backlog", "parked.md")
 
 
