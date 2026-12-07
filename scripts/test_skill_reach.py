@@ -419,6 +419,23 @@ ASKS = {
 }
 
 
+def instruction_prose(store):
+    paths = {"skill": "/p/skills/invented/SKILL.md", "maintaining": "/p/skills/invented/MAINTAINING.md",
+             "claude": "/p/CLAUDE.md", "brief": "/p/hooks/session-brief.md", "contributing": "/p/CONTRIBUTING.md",
+             "dot-claude": "/h/.claude/agents/reviewer.md", "plugin": "/h/plugins/invented/agents/reviewer.md"}
+    for name, path in paths.items():
+        store.add("prose-" + name, [write(path)])
+    store.add("opens-as-one", [write("/p/agents/reviewer.md", content="---\nname: reviewer\ndescription: x\n---\nbody")])
+    for name, path in {"notes": "/p/scratchpad/agents/ratings.md", "readme": "/p/README.md",
+                       "skill-folder": "/p/skills/invented/notes.md", "claude-like": "/p/NOT-CLAUDE.md"}.items():
+        store.add("not-" + name, [write(path)])
+    store.add("unframed", [write("/p/agents/news.md", content="Market notes for the day")])
+    done = run(store)
+    expect("instruction prose is a skill, a CLAUDE.md, a brief, a guide, or an agent file in a .claude or plugin "
+           "tree or opening as one; another agents/ folder is not",
+           done, first(reach(done, ("verifying-before-sending", "skill_prose_write"))), "8")
+
+
 def requests_by_pattern(store):
     path = os.path.join(store.config, "local.json")
     with open(path, "w", encoding="utf-8") as f:
@@ -540,7 +557,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
-                 landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, legend):
+                 instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, legend):
         with_store(test)
     return 1 if FAILURES else 0
 

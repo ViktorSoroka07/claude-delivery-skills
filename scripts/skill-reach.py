@@ -109,8 +109,8 @@ ACTS = {
     "dispatch4": "a conversation's fourth subagent dispatch, or a workflow run",
     "memory_write": "a Write or Edit under a project's memory folder",
     "plan_doc_write": "a Write or Edit of a .md file whose name holds plan, spec, findings or analysis",
-    "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, agent file, CLAUDE.md, "
-                         "session brief or CONTRIBUTING.md",
+    "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, CLAUDE.md, session brief or CONTRIBUTING.md, "
+                         "or of an agent file in a .claude or plugins tree or that opens with frontmatter",
     "code_edit": "a Write or Edit of a source file, by its extension",
     "comment_written": "a source-file Write or Edit whose new text has more comment lines than the old",
 }
@@ -137,9 +137,12 @@ PATH_ACTS = {
     "memory_write": re.compile(r"/projects/[^/]+/memory/"),
     "plan_doc_write": re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$", re.I),
     "skill_prose_write": re.compile(
-        r"/skills/[^/]+/(?:SKILL|MAINTAINING)\.md$|/agents/[^/]+\.md$|(?:^|/)CLAUDE\.md$"
-        r"|session-brief\.md$|CONTRIBUTING\.md$"),
+        r"/skills/[^/]+/(?:SKILL|MAINTAINING)\.md$|(?:^|/)CLAUDE\.md$|session-brief\.md$|CONTRIBUTING\.md$"),
 }
+# an agent file is instruction prose in a .claude or plugin tree, or where it opens as one does; any other agents/ folder is not
+AGENT_FILE = re.compile(r"/agents/[^/]+\.md$")
+AGENT_TREE = re.compile(r"/\.claude(?:-plugin)?/|/plugins?/")
+AGENT_FRONTMATTER = re.compile(r"\A---\s*\n(?:[^\n]*\n)*?(?:name|description|tools|model):")
 CODE_FILE = re.compile(r"\.(?:py|ts|tsx|js|jsx|cs|go|rs|java|kt|swift|sh|rb|sql)$")
 COMMENT_LINE = re.compile(r"(?m)^\s*(?://|#(?!!)|/\*|\* )\s*\w")
 
@@ -379,6 +382,9 @@ def shell_acts(command):
 def file_acts(given):
     path = str(given.get("file_path") or "").replace("\\", "/")
     found = [act for act, pattern in PATH_ACTS.items() if pattern.search(path)]
+    if AGENT_FILE.search(path) and (AGENT_TREE.search(path) or AGENT_FRONTMATTER.match(
+            str(given.get("content") or given.get("old_string") or ""))):
+        found.append("skill_prose_write")
     if CODE_FILE.search(path):
         found.append("code_edit")
         new = str(given.get("new_string") or given.get("content") or "")
