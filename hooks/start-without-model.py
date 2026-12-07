@@ -80,19 +80,32 @@ def sent_texts(words):
     return texts
 
 
-def unnamed_start(words):
+def session_start(words):
+    """The arguments of a command that starts an interactive Claude Code session
+    - on its own, behind `exec`, or with variables set in front - or None for
+    any other command: help, version, headless and subcommand runs are not
+    sessions. A start whose words a variable or substitution holds is still a
+    start; what it names is not read here."""
     env_model = False
     while words and ASSIGNMENT.match(words[0]):
         env_model = env_model or words[0].startswith("ANTHROPIC_MODEL=")
         words = words[1:]
     if words and words[0] == "exec":
         words = words[1:]
-    if not words or os.path.basename(words[0]) != "claude" or env_model:
-        return False
+    if not words or os.path.basename(words[0]) != "claude":
+        return None
     args = words[1:]
     if NO_SESSION.intersection(args) or (args and SUBCOMMAND.fullmatch(args[0])):
+        return None
+    return env_model, args
+
+
+def unnamed_start(words):
+    start = session_start(words)
+    if start is None:
         return False
-    if any(UNREADABLE.search(a) for a in args):
+    env_model, args = start
+    if env_model or any(UNREADABLE.search(a) for a in args):
         return False
     for i, arg in enumerate(args):
         if arg == "--model" and i + 1 < len(args) and args[i + 1].strip():
@@ -102,21 +115,30 @@ def unnamed_start(words):
     return True
 
 
-def text_starts_unnamed(text):
+def text_starts(text, starts):
+    """What `starts`, which reads one command's words, found in each command a
+    sent text runs, for those it found something in."""
+    found = []
     for line in LINE_BREAK.split(text):
         for part in CHAIN.split(line):
             try:
                 words = shlex.split(part)
             except ValueError:
                 continue
-            if unnamed_start(words):
-                return True
-    return False
+            hit = starts(words)
+            if hit:
+                found.append(hit)
+    return found
 
 
-def bash_starts_unnamed(command):
+def bash_starts(command, starts):
+    """The session starts a Bash command types into a terminal multiplexer, as
+    `starts` reads them from each command's words. A start inside quotes of
+    another command, or one a heredoc holds, is not typed anywhere and is not
+    counted."""
     _, stripped = blank(command)
     start = 0
+    found = []
     for end in [m.start() for m in SEPARATOR.finditer(stripped)] + [len(stripped)]:
         seg, raw = stripped[start:end], command[start:end]
         start = end + 1
@@ -126,9 +148,17 @@ def bash_starts_unnamed(command):
             words = shlex.split(raw)
         except ValueError:
             continue
-        if any(text_starts_unnamed(t) for t in sent_texts(words)):
-            return True
-    return False
+        for t in sent_texts(words):
+            found.extend(text_starts(t, starts))
+    return found
+
+
+def text_starts_unnamed(text):
+    return bool(text_starts(text, unnamed_start))
+
+
+def bash_starts_unnamed(command):
+    return bool(bash_starts(command, unnamed_start))
 
 
 def filled(value):
