@@ -8,7 +8,7 @@ intake:
 
 | File | What it holds |
 |---|---|
-| this one | the queue — what a round can still take up |
+| this one | the queue — what a round can still take up; and at its end, apart from the queue, "Reach" — one line per skill for failures met with that skill unread |
 | [`backlog/parked.md`](backlog/parked.md) | met once and not since; keeps its sentence, and names what would make it two |
 | [`backlog/declined.md`](backlog/declined.md) | answered rather than awaited — tested, measured, or outside the skills; its preamble has the grounds |
 
@@ -19,6 +19,88 @@ while a promoted one keeps none and lives in its skill. A review-pr or
 agent-contract change runs the wording test first, and a baseline that
 already passes means decline, not land.
 
+**Before the search, read what the session had loaded.** An entry is aimed
+at a skill, and a sentence in a skill reaches only a session that loads it.
+So a lesson arrives with one line of evidence, the load line of the
+conversation the failure happened in:
+
+    python3 scripts/skills-loaded.py <session id | transcript path> [--subagents]
+
+It prints one load line per conversation, `<id>: loaded <skill>, <skill>` in
+load order or `<id>: loaded none`, and with `--subagents` one for each of the
+session's subagents too; where the failure was a subagent's, read that
+subagent's.
+
+Two kinds of lesson go on to the search below whatever the load line shows. A
+failure that leaves a trace a program can read is a check, which acts whether
+or not a skill was loaded: write it by the route paragraph further down, and
+read any part that paragraph leaves as a wording against the load line like
+any other lesson. And a rule whose core the session brief carries was in
+front of a main conversation whatever it loaded: that lesson is aimed at the
+brief.
+
+For any other lesson, take the skill it is aimed at — the one a new entry
+would name after its arrow — and settle whether the session held it when the
+failure happened. The load line says what was loaded, not when, so that
+reading is yours to make:
+
+- **Held** — one of the skill's loads came before the failure, with no
+  compaction between that load and the failure.
+- **Not held** — the skill is not in the load line, or every load of it came
+  after the failure.
+- **In doubt** — a compaction came between the failure and the last load
+  before it. The script marks the commonest case, `<skill> (before
+  compaction)`: every load before the conversation's last compaction. After a
+  compaction the harness gives loaded skills back in part — each one's
+  opening up to a fixed size, and the least recently loaded not at all once
+  together they pass a shared budget — so the load line cannot say what was
+  left. If nothing has been compacted or loaded again since the failure, look
+  in your own context: the skill's text present, and reaching the part the
+  lesson belongs to, is held; absent, or stopping short of it, is not held,
+  and the sighting ends `lost at a compaction`. Otherwise it stays in doubt.
+
+Where the lesson would name two skills, it is held if either was, and where
+neither was the reach sighting goes to the first. Where no reading can be
+made — it stays in doubt, the conversation that failed is not yours to look
+into, or the lesson has no transcript the script can read — say so and go on
+to the search, the sighting ending `load unknown` and counting like any
+other.
+
+What the reading decides:
+
+- **Held, and the failure happened anyway** — a wording candidate: go on to
+  the search below.
+- **No skill owns the lesson** — it is aimed at a script, a hook, an agent's
+  contract, or a skill that does not exist yet: go on to the search below.
+- **Not held** — nothing in the skill could have acted, and a new sentence
+  there would be read as rarely. The search below is not run: write no entry,
+  and add no sighting to a mechanism's entry, queued, parked or declined,
+  since a failure met with the skill unread counts toward no entry's return.
+  Add a sighting to that skill's reach line under "Reach" at the end of this
+  file, starting the line if the skill has none.
+
+A reach line is one per skill, named without its plugin's prefix. Each
+sighting names the moment the skill was needed and what went wrong there;
+says so where the skill holds no rule for it yet; and, where the load line
+showed another skill loaded that claims the same act, says what kind of skill
+that was — its kind, since a private skill's name is an identifier:
+
+    - `<skill>` was not loaded when it was needed → the way the skill gets
+      loaded, not its wording (2 sightings: a comment posted on someone
+      else's change, an absence claimed from one function's reading, a
+      repository's own review skill loaded in its place; a hand-off note
+      with a step no state reaches, lost at a compaction)
+
+No round takes a reach line up, so its place under the heading carries
+nothing; its sightings say at which moments the skill was needed, and are
+read when the way that skill gets loaded is changed.
+
+The commit that adds a sighting of either kind says in its body what the
+reading was — held, not held, lost at a compaction, unknown — in words, and
+never pastes the load line: it holds a session's id and the name of every
+skill that conversation loaded, a private repository's own among them. The
+load line itself stays in the session's closing message.
+
 **Before writing a line, search all three files for the mechanism** — a search
 that stops at this one writes a new line for a mechanism already filed, which
 is the failure the split exists to avoid:
@@ -27,8 +109,10 @@ is the failure the split exists to avoid:
 
 run once for each of two or three words of what goes wrong, rather than the
 words an entry would have used, because the same defect arrives described
-differently every time; read a doubtful match in full. What a hit means
-depends on where it lands, and each of the three has its own action.
+differently every time; read a doubtful match in full. A match under "Reach"
+is the same failure met with the skill unread, not an entry for the
+mechanism: pass over it. What a hit means depends on which file it lands in,
+and each of the three has its own action.
 
 **A hit in the queue below** — add a sighting to that entry, in the
 parenthetical it already carries, instead of a second line; each sighting is
@@ -235,3 +319,7 @@ pre-approved.
 - A check keyed to a literal the input seeded — a heading, a word, a phrase the work is expected to remove — scores whether the work edited that string and not whether it did what the rule asks, so it passes for the wrong reason while the seeded wording lasts and passes for treated and untreated work alike the moment the input is reworded, with nothing in its output to say it has stopped measuring; anchor such a check in what the work must produce instead, and where the rule is about what stands in place of the seeded text, or where it stands, no literal reaches it and a judgement is the honest instrument. → implementation-gates, Gate 1 (untested; 2 sightings, neither landed: four such checks agreed with a hand reading on all twenty-four cells where a literal existed, against fifteen for the judgement they would have replaced, and every one of the four keyed on a string the input seeded and the same record already plans to soften; and, in another repository, a check that a shared bundle carried no project-specific content was run as a search for the phrase the edit had just removed, and came back clean while the same content sat elsewhere in the file in other words and under a differently-cased prefix - there the literal came from the edit rather than from a seeded input, which is the same check measuring the string instead of the property the change was meant to establish)
 - A recommendation states no fact of its own - when to look again, which step to take first, what to do next - and so every check that reads a draft for its claims passes over it, yet it rests on one unwritten premise that makes it pointless if false: that the state it was formed from has not moved, or that the measurement it proposes does not already exist; before a recommendation is sent, write down the one fact whose falsity would make it pointless and check that fact then, at the send rather than at the reading it was formed from. → verifying-before-sending, the fact table, beside the entry on a fact carrying the date of the state it was read from and the one on a draft released against the state at drafting - neither fires on advice, because both govern claims a reader can see; and the skill does not load at all for a plain answer written to the requester in conversation, which is where both failures happened (1 sighting: two failures in one pass, so they count once, and neither was measured. Advice to run a cheap measuring step first rested on that measurement being absent, while an equivalent one made the day before by an independent party already sat in the evidence store the session itself maintained; the requester overturned the advice, so nothing was spent. Advice on when to next check an external state was formed from a reading minutes old and never re-checked at the send; the state moved within minutes either side of the message, and whether it had already moved when the advice went is unestablished.)
 - A coordinator that ends its turn with a large window, sessions it started still working and a wait ahead longer than its cache lasts is woken by each of their reports into a rewrite of that whole window at the cache-write rate on the dearest model, and the rule that tells it to hand the landing to a small session first fires only where the coordinator itself weighs the wait, which the one that queued this did not. → a check at the coordinator's turn end, which can read its own window and the lifetime its cache was written with from its transcript, and that sessions it started are still working from the harness's session state, and puts the price of staying in front of it once; coordinating-sessions holds the rule, landed untested as a wording (1 sighting, measured, the failure landed: a coordinator stayed to land three build sessions, took each report after its cache had expired, and the landing turns spent three points of the requester's weekly allowance for the dearest model against its own estimate beforehand that staying would cost little; the session state the check reads is undocumented, and a stop hook is known to fire on a turn a child's report wakes; measured over the kept transcripts at three child-report cold wakes at coordinators in four months, about 2% of all cold-read cost, so not taken up until such wakes reach ten, the allowance cost can be read from a kept session, or the read of the hand-off clause's loan finds a large coordinator woken cold by a child's report)
+
+## Reach — the skill was not loaded when it was needed
+
+One line per skill, in the shape the header shows.

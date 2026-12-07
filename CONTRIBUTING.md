@@ -107,6 +107,71 @@ to each candidate before the list is written: would a session that had never
 met this mechanism have done the same work correctly on its own? If yes, drop
 it; if it is only vivid, the generality test above already drops it.
 
+**The first question is whether the skill was read.** A wording acts on a
+session that has loaded the skill it sits in, and on no other. At one count,
+50 of the queue's 123 entries named one of two skills, and over the month
+before it those two had been loaded in 4 and 3 of the 270 main conversations
+the plugin was present in. A session that fails where such a skill would have
+helped, asked at its close what it learned, finds the skill that would own
+the lesson and proposes one more sentence for it; the sentence, once landed,
+is read as rarely as the rest, and the sightings that follow pile up on an
+entry whose wording was never the cause. So before the search below, a lesson
+is sorted by what the failing conversation had loaded. That is a fact and
+takes no judgement - a load is recorded in the transcript - and `python3
+scripts/skills-loaded.py <session id | transcript path> [--subagents]` prints
+it as one load line per conversation: `<id>: loaded <skill>, <skill>` in load
+order, or `<id>: loaded none`, a subagent's failure being read from that
+subagent's own line.
+
+Two kinds of lesson pass this question untouched. A failure that leaves a
+trace a program can read goes on to the search as a check, by the route
+paragraph below, because a check is the one repair that does not wait for a
+skill to be loaded; a part of it that paragraph leaves as a wording comes
+back to this question. And a rule whose core the session brief carries was in
+front of a main conversation whatever it loaded, so that lesson is aimed at
+the brief. Every other lesson is read for the skill it is aimed at, and goes
+one of three ways. The session did not hold the skill: the lesson is a
+sighting on that skill's reach - how often the skill is loaded where it is
+needed - and goes on the skill's line under "Reach" in
+[`BACKLOG.md`](BACKLOG.md), with no new entry, no search, and no sighting on
+a mechanism's entry wherever that entry stands, since a count that grows from
+sessions that never read the skill says nothing about its wording: such a
+failure moves no parked entry back and meets no declined entry's condition.
+The session held the skill and the failure happened anyway: that is what a
+wording candidate is, and it goes on to the search. No skill owns the
+lesson - it is aimed at a script, a hook, an agent's contract, or a skill
+that does not exist yet: it goes on to the search.
+
+The load line says what a conversation loaded and not when, so whether the
+skill was held at the failure is the session's reading. A load before the
+failure with no compaction between the two is held; a skill loaded only
+after the failure was not. A compaction between them leaves it in doubt, and
+the script marks the commonest such case as `<skill> (before compaction)`,
+every load before the conversation's last compaction: after one, the harness
+gives loaded skills back only in part - each one's opening up to a fixed
+size, and the least recently loaded not at all once together they pass a
+shared budget - so the load line cannot say what the session still had.
+Where nothing has been compacted or loaded again since the failure, the
+session looks in its own context: the skill's text present, and reaching the
+part the lesson belongs to, is held; absent or stopping short of it, the
+lesson goes to the skill's reach line marked `lost at a compaction`, which
+keeps two repairs apart - a skill never loaded needs something at its moment
+that loads it, and one lost at a compaction needs reading again. Where no
+reading can be made - the doubt stands, the conversation that failed is not
+the session's own to look into, or the lesson was harvested from notes and
+has no transcript the script can read - it says so and goes on to the
+search, its sighting marked `load unknown` and counted like any other.
+
+What is committed is the reading, never the load line. The load line holds a
+session's id and the name of every skill that conversation loaded, a private
+repository's own among them - identifiers of the kind "What must never
+appear" keeps out - so the commit's body says in words what the reading was,
+and the load line itself stays in the session's closing message. A reach line
+is not taken up by a wording round. Its sightings name the moments the skill
+was needed, which need not be the moment its description names, and they are
+what a change to how that skill gets loaded is designed from.
+[`BACKLOG.md`](BACKLOG.md)'s header has the steps and the reach line's shape.
+
 **Queuing starts with a search, not with a line.** Nobody re-reads a
 backlog, and the one moment anyone has a mechanism in hand with the file
 open is when they are about to queue it - so that is where recurrence gets
