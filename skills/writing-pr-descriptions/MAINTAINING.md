@@ -67,7 +67,7 @@ call cannot start there.
   `unrewritten_reference`, `duplicates_and_uploads`,
   `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`,
   `pieces_of_a_joined_block`, `second_write_after_a_joined_block`,
-  `records_from_before_pieces`,
+  `records_from_before_pieces`, `two_writes_erase_nothing_unaccounted`,
   `unlanded_write`, `absolute_attachment`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a file that
@@ -133,6 +133,22 @@ the statuses its fixtures produced, so a status added without a fixture fails.
 Every fixture runs with a scratch `HOME`, `XDG_STATE_HOME`, `TMPDIR` and state
 folder (`PR_BODY_WRITE_STATE`), and a `PATH` of the stand-in plus the system's.
 
+## Two writes over bodies the fence reading may misjudge
+
+`two_writes_erase_nothing_unaccounted` runs the script in this process,
+against the stand-in's own code, over random bodies built from fence lines in
+the shapes the forge reads otherwise than the script does (list markers, tabs,
+no-break spaces, `<pre>`, comments, quotes), two writes to each, with a
+colleague's text added between them now and then. Its oracle cuts the text at
+blank lines with code of its own and does not call the script's `blocks()` or
+`pieces()`: a write that comes back `WRITTEN` must have left no piece of the
+live body that the file's lines do not hold, that no `--drop` names, and that
+the script's own earlier writes (counted from the stored bodies alone) did not
+put there. It answers for what can be seen at the piece, so it is blind to
+what the forge shows apart inside one. `WRITE_PR_BODY_SEQUENCES` and
+`WRITE_PR_BODY_SEED` widen or move the run when hunting; a failure prints the
+live body, the file and the flags that broke it.
+
 ## Changing a check means mutating it
 
 `mutate_write_pr_body.py` applies one named mutation at a time to a **copy** of
@@ -162,7 +178,7 @@ runner may carry its own `gh`.
   naming it too, lets it through. The cost: a fenced block with a blank line inside goes
   only when each of its pieces is named, and the refusal prints the pieces left.
   Fixtures: `pieces_of_a_joined_block`, `second_write_after_a_joined_block`,
-  `records_from_before_pieces`.
+  `records_from_before_pieces`, and the random run beside them.
 - **Two parts the forge shows apart with no blank line between them** are one
   piece, and the piece is the smallest thing the script carries, names or
   records: a note directly under a bot's end marker or closing fence, one list

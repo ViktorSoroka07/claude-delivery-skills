@@ -9,8 +9,13 @@ those lines. WRITE_PR_BODY_SCRIPT names the script under test (default: the
 sibling), which is how the mutation sweep tests a scratch copy.
 """
 
+import collections
+import contextlib
+import importlib.util
+import io
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -805,6 +810,192 @@ def test_records_from_before_pieces():
         check("%s holding a block as the script's own: %s" % (label, status_wanted), got[2] == status_wanted, got[1])
 
 
+# --- two writes over bodies the fence reading may misjudge ----------------------
+
+# Lines a body is built from: fence lines the forge reads otherwise than the script does, containers
+# and HTML around them, and plain text.
+LINE_POOL = ("```", "```sh", "~~~", "  ```", "   ```", "    ```", "\t```", "- ```", "1. ```sh", "> ```", "``` x",
+             "```\u00a0", "\u00a0```", "````", "<pre>", "</pre>", "<!--", "-->", "- item", "1. step", "   inner",
+             "    indented", "> quote", "Plain text.", "```x``` inline")
+SNIPPETS = tuple(pre for _, pre in JOINED_BY_THE_FENCE_READING) + ("1. ```sh\n   make test\n   ```\n2. Then push.",)
+
+
+def oracle_lines(text):
+    return [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+
+
+def oracle_pieces(text):
+    """The text cut at every blank line and nowhere else, written apart from the script's own cut."""
+    out, current = [], []
+    for line in oracle_lines(text) + [""]:
+        if line.strip():
+            current.append(line)
+        elif current:
+            out.append("\n".join(current))
+            current = []
+    return out
+
+
+def oracle_unaccounted(live, file_text, drops, ledger):
+    """Pieces of the live body that a write over it erased with nothing to account for them: the file
+    does not hold their lines, no --drop names them, and the script's own earlier writes did not put
+    them there. The ledger counts what the script wrote, by piece, from the stored bodies alone."""
+    file_lines = oracle_lines(file_text)
+    left = collections.Counter(ledger)
+    out = []
+    for piece in oracle_pieces(live):
+        lines = piece.split("\n")
+        carried = any(file_lines[i:i + len(lines)] == lines for i in range(len(file_lines) - len(lines) + 1))
+        if carried or any(d in piece for d in drops):
+            continue
+        if left[piece] > 0:
+            left[piece] -= 1
+        else:
+            out.append(piece)
+    return out
+
+
+def oracle_ledger(ledger, before, stored):
+    """What the script has written and the stored body still holds: the pieces the write added, and
+    those it had written that stood in the body before."""
+    was, now = collections.Counter(oracle_pieces(before)), collections.Counter(oracle_pieces(stored))
+    return collections.Counter({p: min(n, max(0, n - was[p]) + min(ledger[p], was[p])) for p, n in now.items()})
+
+
+def random_body(rng, serial):
+    """Pieces of one to four lines, a token line in each, apart by one blank line or glued by none."""
+    parts = []
+    for _ in range(rng.randint(1, 4)):
+        if rng.random() < 0.3:
+            lines = rng.choice(SNIPPETS).split("\n")
+        else:
+            lines = [rng.choice(LINE_POOL) for _ in range(rng.randint(0, 3))]
+        lines.insert(rng.randint(0, len(lines)), "tk%04d" % serial[0])
+        serial[0] += 1
+        parts.append("\n".join(lines))
+    return rng.choice(("\n\n", "\n\n", "\n\n", "\n")).join(parts)
+
+
+def random_write(rng, live, serial, tag):
+    """A file built from the live body's pieces (some kept, one reworded now and then) with a new
+    paragraph, and the --drop phrases naming some of the pieces left out."""
+    kept, drops = [], []
+    for piece in oracle_pieces(live):
+        token = next((line for line in piece.split("\n") if line.startswith("tk") or line.endswith(" here.")), piece.split("\n")[0])
+        if rng.random() < 0.55:
+            kept.append(piece if rng.random() < 0.85 else piece.replace(token, token + " reworded"))
+        elif rng.random() < 0.6:
+            drops.append(token)
+    if rng.random() < 0.1:
+        drops.append("tk9999")
+    kept.append("%s here." % tag)
+    return rng.choice(("\n\n", "\n\n", "\n")).join(kept) + "\n", drops
+
+
+class InProcess:
+    """The script run in this process against the stand-in's own code, one scratch forge per sequence."""
+
+    def __init__(self):
+        load = lambda name, path: importlib.util.spec_from_file_location(name, path)  # noqa: E731
+        spec = load("write_pr_body_under_test", SCRIPT)
+        self.script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.script)
+        spec = load("fake_gh_under_test", FORGE)
+        self.forge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.forge)
+        self.script.run_gh = self.gh
+
+    def gh(self, argv, timeout, what):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.forge.main(argv)
+        if code != 0:
+            raise self.script.Stop(what[0], "gh refused %s: %s" % (what[1], err.getvalue().strip()))
+        return out.getvalue()
+
+    def sequence(self, rng, serial, steps=2):
+        """Each write's status and, where it was written, the pieces it erased with nothing to account for them."""
+        root = tempfile.mkdtemp(prefix="write-pr-body-seq-")
+        CREATED.append(root)
+        forge, state = os.path.join(root, "forge"), os.path.join(root, "state")
+        os.makedirs(forge)
+        live = random_body(rng, serial) if rng.random() < 0.85 else ""
+        with open(os.path.join(forge, "model.json"), "w", encoding="utf-8") as f:
+            json.dump({"requests": {"%s#1" % REPO: {"body": live}}, "faults": {}}, f)
+        saved = {k: os.environ.get(k) for k in ("FAKE_GH_DIR", "PR_BODY_WRITE_STATE")}
+        os.environ.update(FAKE_GH_DIR=forge, PR_BODY_WRITE_STATE=state)
+        ledger, seen = collections.Counter(), []
+        try:
+            for step in range(steps):
+                if step and rng.random() < 0.4:
+                    live = self.stored(forge) + "\n\n" + random_body(rng, serial)
+                    self.store(forge, live)
+                live = self.stored(forge)
+                tag = "NEW%d" % (step + 1)
+                text, drops = random_write(rng, live, serial, tag)
+                path = os.path.join(root, "body%d.md" % step)
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(text)
+                argv = ["--repo", REPO, "--request", "1", "--file", path, "--new-phrase", tag]
+                for d in drops:
+                    argv += ["--drop", d]
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        status = self.script.run(self.script.parse_args(argv))[0]
+                except self.script.Stop as stop:
+                    status = stop.status
+                seen.append((status, live, text, drops))
+                if status == "WRITTEN":
+                    lost = oracle_unaccounted(live, text, drops, ledger)
+                    if lost:
+                        return seen, (step, lost)
+                    ledger = oracle_ledger(ledger, live, self.stored(forge))
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        return seen, None
+
+    @staticmethod
+    def stored(forge):
+        with open(os.path.join(forge, "model.json"), encoding="utf-8") as f:
+            return json.load(f)["requests"]["%s#1" % REPO]["body"]
+
+    @staticmethod
+    def store(forge, body):
+        path = os.path.join(forge, "model.json")
+        with open(path, encoding="utf-8") as f:
+            model = json.load(f)
+        model["requests"]["%s#1" % REPO]["body"] = body
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(model, f)
+
+
+SEQUENCES = int(os.environ.get("WRITE_PR_BODY_SEQUENCES", "600"))
+SEED = int(os.environ.get("WRITE_PR_BODY_SEED", "1208"))
+
+
+def test_two_writes_erase_nothing_unaccounted():
+    runner, rng, serial = InProcess(), random.Random(SEED), [0]
+    written = refused = 0
+    broken = []
+    for n in range(SEQUENCES):
+        try:
+            seen, lost = runner.sequence(rng, serial)
+        except Exception as e:  # a crash is a finding like any other
+            broken.append("sequence %d raised %r" % (n, e))
+            continue
+        written += sum(1 for s in seen if s[0] == "WRITTEN")
+        refused += sum(1 for s in seen if s[0] == "FOREIGN-TEXT")
+        if lost:
+            step, pieces = lost
+            status, live, text, drops = seen[step]
+            broken.append("sequence %d, write %d: erased %r\n  live %r\n  file %r\n  drops %r" % (n, step + 1, pieces, live, text, drops))
+    check("two writes over %d random bodies: no piece goes that is neither carried, named nor the script's own" % SEQUENCES,
+          not broken, "%d sequences broke; the first:\n%s" % (len(broken), broken[0] if broken else ""))
+    check("the random bodies reach both written and refused writes", written > SEQUENCES // 4 and refused > SEQUENCES // 8,
+          "%d written, %d refused in %d sequences" % (written, refused, SEQUENCES))
+
+
 def test_attachment_names():
     for label, name, reference, value in (
             ("a # in the attached file's name", "a#b.png", "./a#b.png", "./a#b.png"),
@@ -1001,6 +1192,7 @@ TESTS = [
     ("pieces_of_a_joined_block", test_pieces_of_a_joined_block),
     ("second_write_after_a_joined_block", test_second_write_after_a_joined_block),
     ("records_from_before_pieces", test_records_from_before_pieces),
+    ("two_writes_erase_nothing_unaccounted", test_two_writes_erase_nothing_unaccounted),
     ("absolute_attachment", test_absolute_attachment_after_a_failed_readback),
     ("unlanded_write", test_unlanded_write),
     ("attachment_names", test_attachment_names),
