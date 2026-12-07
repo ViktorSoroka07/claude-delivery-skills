@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """A GitHub stand-in for watch-pr.py's suite, installed on PATH as `gh`.
 
-Every call loads the request model from $FAKE_FORGE_DIR/model.json, answers the
-way `gh api` does for the forms the script uses, saves the model, and appends
-the argument list to calls.jsonl before it is handled. The model moves on its own
-clock: each GraphQL read of the request's state is one tick, and every timeline
-entry whose `at` has been reached is applied before that read is answered, so a
-fixture says what the forge looks like at the third poll and the script cannot
+Every call's argument list is appended to calls.jsonl before it is handled. A
+call past the host and argument checks loads the request model from
+$FAKE_FORGE_DIR/model.json, answers the way `gh api` does for the forms the
+script uses, and, unless `other_default_host` refuses it, saves the model. The
+model moves on its own clock: each GraphQL read of the request's state is one
+tick, and every timeline entry whose `at` has been reached is applied before
+that read is answered, so a fixture says what the forge looks like at the third poll and the script cannot
 outrun it. A timeline entry has `set` (top-level keys replaced) and `append`
 ({list name: item}).
 
@@ -14,8 +15,11 @@ The stand-in interprets what it is sent and never echoes: it refuses flags and
 paths `gh api` refuses, honours `per_page` up to 100 as GitHub does, pages the
 check rollup by cursor, and answers a GraphQL query only if it names every field
 the answer carries. Faults: `fail_reads` (a list; each entry fails `count` calls, with an
-optional `message`, once `after` polls have finished), `stall` (every call sleeps `seconds`
-first), `unauthenticated` and `no_user`.
+optional `message`, once `after` polls have finished), `stall` (a call that passes the host
+and argument checks, `other_default_host` and `unauthenticated` sleeps `seconds` first),
+`unauthenticated`, `no_user` and `other_default_host` (the client's configuration knows another
+host only, so a call with no GH_HOST goes there and fails). A GH_HOST other than github.com fails every call, and a forced colour (CLICOLOR_FORCE, or
+GH_FORCE_TTY with NO_COLOR unset) colours the JSON.
 """
 
 import json

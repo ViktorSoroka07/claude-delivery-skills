@@ -12,9 +12,9 @@ comment included. The model is
 {"id", "resolved", "resolver", "path", "line", "comments": [comment, ...]} and
 a comment {"id", "author", "body", "at", "state", "published"}. A comment is
 published in the order of its id unless "published" says otherwise, and a
-PENDING one is not published. A forced colour or terminal in the environment
-colours the header names, and a GH_HOST other than github.com points the calls
-away, as in the client.
+PENDING one is not published. A forced colour or terminal (CLICOLOR_FORCE or
+GH_FORCE_TTY; NO_COLOR is not read) colours the header names, and a GH_HOST
+other than github.com fails the call.
 
 Faults (model["faults"]), each read where the forge would misbehave:
   unauthorized       every call answers 401

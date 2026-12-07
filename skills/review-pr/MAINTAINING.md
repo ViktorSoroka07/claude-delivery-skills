@@ -62,7 +62,10 @@ credential.
 Faults are chosen per fixture in the model's `faults` map, each read where
 the forge would misbehave: a create answered with a malformed echo, a lost
 answer that lands now, later or never, a read that fails, a thread the list
-hides, a body the forge stores altered, a placement reported off by one.
+hides, a body the forge stores altered, a placement reported off by one, a
+client configured for another host only. A `GH_HOST` other than github.com
+fails every `gh` call, and a forced colour (`CLICOLOR_FORCE`, or
+`GH_FORCE_TTY` with `NO_COLOR` unset) colours the header names.
 Counting is across runs (`creates` persists in the
 model), so a fixture can stop a run and resume it against the same forge
 state; `Fixture.run()` reloads the model after every run.

@@ -52,7 +52,12 @@ Expected values in a fixture are literals, never read back from the script: a
 head, a count of polls, an exit name. Faults live in the model's `faults` map:
 `fail_reads` (a list; each entry fails `count` calls with its `status` and an
 optional `message`, once `after` state reads have been answered), `stall`
-(every call sleeps first), `unauthenticated`, `no_user`.
+(a call that passes the host and argument checks, `other_default_host` and
+`unauthenticated` sleeps first), `unauthenticated`, `no_user`,
+`other_default_host` (the client's configuration knows another host only, so a
+call with no `GH_HOST` goes there and fails). Outside the faults, a `GH_HOST` other than
+github.com fails every call, and a forced colour (`CLICOLOR_FORCE`, or
+`GH_FORCE_TTY` with `NO_COLOR` unset) colours the JSON.
 
 ## The suite derives its own population
 
