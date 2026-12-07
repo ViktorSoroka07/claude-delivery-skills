@@ -228,3 +228,7 @@ the skill loads, this case's baseline may already pass; that is one rep. Before
 another round: a prompt or seed that brings the skill's load to four reps in
 five in both arms, then a fresh baseline, since this one was drawn under a
 prompt that did not.
+
+**Owed before any further round.** The prompt owes a change that makes the
+skill load, since a round on the present one cannot reach its bar through the
+skill's body.
