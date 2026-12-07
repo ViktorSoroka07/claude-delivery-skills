@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fixture suite for reply-thread.py, run against fake_reply_gh.py.
 
-    python3 test_reply_thread.py           # every test, and the vocabulary check
+    python3 test_reply_thread.py           # every test, the vocabulary check and the coverage check
     python3 test_reply_thread.py NAME ...  # the named tests only ("vocabulary" names the check)
 
 Prints one PASS or FAIL line per named assertion; mutate_reply_thread.py reads

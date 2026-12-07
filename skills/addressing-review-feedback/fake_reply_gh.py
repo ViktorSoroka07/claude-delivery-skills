@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """A GitHub stand-in for reply-thread.py's suite: the three `gh api -i` forms the script uses.
 
-Installed on PATH as a `gh` shim that execs this file. Every call loads
-$FAKE_GH_DIR/model.json, answers the way the forge does, saves the model and
-appends the argument list and any payload to calls.jsonl. The model is
+Installed on PATH as a `gh` shim that execs this file. Each call that passes its
+host and argument checks appends the method, the path and any payload to
+calls.jsonl, then loads $FAKE_GH_DIR/model.json. A route it serves is answered
+the way the forge does and the model saved where the call changes it, except
+that a create refused by `stderr_post` saves nothing, an `arrive_on_post`
+comment included. The model is
 {"viewer": login, "page_size": N, "next_id": N, "faults": {...},
  "requests": {"owner/repo#N": {"threads": [thread, ...]}}}; a thread is
 {"id", "resolved", "resolver", "path", "line", "comments": [comment, ...]} and

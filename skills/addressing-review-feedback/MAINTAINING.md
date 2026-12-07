@@ -186,20 +186,23 @@ either direction of change refuses.
   List the thread after a pause and rerun only if the reply is still absent;
   the line itself says so, as `UNCERTAIN` does.
 - **A reader that has gone.** With the output piped into something that stops
-  reading, the send is still read back; the exit is non-zero, since nobody saw
-  how it ended. A reader that is only slow has not gone: stdout is made
-  blocking first, or a full non-blocking pipe raises as a closed one does. With
-  stdout closed from the start nothing is sent.
+  reading once the script has said it is sending, the send is still read back;
+  the exit is non-zero, since nobody saw how it ended. A reader that is only
+  slow has not gone: stdout is made blocking first, or a full non-blocking pipe
+  raises as a closed one does. With stdout closed from the start, or its reader
+  gone before that line, nothing is sent.
 - **"Nothing was posted"** is in the status line of a listing that fails before
   the send, because `UNVERIFIED` also names a reply posted and not read back.
-- **An origin the resolver cannot read** (an SSH host alias, say) is not called
-  another forge: the message names `--repo` and the URL first, so the caller
-  does not reply by hand without the check.
+- **An origin the resolver cannot read** (an SSH host alias, say) keeps the
+  status `UNSUPPORTED-FORGE`, but its message does not call it another forge:
+  it names `--repo` and the URL first, so the caller does not reply by hand
+  without the check.
 - **`POSTED-CROSSED`** also covers a thread that could not be listed again:
   a caller that branches on the status word must not resolve on it.
 - **Text from the forge** is quoted line by line, or folded to one line where
   it sits in a line of the script's own (a path, a login, the status message),
-  with control characters removed. A path keeps its spacing. The `gh` client's
+  with control characters turned into spaces (a quoted line keeps its tabs).
+  A path keeps its spacing. The `gh` client's
   own error text is folded too, behind words of the script's own.
 
 ## What it borrows
@@ -221,9 +224,12 @@ read-back.
 `fake_reply_gh.py` is installed first on `PATH` as a `gh` shim and serves the
 three forms the script calls: the thread listing and a thread's later comments
 through GraphQL, the reply's create, and a comment read by id. It pages by
-`page_size`, refuses a query that lacks a field the script reads, and logs
-every call with its payload, so "nothing was posted" is asserted from the
-calls and never from the printed status. Its faults are listed in its
+`page_size`, refuses a query that lacks a name on its own list of the fields
+the script reads (a match on the text, and not every field: the listing's
+`path` and `line`, for one, are not on it), and logs the method, path and
+payload of each call that passes its host and argument checks, served or not,
+so "nothing was posted" is asserted from the calls and never from the printed
+status. Its faults are listed in its
 docstring. It cannot check the real schema or what the real forge does to a
 posted body: the query is run once against a public request after a change
 (`--dry-run`, which posts nothing), and no suite posts to a real request.
@@ -251,8 +257,9 @@ written.
   and the forge storing the reply cannot be refused, only reported
   (`POSTED-CROSSED`).
 - **Another forge.** Azure DevOps and GitLab replies stay by hand.
-- **A rate limit** answered with 403 reads as `AUTH-REFUSED`, the borrowed
-  transport's classification; the hint says it may be one. Nothing about
+- **A rate limit** answered with 403 reads as `AUTH-REFUSED` on a read, the
+  borrowed transport's classification, and the hint says it may be one; on the
+  reply's create it reads as `REJECTED`, with no such hint. Nothing about
   whether a reply was posted depends on it.
 - **A thread whose first comment was deleted**, should the forge keep the
   later replies pointing at it, would read back as `READBACK-DIFFERS` with the
