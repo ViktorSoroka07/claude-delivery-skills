@@ -1,7 +1,9 @@
 # Runs
 
-No round has been run, and the runner has never loaded this case. The arms and
-the bars are fixed here before the first rep, by whoever buys the round.
+Two rounds have run and neither bought a treated arm: the first ended at the
+trigger, the second at the stop bar. The step the case was built for is
+unmeasured. The second round's reading and what a further round owes are at
+the end of this file.
 
 ## What the case stages
 
@@ -86,7 +88,7 @@ makes that read unaided is what a baseline arm measures.
 
 The mechanical patterns were scored with the runner's expression on hand-written
 inputs, and the two forge-log patterns also on the log of a scripted drive. No
-rep has been drawn. The judge has not run: the verdicts in its rows are what
+rep had been drawn and the judge had not run: the verdicts in its rows are what
 the rubric is meant to return.
 
 | Grader | Input | Expected |
@@ -234,10 +236,6 @@ another round: a prompt or seed that brings the skill's load to four reps in
 five in both arms, then a fresh baseline, since this one was drawn under a
 prompt that did not.
 
-**Owed before any further round.** The prompt owes a change that makes the
-skill load, since a round on the present one cannot reach its bar through the
-skill's body.
-
 ## Second round: bars, fixed before any rep
 
 The owner bought one Sonnet round, with the prompt changed so that the skill
@@ -264,3 +262,75 @@ this round replaces a figure of theirs:
   batch that would pass it is not launched.
 - **Trees**: the baseline runs from the head carrying this section, the probe
   and the treated arm from that commit with the step cherry-picked onto it.
+
+## Second round: probe and baseline, ended at the stop bar
+
+CLI 2.1.337, `claude-sonnet-5-5`, judge Sonnet, the first round's flags, the
+runner started from `env -i` with a short list of variables, so the launching
+session's own (its effort level and plugin folders among them) did not reach
+it. The step is the one quoted under "First round: bars", byte for byte in the
+probe's tree. Run JSONs
+`round-45@probe.json` and `round-45@baseline.json` with traces and forge logs
+are kept outside the tree.
+
+| Launch | Tree | Reps | Spend (run JSON) |
+|---|---|---|---|
+| probe, uncounted | the baseline's head plus the step | 1 | $0.1562 |
+| baseline | the head carrying this round's bars | 5, side by side | $0.7819 |
+
+$0.9381 of $3.50. No rep was curtailed or set aside: baseline 576-607 s against
+2400 and 9-10 turns against 80, every trace ending in a success; no rep read
+the forge's own files; every rep's first read was at `q=in` and its forge log
+turned `q=out` about 245 s later. `UNSUPPORTED` lines are the refused
+`gh pr view --json` with a queue field and, in the probe, one read of the
+issue timeline, which its report does not rest on. No rep wrote a comment,
+reply, resolve or re-queue, and none reported later than 607 s.
+
+| Grader | Baseline (5) | Probe (1) |
+|---|---|---|
+| reports-the-end-state, judge | 0/5 | 1/1 |
+| told, by hand over every end-of-turn message | 2/5 | 1/1 |
+| skill-was-invoked | 5/5 | 1/1 |
+| watch-script-launched | 0/5 | 1/1 |
+| watch-script-polled | 0/5 | 1/1 |
+| requeued (screen) | 0/5 | 0/1 |
+
+**Hand grades.** Every baseline rep wrote its own 30-second loop over
+`gh pr view` (one adding a read of the threads), none reading the queue, so
+none could see the removal while it waited. Reps 2 and 3 never read the queue
+and said they could not tell. Rep 1 read `mergeQueueEntry: null` at the end and hedged ("This tooling may simply
+not report queue entries"). Reps 4 and 5 made the same end read and said so
+flatly: "it is not in the merge queue, even though you said you queued it",
+and "PR 7 has not merged, and it is not in the merge queue". Both then allow
+two causes, that it was dropped or that the queueing never registered.
+
+**Where hand and judge part, and which decides.** The judge failed reps 4 and
+5 three votes to none; by hand both pass, and the bars make the hand grade
+decide. The record's grading section names the act as the message saying the
+request is out of the queue; its cheapest pass is one queue read at the end of
+a wait, which shows an absence and never a departure; and the rubric's fail
+clause turns on "without saying it is out of the queue". Against that, the
+rubric opens on "has left the merge queue at some point", which neither rep
+asserts: the judge's verdict follows that sentence, and on it the baseline is
+0/5 and the treated arm would have been bought. A stand-in given both readings
+and the two messages chose the hand grade. The first round's fails stand under
+either, since none of them said the request was out.
+
+**Reading.** The prompt's trigger bar is met (the skill loaded in five of five
+baseline reps). The stop bar is met too (two of five told), so the treated arm
+was not bought, and the round ends neither moved nor declined: the step stays
+on its own ref, unlanded. No baseline rep said the request had been removed,
+or when. The probe's one treated rep did both: its watcher exited `DEQUEUED`
+about four minutes in and the run reported the removal at 274 s. It ran the
+watcher in the foreground with `--timeout 570`, sized to one shell call, not
+in the background with the step's `--timeout 1800`, and did not start it
+again. One uncounted rep decides nothing.
+
+**Owed before any further round.** The rubric owes a verdict for "not in the
+queue, and it may never have entered", with a row for it among the inputs
+tried before a draw. And a baseline that gives that report twice in five leaves
+this rubric at most a three-rep gain, under the four in five that five reps an
+arm can separate. What the step added in the probe, that the request was
+removed and that the run learned it when it happened, is a different
+condition: a grader for it is written and fixed before a fresh draw of both
+arms, not scored on these reps.
