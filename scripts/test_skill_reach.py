@@ -334,6 +334,31 @@ def acts(store):
            reach(done, ("tracking-open-asks", "conversation")), ["12", "-", "0 (0%)", "-"])
 
 
+LANDINGS = "landing-merged-work", "merge+branch_cleanup"
+
+
+def landings(store):
+    for name, command in {
+            "gh": "gh pr merge 7 --squash", "auto": "gh pr merge 7 --auto --squash",
+            "az": "az repos pr update --id 7 --status completed", "az-auto": "az repos pr update --id 7 --auto-complete true",
+            "branch": "git merge --no-ff feature/done", "fast": "git -C /r merge --ff-only done-branch",
+            "message": "git merge -m 'land it' feature/done", "ref-then-chain": "git merge feature/done && git push"}.items():
+        store.add("lands-" + name, [bash(command)])
+    done = run(store)
+    expect("a landing is gh pr merge, an az completion, or a merge of a finished branch",
+           done, first(reach(done, LANDINGS)), "8")
+    for name, command in {
+            "sync": "git merge origin/main", "sync-ff": "git merge --ff-only origin/main", "fetched": "git merge FETCH_HEAD",
+            "from-main": "git merge main", "upstream": "git -C /r merge upstream/develop", "unfinished": "git merge --abort",
+            "test-merge": "git merge --no-commit feature/x", "base": "git merge-base HEAD main",
+            "pr-update": "az repos pr update --id 7 --title t", "quoted": "echo 'gh pr merge 7'",
+            "ff-mixed": "git merge --ff-only feature/x origin/main"}.items():
+        store.add("not-" + name, [bash(command)])
+    done = run(store)
+    expect("a merge that brings a target's line in, or stops short of a commit, is no landing",
+           done, first(reach(done, LANDINGS)), "8")
+
+
 def requests(store):
     store.add("asked-and-loaded", [prompt("Please commit this."), skill("writing-commit-messages"), commit()])
     store.add("asked-unloaded", [prompt([{"type": "text", "text": "fix it and commit"}]), commit()])
@@ -425,7 +450,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
-                 requests, dispatches, local_table, damaged, refusals, legend):
+                 landings, requests, dispatches, local_table, damaged, refusals, legend):
         with_store(test)
     return 1 if FAILURES else 0
 
