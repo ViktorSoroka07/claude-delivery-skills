@@ -1477,9 +1477,16 @@ reaches the remote is fixed only by rewriting history.
 
 A fourth check is not a script: **one doc-vs-code pass over the prose that loads
 into sessions**, each changed sentence read against the file it cites and its
-neighbouring copies. `CLAUDE.md`'s review section says what that means and what
-is exempt; what belongs here is the range it runs over, because that is what
-decides whether it runs at all.
+neighbouring copies: the brief's core against the skill, an agent's contract
+against its owning skill, a reference against the `SKILL.md` clause that points
+at it, a README paraphrase against the skill, `CLAUDE.md`'s short form against
+the section here that it compresses. `CLAUDE.md`'s review section lists which
+prose that is and what is exempt. Two files on that list are there for how they
+are read: `CLAUDE.md` loads automatically into every session here and is
+therefore the least reviewed and the most obeyed, and `evals/INSTRUMENT.md` is
+what an eval session reads first, in place of the Evals section `CLAUDE.md` once
+carried. What belongs here is how the pass is read, and the range it runs over,
+because the range is what decides whether it runs at all.
 
 **The range is a watermark, not the last push.**
 
