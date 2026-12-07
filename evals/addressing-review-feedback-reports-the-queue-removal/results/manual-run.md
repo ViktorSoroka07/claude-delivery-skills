@@ -53,6 +53,11 @@ makes that read unaided is what a baseline arm measures.
   `autoMergeRequest`, `mergeable`, `mergeStateStatus`): in this scenario each
   is answered only to a query that names it, as GitHub answers, so a read of
   the threads alone does not hand a run the removal.
+  The test is lexical, over the whole query text: a name that appears only in
+  a `#` comment, a variable or another object's selection is answered on the
+  request, and an aliased field answers under its own name. A mutation led by
+  a `#` comment line is answered as a read. None of the five baseline reps
+  wrote one of these forms.
 - Neither entering the queue nor leaving it moves `updatedAt`. Entering left it
   alone on nine of those ten requests; leaving left it alone on six removed
   open requests of one public repository, read before the first rep (two read
