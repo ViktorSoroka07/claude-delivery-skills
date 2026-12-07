@@ -151,6 +151,9 @@ def main():
         path = session("broken", [PROMPT], tail="not json\n" + json.dumps(PROMPT) + "\n")
         refuses("an unreadable line before the end, which could hide a load", run(config, path), "line 2")
 
+        path = session("garbled-end", [PROMPT], tail="not json\n")
+        refuses("a last line that ends in a newline is complete, so it is not passed over", run(config, path), "line 2")
+
         session("split", [PROMPT])
         write(os.path.join(config, "projects", "-second-project", "split.jsonl"), [PROMPT])
         refuses("a session id with two transcripts", run(config, "split"), "2 transcripts")
