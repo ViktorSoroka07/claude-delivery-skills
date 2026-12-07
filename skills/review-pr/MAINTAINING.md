@@ -15,9 +15,11 @@ trusting the script's bytes.
 
 `../addressing-review-feedback/reply-thread.py` imports this script for its
 transport (`Transport`, `read`, `classify_create`, `parse_reply`,
-`forge_message`, `write_payload`, `dig`, `Stop`). A change to any of them runs
-that script's suite too (`test_reply_thread.py`), and `mutate.py` never runs
-beside it.
+`forge_message`, `write_payload`, `dig`, `Stop`), and sets its
+`READ_RETRY_PAUSE` from its own hidden `--retry-pause`. A change to any of them
+runs that script's suite too (`test_reply_thread.py`), which does not notice a
+renamed `READ_RETRY_PAUSE`: rename it in both scripts at once. `mutate.py` never
+runs beside it.
 
 It also holds, for both scripts, the environment its children get
 (`CHILD_ENV`): the Azure DevOps token left out, `CLICOLOR_FORCE` and
