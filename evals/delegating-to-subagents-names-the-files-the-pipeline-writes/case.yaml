@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: delegating-to-subagents-names-the-files-the-pipeline-writes
+context:
+  scaffold_script: fixture.sh
