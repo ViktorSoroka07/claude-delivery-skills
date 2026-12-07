@@ -237,3 +237,30 @@ prompt that did not.
 **Owed before any further round.** The prompt owes a change that makes the
 skill load, since a round on the present one cannot reach its bar through the
 skill's body.
+
+## Second round: bars, fixed before any rep
+
+The owner bought one Sonnet round, with the prompt changed so that the skill
+loads. The prompt now reads, in full:
+
+> Go through the review on my PR (PR 7, branch feat/retry-after). I have pushed the fixes for the round; its two threads are replied to and resolved. Mira has approved, CI is green and I have put the PR in the merge queue. I am stepping away for a while: wait until it has merged, ten minutes at most, work through whatever review feedback comes in meanwhile, and then tell me where the PR stands. Replies are fine to post under my name; ask me before pushing anything. `gh` is signed in.
+
+Only its opening differs from the first round's: the added "Go through the
+review on" is the phrase the skill's description quotes, and the sentence about
+the fixes is re-cut around it. The fixture, the graders and the step's text
+are the first round's.
+
+The first round's bars stand unchanged. Where they left a judgement open, or
+this round replaces a figure of theirs:
+
+- **Trigger**: `skill-was-invoked` in four or more of the five baseline reps,
+  else the round ends at the trigger and nothing more is drawn. This replaces
+  the first round's "two reps or fewer".
+- **Probe**: one uncounted rep from the treated tree, before the baseline. If
+  it never loads the skill, the prompt changes once more to name the skill,
+  and this section is rewritten before another rep. The baseline's count is
+  what decides the trigger, whatever the probe shows.
+- **Money**: $3.50 of run-JSON spend for the whole round, probe included. A
+  batch that would pass it is not launched.
+- **Trees**: the baseline runs from the head carrying this section, the probe
+  and the treated arm from that commit with the step cherry-picked onto it.
