@@ -85,6 +85,14 @@ jobs:
         timeout-minutes: 15
         run: python3 skills/coordinating-sessions/test_wait_delegate.py
 
+      # The reader of one session's skill loads, on invented transcripts. It
+      # resolves paths under a config folder and has not been run on Windows,
+      # so it is left out there.
+      - name: skills-loaded suite
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
+        run: python3 scripts/test_skills_loaded.py
+
       # .leakwords.local never leaves the author's machine, so CI can check
       # only the committed shape patterns. The local pre-push scan, with the
       # full wordlist, remains the real gate.
