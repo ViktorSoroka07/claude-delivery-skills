@@ -234,19 +234,19 @@ def own_blocks(before, stored, previous):
     body before the write, and those it already owned. A block it only carried over, or merged into
     a block of its own, stays someone else's. The cut that joined pieces the forge shows apart does
     not make them new: a piece that stood in the body before is not the script's, whatever block it
-    stood in, and a block with a blank line inside is its own only when every piece of it is."""
+    stood in and whatever block of the file took it in whole, and a block with a blank line inside
+    is its own only when every piece of it is."""
     live_before = collections.Counter(raw(b) for b in blocks(before))
     had = collections.Counter(previous)
     before_pieces = collections.Counter(pieces(before))
     had_pieces = collections.Counter(p for b in previous for p in pieces(b))
-    carried_in = [c for c in live_before if had[c] < live_before[c]]
+    carried_in = ([c for c in live_before if had[c] < live_before[c]]
+                  + [p for p in before_pieces if had_pieces[p] < before_pieces[p]])
     out = []
     for c, n in collections.Counter(raw(b) for b in blocks(stored)).items():
         if any(x != c and contained(x, c) for x in carried_in):
             continue
         parts = pieces(c)
-        if len(parts) > 1 and any(before_pieces[p] > had_pieces[p] for p in parts):
-            continue
         stood = max(live_before[c], before_pieces[c]) if len(parts) == 1 else live_before[c]
         out += [c] * min(n, max(0, n - stood) + min(had[c], stood))
     return sorted(out)

@@ -782,14 +782,27 @@ def test_second_write_after_a_joined_block():
         ("a note the fence reading had joined to the paragraph before it, carried alone",
          "%s\n\n%s\n\n%s" % (fence_led, BOT_PARAGRAPH, NOTE), "%s\n\nNEW1 here.\n" % NOTE,
          ("--drop", "how a fence starts", "--drop", "Bot block"), "NEW2 here.\n"))
-    for label, live, first, flags, second in steps:
+    # Longer than SHORT_BLOCK: a shorter note is not carried as lines of a larger piece, so the first write is refused.
+    long_note = "Colleague note: keep the migration flag off until Friday's release."
+    tab_led, nbsp_led = JOINED_BY_THE_FENCE_READING[7][1], JOINED_BY_THE_FENCE_READING[-1][1]
+    again = "## Testing\nRan the suite again on the new runner.\n\nNEW2 here.\n"
+    for place, heading in (("under a paragraph line", "Ran the suite on the new runner.\n"),
+                           ("under a heading", "## Testing\n")):
+        for label, pre, flags in (("a tab-led fence line", tab_led, ("--drop", "fence marker", "--drop", "```", "--drop", "Bot block")),
+                                  ("a fence line led by a no-break space", nbsp_led, ("--drop", "how a fence starts", "--drop", "Bot block"))):
+            steps += (("%s above a long note, the file carrying it %s" % (label, place),
+                       "%s\n\n%s\n\n%s" % (pre, BOT_PARAGRAPH, long_note), "%s%s\n\nNEW1 here.\n" % (heading, long_note), flags,
+                       again, long_note),)
+    for label, live, first, flags, second, *own_note in steps:
+        note = own_note[0] if own_note else NOTE
         fx = Fixture(live=live)
         rc, out, status = fx.run(fx.file(first), "--new-phrase", "NEW1", *flags)
-        check("%s: the first write lands" % label, status == "WRITTEN" and rc == 0 and NOTE in fx.live(), out)
+        check("%s: the first write lands" % label, status == "WRITTEN" and rc == 0 and note in fx.live(), out)
         edits = len(fx.edits())
         got = fx.run(fx.file(second, "two.md"), "--new-phrase", "NEW2")
         refused("%s: a second write leaving the note out" % label, fx, "FOREIGN-TEXT", got, edits_before=edits)
-        check("%s: the second write prints the note" % label, NOTE in got[1], got[1])
+        check("%s: the second write prints the note" % label, note in got[1], got[1])
+        check("%s: the note is still in the live body" % label, note in fx.live(), fx.live())
 
     fx = Fixture(live="")
     log = "```\nlog\n\nmore log\n```"
@@ -857,9 +870,18 @@ def oracle_unaccounted(live, file_text, drops, ledger):
 
 def oracle_ledger(ledger, before, stored):
     """What the script has written and the stored body still holds: the pieces the write added, and
-    those it had written that stood in the body before."""
+    those it had written that stood in the body before. A new piece that holds, as whole lines, a
+    piece of the body before that the script had not written is not the script's: it carried that
+    piece over."""
     was, now = collections.Counter(oracle_pieces(before)), collections.Counter(oracle_pieces(stored))
-    return collections.Counter({p: min(n, max(0, n - was[p]) + min(ledger[p], was[p])) for p, n in now.items()})
+    theirs = [p for p in was if ledger[p] < was[p]]
+
+    def holds(p, q):
+        inner, outer = q.split("\n"), p.split("\n")
+        return any(outer[i:i + len(inner)] == inner for i in range(len(outer) - len(inner) + 1))
+
+    return collections.Counter({p: min(n, max(0, n - was[p]) + min(ledger[p], was[p])) for p, n in now.items()
+                                if not any(q != p and holds(p, q) for q in theirs)})
 
 
 def random_body(rng, serial):
