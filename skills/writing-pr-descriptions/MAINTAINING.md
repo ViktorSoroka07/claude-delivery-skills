@@ -40,9 +40,10 @@ call cannot start there.
   that lacks a new phrase or still carries a removed one does not show the
   write, and the record stays as it was. A write left unconfirmed whose stored
   body does show it takes as authored only what the file accounts for,
-  counted: its own blocks, and an upload standing where it holds a
-  reference that `--attach` names and that did not land as sent, none of them
-  where more uploads fit than there are such references. An upload no record holds is carried by its own
+  counted: its own blocks, and an upload standing where one of its blocks
+  holds a reference that `--attach` names and that did not land as sent, none
+  of them where more uploads fit than there are file blocks of that text, image
+  addresses aside, holding one. An upload no record holds is carried by its own
   address alone: a local reference in the file, even under the same alt text,
   says nothing about whose image it would replace. Just before sending, the
   live body is read again and a change since the checks stops the write
