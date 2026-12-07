@@ -252,6 +252,33 @@ says - and an entry still untested and short a sighting is parked, never
 declined. The tier says how much a rule would be worth; the count is what says
 it is ready to test.
 
+**A decline is reopened on the condition it names.** A decline answers an
+entry with what was known when it was made, and some of that can change: the
+round never staged the order the sightings came in, the effect sat under what
+the reps could separate, the failure had been met in one kind of work only. So
+a decline that later evidence could overturn says so in the entry -
+re-openable, and on what - with each condition enough alone and plain enough
+that a later session can tell whether its own case meets it: a fixture the
+rounds did not build with a baseline that fails on it, a further failure that
+landed, a carrier other than the sentence that was tried. A session whose
+search lands on such an entry reads its case against those conditions. Where
+one is met, the entry returns to the queue in one commit, as its own entry and
+never folded into a neighbouring one, since one mechanism keeps one entry: its
+line leaves [`backlog/declined.md`](backlog/declined.md) and enters its tier
+in [`BACKLOG.md`](BACKLOG.md), placed by the ordering there, carrying what met
+the condition - a sighting, or a round's result - the rounds it has already
+had, so the next round does not buy them again, and what that round should buy
+instead, its sentence re-derived where the evidence changes what the mechanism
+is. The commit body names the condition met and what met it. Where the case
+meets none, but shows that the rounds behind the decline ran without the
+condition the rule is about, the entry stays declined and gains that
+condition, in a commit of its own. An entry that names no condition is
+answered by its reason, as the preamble of
+[`backlog/declined.md`](backlog/declined.md) says, with one exception: a part
+of it that no run behind the decline reached at all was never tested, and it
+goes back to the queue as an untested entry, the commit body saying what the
+run did not reach and the decline keeping what was run.
+
 ## Provenance without leaking
 
 A provenance note has two jobs: proving the rule came from real experience, and

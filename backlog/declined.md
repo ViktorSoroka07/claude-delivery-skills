@@ -1,7 +1,7 @@
 # Declined, with the reason
 
 The queue is in [`BACKLOG.md`](../BACKLOG.md), and so are the rules for
-writing into it. This file holds what left that queue for good. **The
+writing into it. This file holds what left that queue answered. **The
 mechanism search that file's header prescribes runs over this file too**,
 which is the only thing that keeps a declined lesson from being queued a
 second time as a new line.
