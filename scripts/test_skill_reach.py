@@ -491,16 +491,22 @@ def requests(store):
 def dispatches(store):
     store.add("parent", [tool("Agent", prompt="load writing-commit-messages first"),
                          tool("Agent", prompt="read skills/writing-commit-messages/SKILL.md"),
-                         tool("Task", prompt="count the files")])
+                         tool("Task", prompt="count the files"),
+                         tool("Agent", prompt="The skill writing-commit-messages is under evaluation; check its first paragraph."),
+                         tool("Agent", prompt="Do not load writing-commit-messages."),
+                         tool("Agent", prompt="Load these skills:\n- `invented`\n- `writing-commit-messages`"),
+                         tool("Agent", prompt="Follow writing-commit-messages when you commit."),
+                         tool("Agent", prompt="Skills loaded zero times: writing-commit-messages.")])
     store.add("agent-told", [prompt("Load `delivery-skills:writing-commit-messages`.", origin=None),
                              skill("writing-commit-messages"), commit()], agent_of="parent")
     store.add("agent-pathed", [prompt("read skills/writing-commit-messages/SKILL.md", origin=None), commit()],
               agent_of="parent")
     store.add("agent-untold", [prompt("commit the file", origin=None), commit()], agent_of="parent")
     done = run(store)
-    expect("a prompt names a skill by its name, not by a path that holds it",
-           done, named(done, COMMITS), ["1", "1 of 1", "0 of 2"])
-    header("the dispatch calls are counted", done, "3 dispatch calls")
+    expect("a prompt tells a skill by its name, in an instruction to load or use it: not by a path that holds it, "
+           "not as the subject studied, not under a negation, not in a statistic",
+           done, named(done, COMMITS), ["3", "1 of 1", "0 of 2"])
+    header("the dispatch calls are counted", done, "8 dispatch calls")
 
 
 def local_table(store):

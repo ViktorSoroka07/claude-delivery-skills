@@ -17,8 +17,9 @@ It prints four tables:
   that act.
 - Requests: main conversations where what the person typed names the act, and, of those that
   did the act without the skill, how many had asked by then.
-- Dispatch prompts: dispatch calls that name the skill, and, of the subagents that did the
-  act, how many loaded it where their prompt named it and where it did not.
+- Dispatch prompts: dispatch calls whose prompt tells the subagent to load or use the skill, and,
+  of the subagents that did the act, how many loaded it where their prompt told it and where it
+  did not. A prompt that only names the skill (as the subject studied, or in a path) does not tell.
 - Acts: what each detector matches.
 
 A load is what skills-loaded.py counts, by the skill's name without its plugin. "Before" is
@@ -509,9 +510,23 @@ def scan(root, since, until, project):
     return found, passed
 
 
-def names_skill(text, skill):
-    """Whether `text` names the skill itself, a path through its folder not counting."""
-    return re.search(r"(?<![\w-])(?<!\w/)%s(?![\w/-])" % re.escape(skill), text) is not None
+DIRECTIVE = re.compile(r"(?<![\w-])(?:load|use|invoke|follow|apply|read)(?![\w-])", re.I)
+NEGATION = re.compile(r"(?:don'?t|do not|never|not|without)\s+$", re.I)
+BOUNDARY = re.compile(r"[.!?](?:\s|$)")
+
+
+def tells(text, skill):
+    """Whether `text` tells its reader to load or use the skill: its name, a path through its folder
+    not counting, follows a load, use, invoke, follow, apply or read in the same sentence or list,
+    unless a negation stands before that verb. The skill named as the subject studied or edited, or
+    in a statistic, is not told."""
+    for named in re.finditer(r"(?<![\w-])(?<!\w/)%s(?![\w/-])" % re.escape(skill), text):
+        before = text[max(0, named.start() - 300):named.start()]
+        cut = list(BOUNDARY.finditer(before))
+        before = before[cut[-1].end():] if cut else before
+        if any(not NEGATION.search(before[:v.start()]) for v in DIRECTIVE.finditer(before)):
+            return True
+    return False
 
 
 def owners_with(path):
@@ -597,11 +612,11 @@ def dispatch_table(owners, conversations, subs):
     for skill, acts, _near, _lever in owners:
         cells = []
         for told in (True, False):
-            group = [c for c in subs if c.first(acts) is not None and names_skill(c.given, skill) is told]
+            group = [c for c in subs if c.first(acts) is not None and tells(c.given, skill) is told]
             cells.append(of(sum(skill in c.names() for c in group), len(group)))
-        rows.append((skill, "+".join(acts), sum(names_skill(p, skill) for p in prompts), *cells))
-    return table("Dispatch prompts that name the skill (%d dispatch calls)" % len(prompts),
-                 ("skill", "act", "calls naming it", "subagent told, loaded", "subagent not told, loaded"), rows)
+        rows.append((skill, "+".join(acts), sum(tells(p, skill) for p in prompts), *cells))
+    return table("Dispatch prompts that tell the subagent to use the skill (%d dispatch calls that ran)" % len(prompts),
+                 ("skill", "act", "calls telling it", "subagent told, loaded", "subagent not told, loaded"), rows)
 
 
 def report(args):
