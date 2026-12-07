@@ -56,8 +56,9 @@ call cannot start there.
   `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`,
   `unlanded_write`, `absolute_attachment`.
 - **A stale file is refused.** A file identical to what the script last wrote
-  and to the live body, with a change claimed, is `STALE-FILE`; a changed
-  file that lacks the claimed phrase is `PHRASE-NOT-IN-FILE`; a new phrase the
+  and to the live body, with a change claimed, is `STALE-FILE`; a file that
+  lacks a claimed new phrase, or still carries a removed one, is
+  `PHRASE-NOT-IN-FILE`; a new phrase the
   live body already carries, or a removed one it does not, proves nothing and
   is `PHRASE-NOT-NEW`. "Identical" reads past an image's local path or upload
   address, since the file keeps the local path the forge turned into an upload;
@@ -66,7 +67,7 @@ call cannot start there.
 - **The write is read back.** The stored body is compared with what was sent,
   then searched for each new phrase and for the absence of each removed one.
   The comparison forgives what the forge itself changes: blank lines at either
-  end, spaces at the end of a line, line endings, and an attached image's
+  end, whitespace at the end of a line, line endings, and an attached image's
   local reference rewritten to its upload address (a Markdown image
   reference and an `<img src>` tag alike).
   No other image address may differ: an upload the file carries by its
