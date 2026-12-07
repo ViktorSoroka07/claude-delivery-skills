@@ -209,8 +209,8 @@ def record_path(repo, request):
 
 
 def load_record(path, repo, request):
-    """What this script last stored for the request: (body, the blocks it authored, counted), or
-    (None, none) with a note why not."""
+    """What this script last stored for the request: (body, the blocks it authored, counted, whether
+    a record of an earlier version had blocks set aside), or (None, none, no) with a note why not."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -220,13 +220,14 @@ def load_record(path, repo, request):
             raise ValueError("the fields are not what a record holds")
         if data["repo"].lower() != repo.lower() or data["request"] != request:
             raise ValueError("it belongs to %s#%s" % (data["repo"], data["request"]))
+        old = data.get("v") != RECORD_VERSION and bool(own)
         if data.get("v") != RECORD_VERSION:
             own = []
-        return (written, own), ""
+        return (written, own, old), ""
     except FileNotFoundError:
-        return (None, []), ""
+        return (None, [], False), ""
     except (OSError, ValueError, KeyError, TypeError) as e:
-        return (None, []), "the record %s is unreadable (%s); read as no record" % (path, e)
+        return (None, [], False), "the record %s is unreadable (%s); read as no record" % (path, e)
 
 
 def own_blocks(before, stored, previous):
@@ -367,6 +368,10 @@ def foreign_blocks(live_blocks, file_blocks, own):
     return [unmatched[i] for i in sorted(missing)]
 
 
+def counted(n, noun):
+    return "%d %s%s" % (n, noun, "" if n == 1 else "s")
+
+
 def check_attachments(attachments):
     for item in attachments:
         name = attached_path(item)
@@ -497,7 +502,7 @@ def run(args):
     check_attachments(args.attach)
 
     path = record_path(args.repo, args.request)
-    (last, own), note = load_record(path, args.repo, args.request)
+    (last, own, old_record), note = load_record(path, args.repo, args.request)
     if note:
         print(note)
     live = live_body(args.repo, args.request, args.timeout)
@@ -518,10 +523,19 @@ def run(args):
         shown = "\n\n".join(["--- text the file does not carry ---\n" + b for b in left]
                              + ["--- piece of a block a --drop took whole, which the file does not carry and no "
                                 "--drop names ---\n" + p for p in unnamed])
-        raise Stop("FOREIGN-TEXT", "%d block(s) of the live body would be erased: carry them into the file, "
-                   "or name each with --drop if it goes on purpose%s" % (len(left) + len(unnamed), (
-                       " (a block with a blank line inside is read piece by piece, and a --drop names only "
-                       "the piece it matches)" if unnamed else "")), shown)
+        hints = []
+        if unnamed:
+            hints.append("a block with a blank line inside is read piece by piece, and a --drop names only the "
+                         "piece it matches")
+        if any(FENCE.match(lines_of(p)[0]) for p in unnamed):
+            hints.append("a --drop of a fence line names every dropped piece holding one: name a piece that opens "
+                         "with one by another of its lines where it has one")
+        if old_record:
+            hints.append("the record predates this version: text this script wrote before may be listed too")
+        counts = [counted(len(items), noun) for items, noun in ((left, "block"), (unnamed, "piece")) if items]
+        advice = " (%s)" % "; ".join(hints) if hints else ""
+        raise Stop("FOREIGN-TEXT", "%s of the live body would be erased: carry them into the file, or name each "
+                   "with --drop if it goes on purpose%s" % (" and ".join(counts), advice), shown)
 
     if args.dry_run:
         list_dropped("would drop", dropped)

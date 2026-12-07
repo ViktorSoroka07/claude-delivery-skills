@@ -30,7 +30,11 @@ call cannot start there.
   status). A block with a blank line inside, named by one phrase, still stops
   the write, with each piece that phrase does not name and the file does not
   carry printed; a bot's fenced block holding a blank line is dropped by
-  naming each of its pieces. "Carries" is block equality, or, for a block longer than forty
+  naming each of its pieces. The refusal counts the blocks and the pieces it
+  prints apart, and adds a line where a printed piece opens with a fence line
+  (a phrase that is a fence line names every dropped piece holding one, so
+  such a piece is named by another of its lines). "Carries" is block
+  equality, or, for a block longer than forty
   characters, containment in the file as whole lines: a short block such as
   `Done` could be found as a line of some unrelated block and hide a bot's
   line, and a line that is only the start of a file line is a different line.
@@ -48,7 +52,8 @@ call cannot start there.
   inside is the script's own only when every one of its pieces is. A record
   from before this reading (it has no `v` field) is read as holding no block of
   the script's own, so the first write after it needs a `--drop` for text of
-  the script's own that the file leaves out. The record is kept
+  the script's own that the file leaves out, and a refusal after it says the
+  record predates this version. The record is kept
   also when the read-back found the stored body wrong, or the client exited
   non-zero after storing, since the body is live either way. A stored body
   that lacks a new phrase or still carries a removed one does not show the
@@ -70,7 +75,8 @@ call cannot start there.
   `unrewritten_reference`, `duplicates_and_uploads`,
   `images_of_other_hosts_are_text`, `places_not_shared`, `fence_lines`,
   `pieces_of_a_joined_block`, `second_write_after_a_joined_block`,
-  `records_from_before_pieces`, `two_writes_erase_nothing_unaccounted`,
+  `records_from_before_pieces`, `refusal_counts_what_it_prints`,
+  `two_writes_erase_nothing_unaccounted`,
   `unlanded_write`, `absolute_attachment`.
 - **A stale file is refused.** A file identical to what the script last wrote
   and to the live body, with a change claimed, is `STALE-FILE`; a file that

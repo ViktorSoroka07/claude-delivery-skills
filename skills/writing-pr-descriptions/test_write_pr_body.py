@@ -821,6 +821,48 @@ def test_records_from_before_pieces():
             json.dump(dict(version, repo=REPO, request=1, written=fx.live(), own=["OLD1 the script wrote this."], at=0), f)
         got = fx.run(fx.file("Keep.\n\nNEW2 here.\n"), "--new-phrase", "NEW2")
         check("%s holding a block as the script's own: %s" % (label, status_wanted), got[2] == status_wanted, got[1])
+        check("%s holding a block as the script's own: the refusal says the record predates this version only for an earlier one" % label,
+              ("the record predates this version" in got[1]) == (version == {}), got[1])
+        if status_wanted == "FOREIGN-TEXT":
+            rc, out, status = fx.run(fx.file("Keep.\n\nNEW2 here.\n", "two.md"), "--new-phrase", "NEW2", "--drop", "OLD1")
+            check("%s: the text it lists named by a --drop: written" % label, status == "WRITTEN" and rc == 0, out)
+    fx = Fixture(live="Keep.\n\nTheir text.")
+    with open(os.path.join(fx.state, "owner__repo__1.json"), "w", encoding="utf-8") as f:
+        json.dump(dict(repo=REPO, request=1, written=fx.live(), own=[], at=0), f)
+    got = fx.run(fx.file("Keep.\n\nNEW2 here.\n"), "--new-phrase", "NEW2")
+    check("an earlier record holding no block: refused, and the refusal does not blame the record",
+          got[2] == "FOREIGN-TEXT" and "predates" not in got[1], got[1])
+
+
+def test_refusal_counts_what_it_prints():
+    log = "```\nfirst entry\n\nmore log\n\nlast log\n```"
+    fx = Fixture(live=log)
+    got = fx.run(fx.file("NEW1 only.\n"), "--new-phrase", "NEW1")
+    check("one block printed: counted as 1 block", "FOREIGN-TEXT 1 block of the live body would be erased" in got[1], got[1])
+    check("one block printed: no hint about pieces or fence lines", "(" not in got[1].splitlines()[-1], got[1])
+
+    got = fx.run(fx.file("NEW1 only.\n"), "--new-phrase", "NEW1", "--drop", "last log")
+    check("two pieces printed: counted as 2 pieces, not blocks", "FOREIGN-TEXT 2 pieces of the live body would be erased" in got[1]
+          and "block(s)" not in got[1], got[1])
+    check("a piece that opens with a fence line: the refusal says a fence line names every piece holding one",
+          "a --drop of a fence line names every dropped piece holding one" in got[1], got[1])
+    rc, out, status = fx.run(fx.file("NEW1 only.\n"), "--new-phrase", "NEW1", "--drop", "last log", "--drop", "first entry", "--drop", "more log")
+    check("the advice followed, each piece named by a line other than the fence line: written", status == "WRITTEN" and rc == 0, out)
+
+    fx = Fixture(live="Their text.\n\n```\nfenced\n\nbot log\n```")
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "bot log")
+    check("a block and a piece printed: both counted", "FOREIGN-TEXT 1 block and 1 piece of the live body would be erased" in got[1], got[1])
+
+    pre = JOINED_BY_THE_FENCE_READING[0][1]
+    fx = Fixture(live=pre + "\n\n%s\n\n%s" % (BOT_PARAGRAPH, NOTE))
+    got = fx.run(fx.file(pre + "\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "Bot block")
+    check("a piece that opens with no fence line: counted as 1 piece, no hint about fence lines",
+          "FOREIGN-TEXT 1 piece of the live body would be erased" in got[1] and "fence line" not in got[1], got[1])
+
+    fx = Fixture(live="Intro.\n\n```\nlog\n\nbot one\n```")
+    rc, out, status = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1", "--drop", "```")
+    check("a --drop of a fence line names both pieces of a fenced block that holds a blank line",
+          status == "WRITTEN" and rc == 0 and "bot one" not in fx.live(), out)
 
 
 # --- two writes over bodies the fence reading may misjudge ----------------------
@@ -1214,6 +1256,7 @@ TESTS = [
     ("pieces_of_a_joined_block", test_pieces_of_a_joined_block),
     ("second_write_after_a_joined_block", test_second_write_after_a_joined_block),
     ("records_from_before_pieces", test_records_from_before_pieces),
+    ("refusal_counts_what_it_prints", test_refusal_counts_what_it_prints),
     ("two_writes_erase_nothing_unaccounted", test_two_writes_erase_nothing_unaccounted),
     ("absolute_attachment", test_absolute_attachment_after_a_failed_readback),
     ("unlanded_write", test_unlanded_write),
