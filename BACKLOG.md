@@ -132,7 +132,10 @@ eligible for a round at once.
 
 **A hit in `backlog/declined.md`** — read the reason rather than writing the
 line; it is the answer to the entry you were about to queue, and where a
-decline is re-openable that entry says so and on what.
+decline is re-openable that entry says so and on what. Where your case meets
+one of those conditions, CONTRIBUTING's "Where a lesson waits" says how the
+entry returns to the queue, under "A decline is reopened on the condition it
+names".
 
 **Two sightings, or one sighting whose failure was measured, is what makes an
 entry worth a round.** Met once it is a hypothesis; the second sighting — other
