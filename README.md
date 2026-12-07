@@ -736,6 +736,25 @@ instructions alone cannot:
     not to dispatch, and 11 where generated plan output made the count; over the
     11 review turns the 30-day transcript store holds it speaks twice, both on
     generated output. Backs `review-pr`.
+  - **Delegate unwatched** — at the end of a turn in a session that started
+    another, names once each child it is stopping with no wait armed on: a
+    session started in a terminal pane reports to nobody, so its finish, or its
+    question for the requester, is found only when the requester asks why
+    nothing is tracking it. A start is a `claude` typed into a terminal
+    multiplexer, read by the start-without-model hook's own detector, or the
+    desktop app's start tool with a proposal id or the user's ask; a start whose
+    result says its turn end comes back as a note is watched already. A child
+    leaves when a later call closes its workspace, sends it `/exit`, or
+    archives, stops or deletes its session. Any background command, Monitor,
+    wake-up or schedule still running counts as a wait, since the hook cannot
+    tell a loop that reads the child from a build. The line asks for one
+    background command that ends on each event the session would act on and on
+    a quiet bound, or for the child to be closed, and lets a session handing
+    its work to a successor say so in one line. Replayed over 575 kept
+    coordinator transcripts it speaks 14 times, each on a session that had
+    started another and left it unread: 6 with a child still running or its
+    report unread, 8 at a hand-off to a successor. The rule lives in the hook:
+    `coordinating-sessions` holds no step that arms a wait on each child.
   - **Uncommitted changes** — at the end of a turn, names the tracked files left
     uncommitted, so a backlog entry lands in a commit of its own as soon as it is
     written and no stray change is left for a later session to explain or step
