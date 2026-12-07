@@ -52,6 +52,13 @@ result counts as run; a Bash call that ran the act and then exited non-zero read
 so a chain such as a commit followed by a failing check can be missed. The fourth dispatch
 is the fourth that ran.
 
+The store keeps about thirty days of transcripts (inferred from the files held, not watched), so
+a window that began earlier is gone in part and nothing in a table would say so: the header
+gives the oldest conversation read, and warns where --since precedes it. A long-lived
+conversation can be older than the rest of the store, so no warning does not mean the window is
+whole. Keep a lever's "before" table at the time the lever lands. A conversation resumed or
+forked from another repeats its copied records, so its first acts are counted in both files.
+
 A neighbour is another skill whose own description claims the same act. OWNERS names them by
 hand, per row. --local TABLE.json adds what a public script cannot name, as a list of rows
 {"skill": ..., "acts": [...], "neighbours": [...], "lever": ...}: a row whose skill and acts
@@ -516,8 +523,9 @@ def read_records(path):
 
 
 def scan(root, since, until, project):
-    """The window's conversations, and a count of what was passed over."""
-    found, seen, passed = [], set(), collections.Counter()
+    """The window's conversations, a count of what was passed over, and the first date any
+    conversation read began on (None where none was read)."""
+    found, seen, passed, oldest = [], set(), collections.Counter(), None
     for path in sorted(glob.glob(os.path.join(glob.escape(root), "**", "*.jsonl"), recursive=True)):
         real = os.path.realpath(path)
         if real in seen:
@@ -530,13 +538,16 @@ def scan(root, since, until, project):
         try:
             records, unread = read_records(real)
             began = next((r["timestamp"][:10] for r in records if isinstance(r.get("timestamp"), str)), "")
-            if not since <= began <= until or not any(r.get("type") == "assistant" for r in records):
+            if not began or not any(r.get("type") == "assistant" for r in records):
+                continue
+            oldest = began if oldest is None else min(oldest, began)
+            if not since <= began <= until:
                 continue
             passed["lines"] += unread
             found.append(conversation(records, real, "subagents" in parts))
         except (OSError, skills_loaded.Unreadable):
             passed["conversations"] += 1
-    return found, passed
+    return found, passed, oldest
 
 
 DIRECTIVE = re.compile(r"(?<![\w-])(?:load|use|invoke|follow|apply|read)(?![\w-])", re.I)
@@ -651,11 +662,12 @@ def dispatch_table(owners, conversations, subs):
 def report(args):
     owners = owners_with(args.local)
     root = skills_loaded.projects_dir()
-    conversations, passed = scan(root, args.since, args.until, args.project)
+    conversations, passed, oldest = scan(root, args.since, args.until, args.project)
     if args.plugin_only:
         conversations = [c for c in conversations if c.plugin]
     if not conversations:
-        raise Refused("no conversation in the window under %s" % root)
+        raise Refused("no conversation in the window under %s%s"
+                      % (root, "; the oldest read began %s" % oldest if oldest else ""))
     mains = [c for c in conversations if not c.sub]
     subs = [c for c in conversations if c.sub]
     title = "Skill reach: conversations that began %s to %s" % (args.since, args.until)
@@ -664,6 +676,10 @@ def report(args):
     read = ("Read %d main and %d subagent conversations. Passed over: %d paths reached a file already read, "
             "%d unreadable lines, %d conversations left out as unreadable."
             % (len(mains), len(subs), passed["twice"], passed["lines"], passed["conversations"]))
+    read += "\nThe oldest conversation read began %s." % oldest
+    if args.since < oldest:
+        read += (" WARNING: the window begins before it. The store drops old transcripts, so the table counts only what "
+                 "survived of %s to %s; do not compare it with a window the store still holds whole." % (args.since, oldest))
     legend = "Acts, as each is detected\n" + "\n".join("  %-18s %s" % pair for pair in ACTS.items())
     return "\n\n".join([title + "\n" + read, reach_table(owners, mains, subs), request_table(owners, mains),
                         dispatch_table(owners, conversations, subs), legend])

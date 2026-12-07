@@ -587,6 +587,20 @@ def refusals(store):
             "before")
 
 
+def retention(store):
+    store.add("old", [commit()], day=DAY - datetime.timedelta(days=20))
+    store.add("new", [commit()])
+    done = run(store)
+    header("a window the store holds from its first day gets the oldest date and no warning", done,
+           "oldest conversation read began %s." % (DAY - datetime.timedelta(days=20)).isoformat())
+    check("no warning when the window begins at or after it", "WARNING" not in done.stdout, detail(done))
+    done = run(store, "--since", (DAY - datetime.timedelta(days=40)).isoformat())
+    header("a window that begins before the oldest conversation is warned of", done, "WARNING", "begins before it")
+    done = run(store, "--since", (DAY + datetime.timedelta(days=5)).isoformat(),
+               "--until", (DAY + datetime.timedelta(days=6)).isoformat(), window=False)
+    refuses("an empty window still names the oldest conversation read", done, "the oldest read began")
+
+
 def legend(store):
     store.add("one", [commit()])
     done = run(store)
@@ -595,7 +609,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
-                 instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, legend):
+                 instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()
     return 1 if FAILURES else 0
