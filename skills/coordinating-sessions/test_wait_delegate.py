@@ -300,7 +300,30 @@ def a_runtime_that_stopped(r):
     r.exit("an alive command that stops succeeding ends the wait", run, "GONE")
     c = Child()
     run = c.run("--silence", "30", "--alive-cmd", "test -e '%s'" % os.path.join(c.root, "never"))
-    r.exit("a runtime that is not up at the start is gone at once", run, "GONE")
+    r.exit("a runtime that is not up at the start is gone on the next read", run, "GONE")
+    r.check("with no waiting for the silence bound", run.elapsed < 5, run.elapsed)
+    c = Child()
+    flag = os.path.join(c.root, "flag")
+    run = c.run("--silence", "1.2", "--timeout", "3", "--log", c.log, "--alive-cmd",
+                "test -e '%s' || { touch '%s'; exit 1; }" % (flag, flag))
+    r.exit("one failed read of the runtime is not its end", run, "SILENT")
+
+
+@test
+def a_log_that_was_replaced(r):
+    # A runtime that rotates its log by renaming a fresh file over it: a fresh file already longer than
+    # the old offset has its first lines read from the middle unless the file's identity is watched.
+    c = Child()
+    c.append_log(0, "old line\n")
+    new = os.path.join(c.root, "task.log.new")
+
+    def rotate():
+        write(new, "want to know which of the two shapes?\nmore\nmore\n")
+        os.replace(new, c.log)
+
+    c.at(0.5, rotate)
+    run = c.run("--silence", "30", "--log", c.log, "--question", "^want")
+    r.exit("a question on the first line of a replaced log is read", run, "QUESTION")
 
 
 @test
@@ -312,8 +335,14 @@ def a_pane_that_closed(r):
     r.exit("a screen command that stops answering means the pane is gone", run, "GONE")
     c = Child()
     run = c.run("--silence", "30", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc")
-    r.exit("a pane that is not there at the start is gone at once", run, "GONE")
+    r.exit("a pane that is not there at the start is gone on the next read", run, "GONE")
     r.check("with no waiting for the silence bound", run.elapsed < 5, run.elapsed)
+    c = Child()
+    flag = os.path.join(c.root, "flag")
+    c.show(0, WORKING + "\n")
+    run = c.run("--silence", "1.2", "--timeout", "4", "--busy", r"Working \(esc", "--screen-cmd",
+                "test -e '%s' || { touch '%s'; exit 1; }; cat '%s'" % (flag, flag, c.screen))
+    r.exit("one failed read of the pane at the start is not its end", run, "SILENT")
 
 
 # --- the bounds ----------------------------------------------------------------
@@ -339,17 +368,32 @@ def silence_is_quiet_not_slowness(r):
 @test
 def a_ticking_clock_is_not_activity(r):
     c = Child()
-    c.show(0, WORKING + " 0m 0s\n")
+    c.show(0, WORKING + "\nelapsed 0m 0s\n")
     for i in range(1, 30):
-        c.show(0.1 * i, "%s %dm %ds\n" % (WORKING, i // 60, i))
+        c.show(0.1 * i, "%s\nelapsed %dm %ds\n" % (WORKING, i // 60, i))
     run = c.run("--silence", "1.2", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--timeout", "6")
     r.exit("a screen whose digits alone change counts as quiet", run, "SILENT")
+    r.check("and it ended on the silence bound, not the time bound", run.elapsed < 3.5, run.elapsed)
+    c = Child()
+    glyphs = "·✢✳✶✻✽"
+    verbs = ["Whirring", "Pondering", "Hatching"]
+    for i in range(0, 40):
+        c.show(0.1 * i, "%s %s... (%ds · esc to interrupt)\n> \n" % (glyphs[i % len(glyphs)], verbs[i % 3], i))
+    run = c.run("--silence", "1.2", "--screen-cmd", c.screen_cmd(), "--busy", r"esc to interrupt", "--timeout", "6")
+    r.exit("a spinner whose glyph and verb change on a pane that does nothing counts as quiet", run, "SILENT")
+    r.check("and it ended on the silence bound, not the time bound", run.elapsed < 3.5, run.elapsed)
     c = Child()
     c.show(0, WORKING + "\n")
     for i in range(1, 8):
         c.show(0.4 * i, WORKING + "\nreading file %s\n" % ("x" * i))
     run = c.run("--silence", "1.0", "--screen-cmd", c.screen_cmd(), "--busy", r"Working \(esc", "--timeout", "3.0")
     r.exit("a screen whose words change is activity", run, "TIMEOUT")
+    c = Child()
+    c.show(0, WORKING + "\nthe input box\n")
+    c.show(0.5, "done\nthe input box\n")
+    run = c.run("--silence", "5", "--screen-cmd", c.screen_cmd(), "--busy", r"interrupt\)$", "--idle-polls", "3",
+                "--grace", "3")
+    r.exit("a busy pattern anchored at a line end is matched line by line", run, "IDLE")
 
 
 @test
@@ -372,6 +416,16 @@ def an_unreadable_source(r):
     c.at(0.4, lambda: os.remove(c.status))
     run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
     r.exit("a status command that starts failing is unreadable after three reads", run, "UNREADABLE", 1)
+    c = Child()
+    c.append_log(0, "a\n")
+
+    def lock_log():
+        write(c.log, "b\n", "a")
+        os.chmod(c.log, 0)
+
+    c.at(0.4, lock_log)
+    run = c.run("--silence", "30", "--log", c.log)
+    r.exit("a log that cannot be read is unreadable, with its name", run, "UNREADABLE", 1)
 
 
 # --- the refusals --------------------------------------------------------------
@@ -391,6 +445,9 @@ def arguments_are_checked_before_the_first_read(r):
         ("a question with no log", ["--silence", "5", "--question", "x", "--status-cmd", "true"]),
         ("a log and a log command", ["--silence", "5", "--log", c.log, "--log-cmd", "true"]),
         ("a question that is not a regex", ["--silence", "5", "--log", c.log, "--question", "("]),
+        ("a busy pattern that is not a regex", ["--silence", "5", "--screen-cmd", c.screen_cmd(), "--busy", "("]),
+        ("a silence that is not a number", ["--silence", "soon", "--log", c.log]),
+        ("a flag the script does not have", ["--silence", "5", "--log", c.log, "--wait-forever"]),
     ]
     for label, args in cases:
         run = c.run(*args, patience=10)

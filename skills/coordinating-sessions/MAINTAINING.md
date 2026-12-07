@@ -26,10 +26,13 @@ never starts, a pane that is gone, a silence bound, an overall bound.
 `--silence` has no default and the script refuses to start without it. Every
 other exit is an event someone expected; the bound is the one that fires on the
 event nobody did. Quiet is no new complete log line, no change in the status
-command's output and no change in the screen's text with its digits removed: a
-spinner's clock changes a working pane's screen every second and a stopped
-pane's never, and counting the clock as activity would make every pane look
-alive.
+command's output and no change in the screen's text with its digits and the
+lines `--busy` matches removed: a working pane's spinner changes its clock, its
+glyph and its verb every second, a stopped pane's never, and counting any of
+them as activity would make every pane look alive and a wait on one that hung
+inside a tool call would never end. A bound counts on the wall clock, since a
+loop counted in sleeps stops counting while the machine sleeps; one such loop
+ran fourteen and a half hours on a three hour bound.
 
 ## What each fixture is
 
@@ -48,3 +51,8 @@ after a grace.
 The suite compares `--print-exit-vocab` with its own expected list and with the
 exits its assertions cover, so an exit added without a fixture fails the suite.
 Expected values in a fixture are literals, never read back from the script.
+
+`a_log_that_was_replaced` is a runtime that rotates its log by renaming a fresh
+file over it: a fresh file longer than the old offset has its first lines read
+from the middle unless the file's identity is watched, and a question on its first
+line goes unseen.

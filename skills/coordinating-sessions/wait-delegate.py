@@ -16,8 +16,8 @@ not be read, 2 on a refusal before any read.
 --silence is mandatory and has no default: a wait with no bound on quiet sleeps
 through a delegate that stopped on a question and logged nothing. Quiet is no
 new complete line in --log (or a new line in --log-cmd's output), no change in --status-cmd's output and no change in
---screen-cmd's text once its digits are removed (a spinner's clock is not
-activity). Run the script in the background, so its exit wakes the session.
+--screen-cmd's text once its digits and the lines --busy matches are removed (a
+spinner's clock, glyph and verb are not activity). Run the script in the background, so its exit wakes the session.
 """
 
 import argparse
@@ -68,8 +68,12 @@ def run(command):
     return proc.returncode == 0, proc.stdout.decode("utf-8", "replace")
 
 
-def signature(screen):
-    """The screen with its digits and spacing removed: a clock or a counter is not activity."""
+def signature(screen, busy=None):
+    """The screen with its digits and spacing removed, and every line the busy pattern matches
+    dropped: a clock, a counter and a spinner's glyph or verb all change on a pane that does
+    nothing, and none of them is activity."""
+    if busy is not None:
+        screen = "\n".join(line for line in screen.split("\n") if not busy.search(line))
     return hashlib.sha256(SPACE.sub(" ", DIGITS.sub("", screen)).encode()).hexdigest()
 
 
@@ -79,12 +83,12 @@ class Watch:
 
     def __init__(self, args):
         self.args = args
-        self.question = re.compile(args.question) if args.question else None
-        self.busy = re.compile(args.busy) if args.busy else None
+        self.question = re.compile(args.question, re.M) if args.question else None
+        self.busy = re.compile(args.busy, re.M) if args.busy else None
         self.started = time.time()
         self.last_activity = self.started
         self.report_seen = self.report_mark()
-        self.offset = self.log_size()
+        self.offset, self.inode = self.log_state()
         self.pending = ""
         self.log_seen = collections.Counter()
         self.alive_failures = 0
@@ -106,13 +110,14 @@ class Watch:
                 raise Stop("UNREADABLE", "--log-cmd cannot be run now: %s" % args.log_cmd, 1)
             self.log_seen = collections.Counter(line for line in out.splitlines() if line.strip())
         if args.alive_cmd and not run(args.alive_cmd)[0]:
-            raise Stop("GONE", "--alive-cmd fails at the start; the delegate is not there to wait on")
+            self.alive_failures = 1
         if args.screen_cmd:
             ok, out = run(args.screen_cmd)
-            if not ok:
-                raise Stop("GONE", "--screen-cmd fails at the start; the pane is not there to wait on")
-            self.screen_sig = signature(out)
-            self.note_busy(out)
+            if ok:
+                self.screen_sig = signature(out, self.busy)
+                self.note_busy(out)
+            else:
+                self.screen_failures = 1
 
     def sources(self):
         names = ("report", "log", "log_cmd", "status_cmd", "alive_cmd", "screen_cmd")
@@ -130,13 +135,15 @@ class Watch:
             return None
         return (stat.st_mtime_ns, stat.st_size)
 
-    def log_size(self):
+    def log_state(self):
+        """(size, inode) of the log now, or (0, None) where it is not there yet."""
         if not self.args.log:
-            return 0
+            return 0, None
         try:
-            return os.path.getsize(self.args.log)
+            stat = os.stat(self.args.log)
         except OSError:
-            return 0
+            return 0, None
+        return stat.st_size, stat.st_ino
 
     def poll_report(self):
         if not self.args.report:
@@ -148,17 +155,20 @@ class Watch:
     def poll_log(self, now):
         if not self.args.log:
             return
-        try:
-            size = os.path.getsize(self.args.log)
-        except OSError:
+        size, inode = self.log_state()
+        if inode is None:
             return
-        if size < self.offset:
+        if size < self.offset or (self.inode is not None and inode != self.inode):
             self.offset, self.pending = 0, ""
+        self.inode = inode
         if size == self.offset:
             return
-        with open(self.args.log, "rb") as fh:
-            fh.seek(self.offset)
-            data = fh.read(size - self.offset)
+        try:
+            with open(self.args.log, "rb") as fh:
+                fh.seek(self.offset)
+                data = fh.read(size - self.offset)
+        except OSError as e:
+            raise Stop("UNREADABLE", "--log cannot be read: %s" % e, 1) from e
         self.offset += len(data)
         text = self.pending + data.decode("utf-8", "replace")
         *complete, self.pending = text.split("\n")
@@ -235,7 +245,7 @@ class Watch:
                            % self.screen_failures)
             return
         self.screen_failures = 0
-        sig = signature(out)
+        sig = signature(out, self.busy)
         if sig != self.screen_sig:
             self.screen_sig = sig
             self.last_activity = now
@@ -268,8 +278,14 @@ class Watch:
                 raise Stop("TIMEOUT", "the time bound of %gs ended the wait" % args.timeout)
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        print("EXIT BAD-USAGE %s" % message)
+        sys.exit(2)
+
+
 def parser():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--silence", type=float, help="seconds of quiet that end the wait (required)")
     p.add_argument("--timeout", type=float, default=0, help="seconds in all (0 = no overall bound)")
     p.add_argument("--interval", type=float, default=15, help="seconds between reads (default 15)")
@@ -310,7 +326,7 @@ def refuse(args):
         return "no source to wait on: give --report, --log, --log-cmd, --status-cmd, --alive-cmd or --screen-cmd"
     for name in ("question", "busy"):
         try:
-            re.compile(getattr(args, name) or "")
+            re.compile(getattr(args, name) or "", re.M)
         except re.error as e:
             return "--%s is not a regex: %s" % (name, e)
     return None
