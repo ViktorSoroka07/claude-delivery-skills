@@ -113,7 +113,9 @@ ACTS = {
     "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, CLAUDE.md, session brief or CONTRIBUTING.md, "
                          "or of an agent file in a .claude or plugins tree or that opens with frontmatter",
     "code_edit": "a Write or Edit of a source file, by its extension",
-    "comment_written": "a source-file Write or Edit whose new text has more comment lines than the old",
+    "comment_written": "a source-file Write or Edit whose new text has more comment lines than the old; "
+                       "an overwriting Write is compared with the file as an earlier Read, Write or Edit in "
+                       "the transcript left it, and with nothing where none did",
 }
 
 SHELL_ACTS = {
@@ -380,7 +382,27 @@ def shell_acts(command):
     return found
 
 
-def file_acts(given):
+NUMBERED = re.compile(r"^\s*\d+[\u2192\t](.*)$")
+
+
+def read_text(given, result):
+    """The file a Read showed, None where it showed a part, failed or came out in a form not known."""
+    failed, text = result
+    if failed or given.get("offset") or given.get("limit"):
+        return None
+    lines = [NUMBERED.match(line) for line in REMINDER.sub("", text).rstrip("\n").split("\n")]
+    return "\n".join(m.group(1) for m in lines) if lines and all(lines) else None
+
+
+def edited(known, given):
+    """What a file holds after an Edit, None where it is not known."""
+    old, new = given.get("old_string"), str(given.get("new_string") or "")
+    if known is None or not old or old not in known:
+        return None
+    return known.replace(old, new) if given.get("replace_all") else known.replace(old, new, 1)
+
+
+def file_acts(given, held=None):
     path = str(given.get("file_path") or "").replace("\\", "/")
     found = [act for act, pattern in PATH_ACTS.items() if pattern.search(path)]
     if AGENT_FILE.search(path) and (AGENT_TREE.search(path) or AGENT_FRONTMATTER.match(
@@ -389,12 +411,14 @@ def file_acts(given):
     if CODE_FILE.search(path):
         found.append("code_edit")
         new = str(given.get("new_string") or given.get("content") or "")
-        if len(COMMENT_LINE.findall(new)) > len(COMMENT_LINE.findall(str(given.get("old_string") or ""))):
+        old = given.get("old_string")
+        old = str(held or "") if old is None else str(old)
+        if len(COMMENT_LINE.findall(new)) > len(COMMENT_LINE.findall(old)):
             found.append("comment_written")
     return found
 
 
-def tool_acts(name, given):
+def tool_acts(name, given, held=None):
     if name in DISPATCH:
         return ("dispatch",)
     if name == "Workflow":
@@ -404,7 +428,7 @@ def tool_acts(name, given):
     if name == "Bash":
         return shell_acts(str(given.get("command") or ""))
     if name in ("Write", "Edit"):
-        return file_acts(given)
+        return file_acts(given, held)
     return ()
 
 
@@ -431,7 +455,7 @@ def conversation(records, path, sub):
     found = Conversation(sub)
     loads, _ = skills_loaded.loads_in(records, path)
     found.loads = [(i, skill.rsplit(":", 1)[-1]) for i, skill in loads]
-    results, ran = results_of(records), 0
+    results, ran, known = results_of(records), 0, {}
     for index, record in enumerate(records):
         found.message[index] = message_of(record).get("id")
         found.plugin = found.plugin or has_plugin(record)
@@ -451,7 +475,12 @@ def conversation(records, path, sub):
                 continue
             given = block.get("input") if isinstance(block.get("input"), dict) else {}
             attempt = attempt_at(index, block.get("id"), results)
-            acts = list(tool_acts(block.get("name"), given))
+            path = str(given.get("file_path") or "")
+            acts = list(tool_acts(block.get("name"), given, known.get(path)))
+            if block.get("name") == "Read":
+                known[path] = read_text(given, results.get(block.get("id"), (True, "")))
+            elif block.get("name") in ("Write", "Edit") and attempt.outcome == "ran":
+                known[path] = str(given.get("content")) if block.get("name") == "Write" else edited(known.get(path), given)
             if block.get("name") in DISPATCH and attempt.outcome == "ran":
                 found.dispatches.append(str(given.get("prompt") or ""))
                 ran += 1

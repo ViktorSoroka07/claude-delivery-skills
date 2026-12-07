@@ -77,6 +77,10 @@ def failed(use):
         {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": "invented"}]}}
 
 
+def answered(use, text):
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use, "content": text}]}}
+
+
 def stopped(use, owner="writing-commit-messages"):
     reason = ("PreToolUse:Bash hook error: Not an error: delivery-skills stops this act once, because "
               "`delivery-skills:%s` owns it and this conversation has not loaded it." % owner)
@@ -436,6 +440,34 @@ def instruction_prose(store):
            done, first(reach(done, ("verifying-before-sending", "skill_prose_write"))), "8")
 
 
+def acted_at(records, act="comment_written"):
+    """The record indexes the script places the act's attempts at, read in this process."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("skill_reach", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    found = module.conversation([listing()] + records, "invented.jsonl", False)
+    return [x.index for x in found.attempts.get(act, [])]
+
+
+def rewritten_comments():
+    held = "     1\t#!/bin/sh\n     2\t# why\n     3\tx=1\n"
+    reread = [tool("Read", file_path="/p/a.sh", use="r1"), answered("r1", held)]
+    for label, records, want in (
+            ("reworded", reread + [write("/p/a.sh", content="#!/bin/sh\n# why, reworded\nx=2\n")], []),
+            ("added", reread + [write("/p/a.sh", content="#!/bin/sh\n# why\n# and this\nx=2\n")], [3]),
+            ("own earlier write", [write("/p/b.py", content="# one\nx = 1\n"), write("/p/b.py", content="# one\nx = 2\n")], [1]),
+            ("write, edit, write", [write("/p/c.py", content="# a\nx = 1\n"),
+                                    tool("Edit", file_path="/p/c.py", old_string="x = 1", new_string="x = 2"),
+                                    write("/p/c.py", content="# a\nx = 3\n")], [1]),
+            ("unknown file", [write("/p/d.py", content="# one\nx = 1\n")], [1]),
+            ("part of it read", [tool("Read", file_path="/p/e.sh", use="r3", limit=2), answered("r3", held),
+                                 write("/p/e.sh", content="# why\nx = 2\n")], [3])):
+        got = acted_at(records)
+        check("a Write over a file counts only more comment lines than it held: " + label, got == want,
+              "got %r, wanted %r" % (got, want))
+
+
 def requests_by_pattern(store):
     path = os.path.join(store.config, "local.json")
     with open(path, "w", encoding="utf-8") as f:
@@ -565,6 +597,7 @@ def main():
     for test in (loads, gated, shell_text, presence, window, default_window, discovery, project, neighbours, acts,
                  instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, legend):
         with_store(test)
+    rewritten_comments()
     return 1 if FAILURES else 0
 
 
