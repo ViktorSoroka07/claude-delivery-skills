@@ -292,7 +292,7 @@ instructions alone cannot:
   tried to write, one refuses a session start that names no model, one stops a
   typed prompt once when it would wake a large session whose prompt cache has
   expired, with the price, and one stops a review's findings file headed for the
-  folder a set variable moved the reviews away from. The other nine inject
+  folder a set variable moved the reviews away from. The other ten inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
