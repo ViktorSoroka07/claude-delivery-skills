@@ -402,3 +402,22 @@ def target_dir(command, stripped, match):
     if cwd is not None and not os.path.isdir(cwd):
         return ""
     return cwd
+
+
+SEPARATOR = re.compile(r"(?<!>)\||[;&\n]")
+INERT = re.compile(r"--help\b|\s-h\b|--dry-run\b")
+
+
+def segments(command):
+    """(start, end, raw, stripped) for each command of a shell line, a command
+    ending at a pipe, `;`, `&` or a line break outside quotes and heredoc
+    bodies. `raw` has its heredoc bodies blanked and its quotes kept, for
+    reading arguments from; `stripped` has its quoted spans blanked as well,
+    for finding acts in. A segment naming `--help`, `-h` or `--dry-run` is
+    skipped: it runs nothing."""
+    unfenced, stripped = blank(command)
+    start = 0
+    for end in [m.start() for m in SEPARATOR.finditer(stripped)] + [len(stripped)]:
+        if not INERT.search(stripped[start:end]):
+            yield start, end, unfenced[start:end], stripped[start:end]
+        start = end + 1

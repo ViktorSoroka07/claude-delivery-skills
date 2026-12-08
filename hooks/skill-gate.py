@@ -45,13 +45,10 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
+from shell_text import INERT, PR_CREATE, SEPARATOR, blank, git_verb  # noqa: E402
 from transcript import SIBLING, UNREAD, stop_outcome  # noqa: E402
 
-SEPARATOR = re.compile(r"(?<!>)\||[;&\n]")
-
 GIT_COMMIT = git_verb("commit")
-INERT = re.compile(r"--help\b|\s-h\b|--dry-run\b")
 STORE = r"/projects/[^/\s\"']+/memory"
 ROOTED = re.compile(r"(?:[A-Za-z]:)?/")
 REDIRECT = re.compile(r">>?\|?")
