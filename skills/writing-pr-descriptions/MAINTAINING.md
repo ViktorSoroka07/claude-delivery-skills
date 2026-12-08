@@ -31,9 +31,10 @@ call cannot start there.
   the write, with each piece that phrase does not name and the file does not
   carry printed; a bot's fenced block holding a blank line is dropped by
   naming each of its pieces. The refusal counts the blocks and the pieces it
-  prints apart, and adds a line where a printed piece opens with a fence line
-  (a phrase that is a fence line names every dropped piece holding one, so
-  such a piece is named by another of its lines). "Carries" is block
+  prints apart, and where a printed piece opens with a fence line its status
+  line adds a clause: a phrase that is a fence line names every dropped piece
+  holding one, so such a piece is named by another of its lines where it has
+  one. "Carries" is block
   equality, or, for a block longer than forty
   characters, containment in the file as whole lines: a short block such as
   `Done` could be found as a line of some unrelated block and hide a bot's
@@ -52,8 +53,8 @@ call cannot start there.
   inside is the script's own only when every one of its pieces is. A record
   from before this reading (it has no `v` field) is read as holding no block of
   the script's own, so the first write after it needs a `--drop` for text of
-  the script's own that the file leaves out, and a refusal after it says the
-  record predates this version. The record is kept
+  the script's own that the file leaves out, and where that record held any, a
+  refusal after it says the record predates this version. The record is kept
   also when the read-back found the stored body wrong, or the client exited
   non-zero after storing, since the body is live either way. A stored body
   that lacks a new phrase or still carries a removed one does not show the
@@ -258,7 +259,8 @@ runner may carry its own `gh`.
 - The dropped-block listing shows the first seventy characters of each block's
   first line, and its count of lines where it has more than one, not its
   content; a `FOREIGN-TEXT` refusal prints in full each block no `--drop`
-  names.
+  names, and each piece of a dropped block that the file does not carry and
+  no `--drop` names.
 - A `--repo` naming a host, as an Azure DevOps or GitHub Enterprise address
   does, is refused (`UNSUPPORTED-FORGE`), and so is a `GH_HOST` naming a host
   other than github.com; the fixtures are `refusals_before_the_forge` and
