@@ -1,0 +1,524 @@
+"""The pilot's two acts, read from one tool call: a comment posted on an item
+someone else opened, and the first edit of a test, fixture, probe or grader
+file.
+
+One definition for the gate, the reach script and the replay, so what is
+stopped, what is counted and what a reader grades cannot drift apart. Nothing
+here runs a program or opens a network connection: who opened an item comes
+from a forge object the caller passes, which the gate backs with what the
+conversation's own transcript shows, the replay with a table, and the suite
+with invented rows. `acts_of` is the one entry behind the switch; the readers
+under it are the criterion alone and run whatever the environment says.
+
+A forge has `home` (the repository the session works in, or None),
+`accounts` (lowercase logins the poster is signed in as) and
+`opener(host, repo, number)`, which answers (login, rule) or None. A posting
+whose item the forge cannot answer for is not decided, and a call not decided
+is let through.
+"""
+import json
+import os
+import re
+import shlex
+import sys
+from collections import namedtuple
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_text import HEREDOC, segments  # noqa: E402
+
+SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
+KNOWN = ("comment", "check")
+HOST = "github.com"
+OWN = "@created-here"
+
+# form: comment, review, close, issue (a new one), reply or api (a REST post), graphql
+# repo: None for the working repository, "?" for one the command does not show
+# number: None where ref says why: current (no item named), branch, variable, node, new
+# body: the text, or None where it is in a file the call does not show
+Post = namedtuple("Post", "form host repo number ref body")
+Ruling = namedtuple("Ruling", "verdict reason rule")
+
+
+def enabled(environ):
+    """The pilot acts the switch names; words the gate does not know name nothing."""
+    words = re.split(r"[\s,]+", str(environ.get(SWITCH) or "").strip().lower())
+    return frozenset(w for w in words if w in KNOWN)
+
+
+# ---- a comment on an item someone else opened --------------------------------------------------------
+
+GH_CALL = re.compile(r"(?<![\w./-])gh\s+(?:(pr|issue)\s+(comment|review|close|create)|(api))(?=\s|$)")
+ITEM_URL = re.compile(r"^https?://([^/]+)/([^/]+/[^/]+)/(?:issues|pull)/(\d+)(?:[/?#].*)?$")
+NUMBER = re.compile(r"^#?(\d+)$")
+UNREADABLE = re.compile(r"[$`{}*]")
+REDIRECT_TOKEN = re.compile(r"^\d*(?:>>?|<<?<?-?)&?\d*$")
+REDIRECTED = re.compile(r"^\d*(?:>>?|<<?<?-?)")
+ENDPOINT = re.compile(
+    r"^/?(?:repos/(?:(?P<var>\$[^/]*(?:/[^/]+)?)|(?P<repo>[^/$][^/]*/[^/]+))/)?"
+    r"(?:(?P<issue>issues)/(?P<inum>\d+|\$[^/]*)/comments"
+    r"|(?P<pull>pulls)/(?P<pnum>\d+|\$[^/]*)/(?P<tail>comments(?:/\d+/replies)?|reviews(?:/\d+/events)?)"
+    r"|(?P<new>issues))$")
+MUTATION = re.compile(r"\bmutation\b[^}]*\b(?:addComment|addPullRequestReview)\b")
+BOT_MENTION = re.compile(r"^\s*@[\w-]+(?:\[bot\])?[ \t]+[^\n.!?,;:]{0,60}$")
+BOT_MARKER = re.compile(r"^\s*(?:fixed|wontfix|declined|answered|resolved|ack(?:nowledged)?)\s+\S+(?:\s+in\s+\S+)?\s*$",
+                        re.I)
+
+# per subcommand: the flags that take a value, and the long name of each flag whose presence matters
+VALUE_FLAGS = {
+    "comment": {"-b": "body", "--body": "body", "-F": "body-file", "--body-file": "body-file",
+                "-R": "repo", "--repo": "repo"},
+    "review": {"-b": "body", "--body": "body", "-F": "body-file", "--body-file": "body-file",
+               "-R": "repo", "--repo": "repo"},
+    "close": {"-c": "body", "--comment": "body", "-r": "reason", "--reason": "reason", "-R": "repo", "--repo": "repo"},
+    "create": {"-t": "title", "--title": "title", "-b": "body", "--body": "body", "-F": "body-file",
+               "--body-file": "body-file", "-R": "repo", "--repo": "repo", "-a": "assignee", "--assignee": "assignee",
+               "-l": "label", "--label": "label", "-m": "milestone", "--milestone": "milestone",
+               "-p": "project", "--project": "project", "--template": "template", "--recover": "recover"},
+}
+BARE_FLAGS = {"-w": "web", "--web": "web", "-e": "editor", "--editor": "editor",
+              "--edit-last": "edit-last", "--delete-last": "delete-last"}
+API_VALUE = {"-X": "method", "--method": "method", "-f": "field", "-F": "field", "--field": "field",
+             "--raw-field": "field", "--input": "input", "-H": "header", "--header": "header",
+             "--hostname": "hostname", "-q": "jq", "--jq": "jq", "-t": "template", "--template": "template",
+             "--cache": "cache", "-p": "preview", "--preview": "preview"}
+
+
+def unbalanced(stripped):
+    """Where the text first closes a parenthesis it never opened, else its length: a call
+    inside `$(...)` ends there."""
+    depth = 0
+    for i, c in enumerate(stripped):
+        depth += (c == "(") - (c == ")")
+        if depth < 0:
+            return i
+    return len(stripped)
+
+
+def words_of(raw, stripped):
+    """The shell words of a command's arguments with redirections dropped, None where the
+    quoting cannot be read."""
+    try:
+        words = shlex.split(raw[:unbalanced(stripped)])
+    except ValueError:
+        return None
+    out, skip = [], False
+    for word in words:
+        if skip:
+            skip = False
+        elif REDIRECT_TOKEN.match(word):
+            skip = not re.search(r"[&\d]$", word)
+        elif not REDIRECTED.match(word):
+            out.append(word)
+    return out
+
+
+def parse_flags(words, values):
+    """(flags, positionals): a flag that takes a value gets it, a bare flag is True."""
+    flags, rest, i = {}, [], 0
+    while i < len(words):
+        word = words[i]
+        name, equals, value = word.partition("=")
+        if word == "--":
+            rest += words[i + 1:]
+            break
+        if name in values and equals:
+            flags[values[name]] = value
+        elif name in values:
+            i += 1
+            flags[values[name]] = words[i] if i < len(words) else None
+        elif word in BARE_FLAGS:
+            flags[BARE_FLAGS[word]] = True
+        elif word.startswith("-") and len(word) > 1:
+            pass
+        else:
+            rest.append(word)
+        i += 1
+    return flags, rest
+
+
+def item_of(arg):
+    """(host, repo, number, ref) for an item argument: a number, a URL, or what it cannot be."""
+    if arg is None:
+        return None, None, None, "current"
+    found = NUMBER.match(arg)
+    if found:
+        return None, None, int(found.group(1)), ""
+    url = ITEM_URL.match(arg)
+    if url:
+        return url.group(1), url.group(2), int(url.group(3)), ""
+    return None, None, None, "variable" if UNREADABLE.search(arg) else "branch"
+
+
+def repo_of(value):
+    """(host, repo) from a --repo value: OWNER/REPO or HOST/OWNER/REPO; "?" where it is a variable."""
+    if value is None:
+        return None, None
+    if UNREADABLE.search(value):
+        return None, "?"
+    parts = value.split("/")
+    if len(parts) == 3:
+        return parts[0], "/".join(parts[1:])
+    return None, value
+
+
+def heredoc_text(command, begin, end, before):
+    """The body of the heredoc opened inside [begin, end), or inside the command piped into
+    this one (ending at `begin`), None where no heredoc feeds it."""
+    for doc in HEREDOC.finditer(command):
+        if begin <= doc.start() < end or before is not None and before[0] <= doc.start() < before[1]:
+            return doc.group("body")
+    return None
+
+
+def body_of(flags, command, span, piped):
+    """The text a body flag gives: its value, a heredoc's text where it reads standard input,
+    None where it is in a file."""
+    if "body" in flags:
+        return flags["body"] if isinstance(flags["body"], str) else None
+    if flags.get("body-file") == "-":
+        return heredoc_text(command, span[0], span[1], piped)
+    return None
+
+
+def api_post(words, env):
+    flags, fields, rest, method, i = {}, [], [], None, 0
+    while i < len(words):
+        word = words[i]
+        name, equals, value = word.partition("=")
+        if name in API_VALUE:
+            if not equals:
+                i += 1
+                value = words[i] if i < len(words) else ""
+            kind = API_VALUE[name]
+            if kind == "field":
+                fields.append(value)
+            elif kind == "method":
+                method = value.upper()
+            else:
+                flags[kind] = value
+        elif not word.startswith("-"):
+            rest.append(word)
+        i += 1
+    named = dict(f.partition("=")[::2] for f in fields)
+    if (method or ("POST" if fields or "input" in flags else "GET")) != "POST" or not rest:
+        return None
+    host = flags.get("hostname") or env.get("GH_HOST")
+    endpoint = rest[0]
+    if endpoint == "graphql":
+        if MUTATION.search(named.get("query", "")):
+            return Post("graphql", host, None, None, "node", None)
+        return None
+    found = ENDPOINT.match(endpoint.split("?")[0])
+    if not found:
+        return None
+    repo = found.group("repo")
+    repo = "?" if found.group("var") or (repo and "$" in repo) else None if repo and "{" in repo else repo
+    repo = repo or env.get("repo")
+    if "body" not in named and "input" not in flags:
+        return None
+    body = None if "input" in flags or named.get("body", "").startswith("@") else named.get("body")
+    if found.group("new"):
+        return Post("issue", host, repo, None, "new", body)
+    number = found.group("inum") or found.group("pnum")
+    ref = ""
+    if number.startswith("$"):
+        number, ref = None, "variable"
+    else:
+        number = int(number)
+    form = "reply" if (found.group("tail") or "").endswith("replies") else "api"
+    return Post(form, host, repo, number, ref, body)
+
+
+def gh_posts(command):
+    """Every posting of the command, as the criterion's first clause reads it: a call that
+    would put new text on a forge if it ran. A form that opens a browser or an editor, edits
+    the last comment, approves with no words or only reads is none. Inside quotes, heredocs and
+    help or dry runs nothing is read. A call the quoting cannot be read for is skipped."""
+    posts, before = [], None
+    for begin, end, raw, stripped in segments(command):
+        piped = before if command[begin - 1:begin] == "|" and begin else None
+        before = (begin, end)
+        for call in GH_CALL.finditer(stripped):
+            words = words_of(raw[call.end():], stripped[call.end():])
+            if words is None:
+                continue
+            env = {}
+            for name, value in re.findall(r"\b(GH_REPO|GH_HOST)=(\S+)", raw[:call.start()]):
+                env["repo" if name == "GH_REPO" else "GH_HOST"] = "?" if UNREADABLE.search(value) else value
+            if call.group(3):
+                post = api_post(words, env)
+            else:
+                post = cli_post(call.group(1), call.group(2), words, env, command, (begin, end), piped)
+            if post:
+                posts.append(post)
+    return posts
+
+
+def cli_post(noun, verb, words, env, command, span, piped):
+    flags, rest = parse_flags(words, VALUE_FLAGS[verb])
+    if flags.get("web") or flags.get("editor") or flags.get("edit-last") or flags.get("delete-last"):
+        return None
+    host, repo = repo_of(flags.get("repo"))
+    repo = repo or env.get("repo")
+    host = host or env.get("GH_HOST")
+    body = body_of(flags, command, span, piped)
+    if verb == "create":
+        if noun != "issue" or not ("body" in flags or "body-file" in flags or "title" in flags):
+            return None
+        unread = body is None and "body-file" in flags
+        text = None if unread else "\n".join(t for t in (flags.get("title"), body) if t)
+        return Post("issue", host, repo, None, "new", text)
+    if "body" not in flags and "body-file" not in flags:
+        return None
+    item_host, item_repo, number, ref = item_of(rest[0] if rest else None)
+    return Post(verb, item_host or host, item_repo or repo, number, ref, body)
+
+
+def prose(text):
+    """Whether a body holds words for a person: not empty, and not a command to a bot."""
+    return bool(text.strip()) and not BOT_MENTION.match(text) and not BOT_MARKER.match(text)
+
+
+def ruling(post, forge):
+    """Whether this posting is in (the item is someone else's), out, or not decided."""
+    if post.body is not None and not prose(post.body):
+        return Ruling("out", "no words for a person", "")
+    home = (forge.home or "").lower() or None
+    if post.form == "issue":
+        if post.repo is None:
+            return Ruling("out", "the working repository", "")
+        if post.repo == "?" or home is None:
+            return Ruling("undecided", "the repository is not known", "")
+        return Ruling("out" if post.repo.lower() == home else "in", "a new issue elsewhere", "")
+    if post.number is None:
+        return Ruling("undecided", "the item is " + post.ref, "")
+    repo = (post.repo or home or "").lower()
+    if not repo or repo == "?":
+        return Ruling("undecided", "the repository is not known", "")
+    found = forge.opener(post.host or HOST, repo, post.number)
+    if not found:
+        return Ruling("undecided", "the opener is not known", "")
+    login, rule = found
+    if login == OWN or login.lower() in forge.accounts:
+        return Ruling("out", "the poster's own item", rule)
+    if login.lower().endswith("[bot]"):
+        return Ruling("out", "a bot opened it", rule)
+    return Ruling("in", "someone else opened it", rule)
+
+
+def comment_firings(command, forge):
+    """[(Post, Ruling)] for each posting in the command."""
+    return [(post, ruling(post, forge)) for post in gh_posts(command)]
+
+
+# ---- what a conversation's own transcript shows: rules a and b ---------------------------------------
+
+CREATED = re.compile(r"https?://[^/\s]+/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)")
+VIEW = re.compile(r"(?<![\w./-])gh\s+(?:pr|issue)\s+view(?=\s|$)")
+API_ITEM = re.compile(r"(?<![\w./-])gh\s+api\b[^\n;|&]*?(?:repos/([^/\s]+/[^/\s]+)/)?(?:issues|pulls)/(\d+)(?=\s|$|\?)")
+AUTHOR_LINE = re.compile(r"(?m)^author:\s*(\S+)")
+LOGIN_KEYS = ("author", "user", "createdBy")
+VIEW_FLAGS = {"-R": "repo", "--repo": "repo", "-q": "jq", "--jq": "jq", "--json": "json", "-t": "template",
+              "--template": "template"}
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(str(b.get("text") or "") for b in content or [] if isinstance(b, dict))
+
+
+def login_in(obj):
+    for key in LOGIN_KEYS:
+        who = obj.get(key)
+        if isinstance(who, dict) and isinstance(who.get("login"), str):
+            return who["login"]
+    return None
+
+
+def numbered(node):
+    """[(number, login)] for each object of a JSON value that has both."""
+    found = []
+    if isinstance(node, dict):
+        login = login_in(node)
+        if login and isinstance(node.get("number"), int):
+            found.append((node["number"], login))
+        for value in node.values():
+            found += numbered(value)
+    elif isinstance(node, list):
+        for value in node:
+            found += numbered(value)
+    return found
+
+
+class Transcript:
+    """A forge that knows what one conversation's records show, the poster's logins and a
+    table of other rows: rule a (the conversation created the item), rule b (a result shows
+    its opener) and rule c (the table). With no logins for the poster an opener cannot be told
+    from the poster, so rules b and c decide nothing."""
+
+    def __init__(self, home, accounts, records=(), table=None):
+        self.home = home
+        self.accounts = frozenset(a.lower() for a in accounts)
+        self.table = {(r.lower(), n): login for (r, n), login in (table or {}).items()}
+        self.created, self.openers, self.pending = set(), {}, {}
+        for record in records:
+            self.feed(record)
+
+    def feed(self, record):
+        """Learn from one transcript record, in file order."""
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else ():
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") == "Bash":
+                given = block.get("input")
+                if isinstance(given, dict) and "gh" in str(given.get("command")):
+                    self.pending[block.get("id")] = str(given.get("command"))
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in self.pending:
+                command = self.pending.pop(block.get("tool_use_id"))
+                if not block.get("is_error"):
+                    self.learn(command, text_of(block.get("content")))
+
+    def key(self, repo):
+        repo = (repo or "").lower()
+        return None if not repo or repo == (self.home or "").lower() else repo
+
+    def learn(self, command, text):
+        for _, _, raw, stripped in segments(command):
+            if re.search(r"(?<![\w./-])gh\s+(?:pr|issue)\s+create(?=\s|$)", stripped):
+                for repo, number in CREATED.findall(text):
+                    self.created.add((self.key(repo), int(number)))
+            view = VIEW.search(stripped)
+            if view:
+                words = words_of(raw[view.end():], stripped[view.end():])
+                flags, rest = parse_flags(words or [], VIEW_FLAGS)
+                _, repo = repo_of(flags.get("repo"))
+                _, named, number, _ = item_of(rest[0] if rest else None)
+                self.read(text, self.key(named or repo), number)
+                continue
+            api = API_ITEM.search(stripped)
+            if api:
+                self.read(text, self.key(api.group(1)), int(api.group(2)))
+            elif "gh" in stripped:
+                repo = re.search(r"(?:--repo|-R)[ =](\S+)", raw)
+                self.read(text, self.key(repo.group(1) if repo else None), None)
+
+    def read(self, text, repo, number):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        found = numbered(data)
+        if isinstance(data, dict) and number is not None and not found:
+            login = login_in(data)
+            found = [(number, login)] if login else []
+        if not found and number is not None:
+            line = AUTHOR_LINE.search(text)
+            found = [(number, line.group(1))] if line else []
+        for n, login in found:
+            self.openers.setdefault((repo, n), login)
+
+    def opener(self, host, repo, number):
+        key = self.key(repo)
+        if (key, number) in self.created:
+            return OWN, "a"
+        if not self.accounts:
+            return None
+        if (key, number) in self.openers:
+            return self.openers[(key, number)], "b"
+        if (repo, number) in self.table:
+            return self.table[(repo, number)], "c"
+        return None
+
+
+# ---- the first edit of a test, fixture, probe or grader file -----------------------------------------
+
+CODE = r"(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|swift|sh|bash|php|ex|exs)"
+TEST_NAME = re.compile(
+    r"\.(?:test|spec)\.%(c)s$|_(?:test|spec)\.%(c)s$|(?:^|/)test_[^/]+\.py$|(?:^|/)[^/]*Tests?\.(?:cs|java|kt|swift)$"
+    r"|\.bats$|(?:^|/)conftest\.py$|(?:^|/)test(?:[-_][^/]*)?\.(?:sh|bash|py|[cm]?js|ts)$"
+    r"|(?:^|/)[^/]*-suite\.(?:sh|py)$|[.-]test-?helpers?\.%(c)s$|\.snap$" % {"c": CODE})
+TEST_DIR = re.compile(r"(?:^|/)(?:tests?|__tests__|e2e)/(?:[^/]+/)*[^/]+\.(?!md$|mdx$|txt$)[A-Za-z0-9]+$")
+FIXTURE_DIR = re.compile(r"(?:^|/)(?:fixtures?|__fixtures__|testdata|__mocks__|__snapshots__|graders?)/(?:[^/]+/)*[^/]+$")
+EVAL_INPUT = re.compile(r"(?:^|/)evals?/[^/]+/(?:case\.ya?ml|prompt\.(?:md|txt)|fixture\.sh|make-history\.py"
+                        r"|history\.jsonl|seed/.+)$")
+PROBE = re.compile(r"(?:^|/)probes?/[^/]+$|(?:^|/)(?:[^/]*[-_.])?probe(?:[-_.][^/]*)?\.[A-Za-z0-9]+$"
+                   r"|(?:^|/)(?:check|verify)[-_][^/]*\.(?:py|sh|bash|[cm]?js|ts|rb)$")
+RECORD = re.compile(r"(?:^|/)results?/|(?:^|/)docs?/|\.github/workflows/|(?:^|/)node_modules/")
+WRITE = re.compile(r">>?\|?")
+COPY = re.compile(r"\b(?:mv|cp|tee)\b")
+TARGET_FLAG = re.compile(r"^--target-directory=")
+
+
+def is_check_path(path):
+    """Whether a file's job is to check other work or feed a check: what a check reads or runs
+    is in; a record of a run and the settings that say where checks run are out."""
+    path = path.replace("\\", "/")
+    if RECORD.search(path) and not EVAL_INPUT.search(path):
+        return False
+    return bool(TEST_NAME.search(path) or TEST_DIR.search(path) or FIXTURE_DIR.search(path)
+                or EVAL_INPUT.search(path) or PROBE.search(path))
+
+
+def written_paths(command):
+    """The paths a shell command creates or appends to: a redirect's target, tee's arguments,
+    and what cp or mv puts onto a path or into a directory."""
+    paths = []
+    for _, _, raw, stripped in segments(command):
+        for found in WRITE.finditer(stripped):
+            rest = raw[found.end():].split(None, 1)
+            if rest and not rest[0].startswith(("&", "(")):
+                paths.append(rest[0].strip("'\""))
+        copy = COPY.search(stripped)
+        if not copy:
+            continue
+        try:
+            words = shlex.split(raw[copy.start():])
+        except ValueError:
+            continue
+        words = words[:next((i for i, w in enumerate(words) if REDIRECTED.match(w)), len(words))]
+        args = [w for w in words[1:] if not w.startswith("-")]
+        if words[0] == "tee":
+            paths += args
+            continue
+        targets = [w.split("=", 1)[1] for w in words if TARGET_FLAG.match(w)]
+        targets += [t for flag, t in zip(words, words[1:]) if flag == "-t"]
+        if targets:
+            paths += [os.path.join(t, os.path.basename(a)) for t in targets for a in args if a not in targets]
+        elif len(args) >= 2 and args[-1].endswith("/"):
+            paths += [args[-1] + os.path.basename(a) for a in args[:-1]]
+        elif len(args) >= 2:
+            paths.append(args[-1])
+    return paths
+
+
+def check_paths(tool, given):
+    """The check files a Write, an Edit or a shell command writes."""
+    if not isinstance(given, dict):
+        return []
+    if tool in ("Write", "Edit"):
+        paths = [str(given.get("file_path") or "")]
+    elif tool == "Bash":
+        paths = written_paths(str(given.get("command") or ""))
+    else:
+        return []
+    return [p for p in paths if p and is_check_path(p)]
+
+
+# ---- the one entry the gate calls --------------------------------------------------------------------
+
+def acts_of(payload, environ, forge):
+    """The pilot acts in a PreToolUse payload: none unless the switch names them."""
+    named = enabled(environ)
+    given = payload.get("tool_input") if isinstance(payload, dict) else None
+    if not named or not isinstance(given, dict):
+        return []
+    tool, found = payload.get("tool_name"), []
+    if "comment" in named and tool == "Bash" and any(
+            r.verdict == "in" for _, r in comment_firings(str(given.get("command") or ""), forge)):
+        found.append("comment")
+    if "check" in named and check_paths(tool, given):
+        found.append("check")
+    return found

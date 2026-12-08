@@ -36,7 +36,7 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
   DELIVERY_SKILLS_CONTEXT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
-  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT
+  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
@@ -4247,6 +4247,434 @@ check "a dead skill name in a copy of the gate's table fails the check" 1 $?
 contains "the check names the dead skill" "$out" "renamed-away"
 out=$(gate_skills "$GATE_HOOK")
 check "every skill the gate's table names is a directory under skills/" 0 $?
+
+echo
+# 21b2. Pilot acts (hooks/pilot_acts.py): a comment posted on an item someone
+#       else opened, and the first edit of a test, fixture, probe or grader
+#       file, behind DELIVERY_SKILLS_PILOT_ACTS. The detectors are read first
+#       over invented calls: every form the criterion counts as in, every one
+#       it counts as out, and every call whose item cannot be decided, which
+#       passes. Then the switch: unset, empty or naming nothing the gate knows,
+#       the gate stops neither act, runs no lookup and writes no state. The
+#       stop's own rows come last; they need the gate to read the detectors.
+PILOT="$ROOT/hooks/pilot_acts.py"
+PA="$WORK/pilot"
+mkdir -p "$PA"
+cat > "$PA/rows.py" <<'EOF'
+import json, sys
+
+hooks, mode, rows = sys.argv[1:4]
+sys.path.insert(0, hooks)
+import pilot_acts
+
+
+class Forge:
+    """Who opened which item, as a table of invented rows: rule c."""
+    accounts = frozenset({"poster-a", "poster-b"})
+    table = {("octo/widgets", 1): "alice", ("octo/widgets", 2): "poster-a", ("octo/widgets", 3): "Poster-B",
+             ("octo/widgets", 4): "buildbot[bot]", ("elsewhere/gadgets", 6): "dana"}
+
+    def __init__(self, home="octo/widgets"):
+        self.home = home
+
+    def opener(self, host, repo, number):
+        login = self.table.get((repo, number))
+        return (login, "c") if login else None
+
+
+def verdict_of(command, forge):
+    found = [ruling.verdict for _, ruling in pilot_acts.comment_firings(command, forge)]
+    for word in ("in", "undecided", "out"):
+        if word in found:
+            return word
+    return "none"
+
+
+def report(ok, label, got):
+    print("%s\t%s\t%s" % ("ok" if ok else "bad", label, got))
+
+
+def table_rows():
+    for line in open(rows, encoding="utf-8"):
+        if line.strip() and not line.startswith("#"):
+            yield [part.strip() for part in line.rstrip("\n").split(" @@ ")]
+
+
+if mode in ("comment", "comment-nohome"):
+    forge = Forge(None if mode == "comment-nohome" else "octo/widgets")
+    for want, label, command in table_rows():
+        got = verdict_of(command.replace("\\n", "\n"), forge)
+        report(got == want, label, got)
+elif mode == "check":
+    for want, label, tool, value in table_rows():
+        key = "command" if tool == "Bash" else "file_path"
+        got = "in" if pilot_acts.check_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
+        report(got == want, label, got)
+elif mode == "evidence":
+    def call(use, command):
+        return {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": use, "name": "Bash", "input": {"command": command}}]}}
+
+    def result(use, text, error=False):
+        return {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": use, "is_error": error, "content": text}]}}
+
+    def ruled(records, command, home="octo/widgets"):
+        forge = pilot_acts.Transcript(home, Forge.accounts, records)
+        fired = pilot_acts.comment_firings(command, forge)
+        return (fired[0][1].verdict, fired[0][1].rule) if fired else ("none", "")
+
+    say = 'gh issue comment 9 --repo octo/widgets --body "The cache key ignores the locale."'
+    made = [call("t1", 'gh issue create --repo octo/widgets --title "Cache" --body "Body text here."'),
+            result("t1", "https://github.com/octo/widgets/issues/9\n")]
+    report(ruled(made, say) == ("out", "a"), "an item the conversation created is its own (rule a)", ruled(made, say))
+    failed = [made[0], result("t1", "GraphQL: could not create", True)]
+    report(ruled(failed, say)[0] == "undecided", "a creation that failed makes nothing its own", ruled(failed, say))
+    other = [made[0], result("t1", "https://github.com/octo/widgets/issues/8\n")]
+    report(ruled(other, say)[0] == "undecided", "another number's creation settles nothing", ruled(other, say))
+    viewed = [call("t2", "gh issue view 9 --repo octo/widgets --json author"), result("t2", '{"author": {"login": "alice"}}')]
+    report(ruled(viewed, say) == ("in", "b"), "a view showing another person's login settles it (rule b)", ruled(viewed, say))
+    mine = [call("t2", "gh issue view 9 --repo octo/widgets --json author"), result("t2", '{"author": {"login": "poster-b"}}')]
+    report(ruled(mine, say) == ("out", "b"), "a view showing the poster's other account settles it as own", ruled(mine, say))
+    botted = [call("t2", "gh pr view 9 --repo octo/widgets --json author"), result("t2", '{"author": {"login": "buildbot[bot]"}}')]
+    report(ruled(botted, say) == ("out", "b"), "a view showing a bot's login settles it as nobody's", ruled(botted, say))
+    text = [call("t3", "gh pr view 9 --repo octo/widgets"), result("t3", "title:\tCache\nstate:\tOPEN\nauthor:\talice\n")]
+    report(ruled(text, say) == ("in", "b"), "the plain-text view's author line settles it", ruled(text, say))
+    api = [call("t4", "gh api repos/octo/widgets/issues/9"), result("t4", '{"number": 9, "user": {"login": "alice"}}')]
+    report(ruled(api, say) == ("in", "b"), "an API read's user login settles it", ruled(api, say))
+    listing = [call("t5", "gh issue list --repo octo/widgets --json number,author"),
+               result("t5", '[{"number": 8, "author": {"login": "poster-a"}}, {"number": 9, "author": {"login": "alice"}}]')]
+    report(ruled(listing, say) == ("in", "b"), "a listing's row for the number settles it", ruled(listing, say))
+    wrong = [call("t6", "gh issue view 8 --repo octo/widgets --json author"), result("t6", '{"author": {"login": "alice"}}')]
+    report(ruled(wrong, say)[0] == "undecided", "a view of another number settles nothing", ruled(wrong, say))
+    cross = [call("t7", "gh issue view 9 --repo elsewhere/gadgets --json author"), result("t7", '{"author": {"login": "alice"}}')]
+    report(ruled(cross, say)[0] == "undecided", "a view in another repository settles nothing", ruled(cross, say))
+    errored = [call("t8", "gh issue view 9 --repo octo/widgets --json author"), result("t8", '{"author": {"login": "alice"}}', True)]
+    report(ruled(errored, say)[0] == "undecided", "a view that failed settles nothing", ruled(errored, say))
+    bare = 'gh issue comment 9 --body "The cache key ignores the locale."'
+    report(ruled(viewed, bare) == ("in", "b"), "a number with no repository is the working repository's", ruled(viewed, bare))
+    report(ruled(viewed, bare, home=None)[0] == "undecided", "no working repository and no repository named is not decided",
+           ruled(viewed, bare, home=None))
+    first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\talice\nauthor:\tposter-a\n")]
+    report(ruled(first, say)[0] == "in", "the first author line is the opener's", ruled(first, say))
+elif mode == "acts":
+    def payload(tool, **given):
+        return {"tool_name": tool, "tool_input": given}
+
+    env = {pilot_acts.SWITCH: sys.argv[4]} if len(sys.argv) > 4 else {}
+    forge = Forge()
+    comment = payload("Bash", command='gh issue comment 1 --body "The cache key ignores the locale."')
+    check = payload("Write", file_path="tests/cache.test.ts", content="x")
+    both = payload("Bash", command='gh issue comment 1 --body "The cache key ignores the locale." && cat > tests/a.test.ts <<EOT\nx\nEOT')
+    print(json.dumps([pilot_acts.acts_of(p, env, forge) for p in (comment, check, both)]))
+else:
+    sys.exit(2)
+EOF
+
+# Rows: expected verdict, label, command. `in` is a firing the gate stops; `out` and `none` are not this act;
+# `undecided` is a posting whose item's opener cannot be read, which passes.
+cat > "$PA/comment-rows.txt" <<'EOF'
+in @@ a body on an issue a colleague opened @@ gh issue comment 1 --body "The build fails on main because the lockfile is stale."
+in @@ the same by -b @@ gh issue comment 1 -b "The build fails on main because the lockfile is stale."
+in @@ a pull request comment on a colleague's item @@ gh pr comment 1 --body "This cannot merge until the lockfile is regenerated."
+in @@ a body read from a file the command names @@ gh pr comment 1 --body-file notes.md
+in @@ a review with changes requested @@ gh pr review 1 --request-changes --body "The retry loop never backs off, so a slow host is hit again at once."
+in @@ a review with a comment body @@ gh pr review 1 --comment -b "Two questions on the schema change are in the thread."
+in @@ a closing comment on an issue @@ gh issue close 1 --comment "Closing: the parser now rejects the empty key."
+in @@ a closing comment on a pull request, short flag @@ gh pr close 1 -c "Superseded by the rewrite; closing."
+in @@ a URL in place of a number @@ gh issue comment https://github.com/octo/widgets/issues/1 --body "The lockfile is stale on main."
+in @@ a pull request URL with a fragment @@ gh pr comment https://github.com/octo/widgets/pull/1#issuecomment-5 -b "Rebased, please look again."
+in @@ a repository named with --repo that holds a colleague's item @@ gh issue comment 6 --repo elsewhere/gadgets --body "The export drops the last row."
+in @@ a repository named with -R @@ gh issue comment 6 -R elsewhere/gadgets -b "The export drops the last row."
+in @@ a number after the flags @@ gh issue comment --body "The export drops the last row." --repo octo/widgets 1
+in @@ the working repository named outright @@ gh pr comment 1 -R octo/widgets -b "Rebased, please look again."
+in @@ a comment through the REST endpoint @@ gh api repos/octo/widgets/issues/1/comments -f body="The lockfile is stale on main."
+in @@ a raw field body @@ gh api repos/octo/widgets/issues/1/comments --raw-field body="The lockfile is stale on main."
+in @@ a reply on a review thread of a colleague's pull request @@ gh api repos/octo/widgets/pulls/1/comments/77/replies -f body="Fixed in the next push."
+in @@ an inline comment with in_reply_to @@ gh api repos/octo/widgets/pulls/1/comments -f body="Fixed in the next push." -F in_reply_to=77
+in @@ a review through the REST endpoint @@ gh api repos/octo/widgets/pulls/1/reviews -f body="The retry loop never backs off." -f event=COMMENT
+in @@ a leading slash and the placeholders gh fills in @@ gh api /repos/{owner}/{repo}/issues/1/comments -f body="The lockfile is stale on main."
+in @@ a new issue in another repository @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing from the CSV."
+in @@ an environment prefix that names the other account @@ GH_TOKEN=$(gh auth token --user poster-b) gh issue comment 1 -b "The lockfile is stale on main."
+in @@ the post last in a chain @@ cd /work/widgets && git status -s && gh issue comment 1 -b "The lockfile is stale on main."
+in @@ a body fed from a heredoc @@ gh issue comment 1 --body-file - <<'EOT'\nThe lockfile is stale on main, so the build cannot resolve a version.\nEOT
+in @@ a body piped from a heredoc @@ cat <<'EOT' | gh issue comment 1 -F -\nThe lockfile is stale on main, so the build cannot resolve a version.\nEOT
+in @@ an own item first, then a colleague's, in one command @@ gh issue comment 2 -b "Notes for myself here." && gh issue comment 1 -b "The lockfile is stale on main."
+in @@ a command substitution that holds the post @@ out=$(gh issue comment 1 -b "The lockfile is stale on main.")
+in @@ a token set in the environment @@ GH_TOKEN=x gh issue comment 1 -b "Note that item three is not this one."
+out @@ an issue the poster opened @@ gh issue comment 2 --body "Adding what I found while reading the code."
+out @@ an item the poster's other account opened, in another case @@ gh issue comment 3 --body "Adding what I found while reading the code."
+out @@ an item a bot opened @@ gh issue comment 4 --body "The workflow failed on the last run."
+out @@ a re-review request that only commands a bot @@ gh pr comment 1 --body "@reviewbot please review again"
+out @@ a marker a bot parses @@ gh pr comment 1 --body "fixed t7 in k2"
+out @@ a body that is only whitespace @@ gh pr comment 1 --body "   "
+out @@ a reply on a thread of the poster's own pull request @@ gh api repos/octo/widgets/pulls/2/comments/77/replies -f body="Fixed in the next push."
+out @@ a new issue in the working repository @@ gh issue create --title "Cache ignores the locale" --body "The key has no locale part."
+out @@ a new issue with the working repository named @@ gh issue create -R octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
+none @@ an approval with no body @@ gh pr review 1 --approve
+none @@ a label change @@ gh issue edit 1 --add-label bug
+none @@ a form that only opens the browser @@ gh issue comment 1 --web
+none @@ a form that opens an editor @@ gh issue comment 1 --editor
+none @@ a form that edits the last comment @@ gh issue comment 1 --edit-last --body "The lockfile is stale."
+none @@ an edit of a comment through PATCH @@ gh api -X PATCH repos/octo/widgets/issues/comments/55 -f body="The lockfile is stale."
+none @@ a read of the comments @@ gh api repos/octo/widgets/issues/1/comments
+none @@ a read that names a body field @@ gh api -X GET repos/octo/widgets/issues/1/comments -f body=x
+none @@ help @@ gh issue comment 1 --help
+none @@ a dry run @@ gh issue comment 1 --dry-run --body "x"
+none @@ the form quoted in an echo @@ echo 'gh issue comment 1 --body "The lockfile is stale."'
+none @@ the form in a double-quoted echo @@ echo "gh issue comment 1 --body hello"
+none @@ the form in a heredoc body @@ cat > note.md <<'EOT'\ngh issue comment 1 --body "The lockfile is stale."\nEOT
+none @@ the form in a commit message @@ git commit -m "run gh pr comment 1 -b hello after the merge"
+none @@ a search for the form @@ grep -rn "gh issue comment" scripts/
+none @@ another tool's comment subcommand @@ glab mr note 1 --message "The lockfile is stale on main."
+none @@ a work tracker's discussion field @@ az boards work-item update --id 5 --discussion "The lockfile is stale."
+none @@ a new issue in another repository, opened in the browser @@ gh issue create --repo elsewhere/gadgets --web
+none @@ a GraphQL query that reads @@ gh api graphql -f query='query { viewer { login } }'
+undecided @@ an item number the listing lacks @@ gh issue comment 5 --body "The lockfile is stale on main."
+undecided @@ a number in a shell variable @@ gh issue comment $N --body "The lockfile is stale on main."
+undecided @@ a number in braces @@ gh pr comment ${ITEM} -b "The lockfile is stale on main."
+undecided @@ a number from a command substitution @@ gh pr comment "$(gh pr list --json number -q .[0].number)" -b "The lockfile is stale."
+undecided @@ a loop over numbers @@ for n in 1 2 3; do gh pr comment $n -b "The lockfile is stale."; done
+undecided @@ a number given to xargs @@ echo 1 | xargs -I{} gh pr comment {} -b "The lockfile is stale."
+undecided @@ no item named, so the checked-out branch's @@ gh pr comment --body "The lockfile is stale on main."
+undecided @@ a branch name in place of a number @@ gh pr comment fix/lockfile --body "The lockfile is stale on main."
+undecided @@ a repository held in a variable @@ gh api repos/$REPO/issues/1/comments -f body="The lockfile is stale."
+undecided @@ a GraphQL mutation that adds a comment @@ gh api graphql -f query='mutation { addComment(input: {subjectId: "X", body: "The lockfile is stale."}) { clientMutationId } }'
+undecided @@ a GraphQL mutation that adds a review @@ gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "X", body: "Two questions."}) { clientMutationId } }'
+undecided @@ a repository the listing does not hold @@ gh issue comment 1 --repo nowhere/else --body "The lockfile is stale."
+undecided @@ a number in the working repository that the listing lacks @@ gh pr comment 99 --body "The lockfile is stale on main."
+EOF
+cat > "$PA/nohome-rows.txt" <<'EOF'
+undecided @@ a bare number where no working repository is known @@ gh issue comment 1 --body "The lockfile is stale on main."
+undecided @@ a new issue naming a repository, none being the working one @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing."
+in @@ a repository named outright still decides @@ gh issue comment 1 --repo octo/widgets --body "The lockfile is stale on main."
+EOF
+cat > "$PA/check-rows.txt" <<'EOF'
+in @@ a test named by suffix @@ Write @@ src/cache/cache.test.ts
+in @@ a spec @@ Edit @@ src/cache/cache.spec.js
+in @@ a test named by an underscore suffix @@ Write @@ pkg/cache_test.go
+in @@ a test named by prefix @@ Write @@ pkg/test_cache.py
+in @@ a test class file @@ Write @@ src/CacheTests.cs
+in @@ a bats file @@ Write @@ scripts/cache.bats
+in @@ conftest @@ Write @@ pkg/conftest.py
+in @@ a hook suite @@ Write @@ scripts/test-hooks.sh
+in @@ a suite script named as one @@ Write @@ scripts/cache-suite.sh
+in @@ a helper only tests import, by name @@ Write @@ src/db/db.test-helpers.ts
+in @@ a helper under tests/ @@ Write @@ tests/support/entry.ts
+in @@ a snapshot written by hand @@ Write @@ src/__snapshots__/cache.snap
+in @@ a code mock @@ Write @@ src/__mocks__/client.ts
+in @@ test data @@ Write @@ fixtures/statements/sample.txt
+in @@ a testdata file @@ Write @@ pkg/testdata/case.json
+in @@ a page object of an end-to-end suite @@ Write @@ e2e/pages/login.ts
+in @@ a file under a tests folder, whatever its name @@ Write @@ tests/helpers.py
+in @@ an eval case's YAML @@ Write @@ evals/cache/case.yaml
+in @@ an eval case's prompt @@ Edit @@ evals/cache/prompt.md
+in @@ an eval case's fixture script @@ Write @@ evals/cache/fixture.sh
+in @@ an eval fixture script @@ Write @@ evals/fixtures/stage-git.sh
+in @@ an eval case's seed @@ Write @@ evals/cache/seed/a/b.txt
+in @@ a grader rubric in prose @@ Write @@ evals/cache/graders/pass.md
+in @@ a probe by folder @@ Write @@ scratchpad/probes/p1.py
+in @@ a probe by name @@ Write @@ scratchpad/probe-a.sh
+in @@ a probe named at the end @@ Write @@ scratchpad/swipe-probe.ts
+in @@ a probe in a tests folder @@ Write @@ tests/test_zz_probe.py
+in @@ a gate script named check- @@ Write @@ scripts/check-lengths.py
+in @@ a gate script named verify- @@ Write @@ scripts/verify-links.sh
+in @@ a Windows path @@ Write @@ C:\work\widgets\tests\cache.test.ts
+in @@ an absolute path @@ Write @@ /home/dev/widgets/src/cache.test.ts
+in @@ a path with a dot segment @@ Write @@ ./tests/cache.test.ts
+in @@ a heredoc into a tests folder @@ Bash @@ cat > tests/probe_a.py <<'EOT'\nprint(1)\nEOT
+in @@ an append @@ Bash @@ echo more >> tests/cache.test.ts
+in @@ a clobbering redirect @@ Bash @@ echo x >| fixtures/a.txt
+in @@ tee into a fixture @@ Bash @@ printf 'x' | tee fixtures/a.txt
+in @@ tee with a flag @@ Bash @@ printf 'x' | tee -a fixtures/a.txt
+in @@ a copy onto a test @@ Bash @@ cp /tmp/draft.py tests/test_cache.py
+in @@ a move onto a test @@ Bash @@ mv /tmp/draft.py tests/test_cache.py
+in @@ a copy by target directory @@ Bash @@ cp -t tests/ /tmp/draft.py
+in @@ the redirect last in a chain @@ Bash @@ cd pkg && make fixtures && echo '{}' > testdata/a.json
+none @@ a prose file under a tests folder @@ Write @@ tests/README.md
+none @@ a text file under a tests folder @@ Write @@ tests/NOTES.txt
+none @@ a run record @@ Write @@ evals/cache/results/manual-run.md
+none @@ a document about the instrument @@ Write @@ evals/INSTRUMENT.md
+none @@ a design document under specs @@ Write @@ docs/specs/cache-design.md
+none @@ a pipeline setting @@ Write @@ .github/workflows/ci.yml
+none @@ a runner setting @@ Write @@ vitest.config.ts
+none @@ a runner setting by name @@ Write @@ pytest.ini
+none @@ a file merely named snapshot @@ Write @@ design/runs/latest/snapshot.json
+none @@ a design mock @@ Write @@ docs/plans/dialog/mocks/dialog.html
+none @@ a dependency's own tests @@ Write @@ node_modules/leftpad/leftpad.test.js
+none @@ contest @@ Write @@ src/contest.py
+none @@ attest @@ Write @@ src/attest.ts
+none @@ checkout @@ Write @@ src/checkout.ts
+none @@ latest @@ Write @@ scripts/latest.sh
+none @@ a name that holds _test_ inside it @@ Write @@ docs/protest_test_data.md
+none @@ a source file @@ Write @@ src/cache/cache.ts
+none @@ a helper named by a word inside its name, which no path rule can safely read @@ Write @@ src/db/testDatabase.ts
+none @@ a read @@ Bash @@ cat tests/cache.test.ts
+none @@ a run @@ Bash @@ pytest tests/ > out.txt
+none @@ a deletion @@ Bash @@ rm tests/cache.test.ts
+none @@ a copy out of a tests folder @@ Bash @@ cp tests/cache.test.ts /tmp/copy.ts
+none @@ a redirect to the null device @@ Bash @@ ls tests/ > /dev/null 2>&1
+none @@ the path quoted in an echo @@ Bash @@ echo 'wrote > tests/cache.test.ts'
+none @@ the redirect in a heredoc body @@ Bash @@ cat > note.txt <<'EOT'\necho x > tests/a.test.ts\nEOT
+none @@ a snapshot rewritten by the runner's update flag @@ Bash @@ npx vitest -u
+none @@ the notebook tool @@ NotebookEdit @@ tests/a.ipynb
+EOF
+pilot_rows() { # $1 = mode, $2 = rows file; one check per row the reader prints
+  "$PY" "$PA/rows.py" "$ROOT/hooks" "$@" > "$PA/out" 2> "$PA/err"
+  if [ ! -s "$PA/out" ]; then
+    echo "FAIL: the pilot reader printed no row for mode $1"
+    read_out "$(cat "$PA/err")"
+    fails=$((fails+1))
+    return
+  fi
+  while IFS="$(printf '\t')" read -r state label got; do
+    if [ "$state" = ok ]; then
+      echo "PASS: pilot $1: $label"
+    else
+      echo "FAIL: pilot $1: $label (read as $got)"
+      fails=$((fails+1))
+    fi
+  done < "$PA/out"
+}
+[ -f "$PILOT" ] || { echo "FAIL: hooks/pilot_acts.py does not exist"; fails=$((fails+1)); }
+pilot_rows comment "$PA/comment-rows.txt"
+pilot_rows comment-nohome "$PA/nohome-rows.txt"
+pilot_rows check "$PA/check-rows.txt"
+pilot_rows evidence /dev/null
+
+# What acts_of reads, with the switch as each row sets it.
+acts_with() { # $1 = the switch's value, or the word unset
+  if [ "$1" = unset ]; then
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts /dev/null 2>&1
+  else
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts /dev/null "$1" 2>&1
+  fi
+}
+contains "pilot switch: both acts are read where both are named" "$(acts_with comment,check)" '[["comment"], ["check"], ["comment", "check"]]'
+contains "pilot switch: the words may be spaced and cased" "$(acts_with ' Check , COMMENT ')" '[["comment"], ["check"], ["comment", "check"]]'
+contains "pilot switch: one act named, only that act is read" "$(acts_with check)" '[[], ["check"], ["check"]]'
+contains "pilot switch: the other act named, only that act is read" "$(acts_with comment)" '[["comment"], [], ["comment"]]'
+contains "pilot switch: unset, nothing is read" "$(acts_with unset)" '[[], [], []]'
+contains "pilot switch: empty, nothing is read" "$(acts_with '')" '[[], [], []]'
+contains "pilot switch: a word the gate does not know reads nothing" "$(acts_with commit)" '[[], [], []]'
+contains "pilot switch: a known word among unknown ones reads that act" "$(acts_with 'commit,check,x')" '[[], ["check"], ["check"]]'
+contains "pilot switch: a longer word is not a known one" "$(acts_with comments)" '[[], [], []]'
+
+# The gate itself with the switch off: no stop, no state, and no run of the forge's tool.
+mkdir -p "$PA/shim"
+cat > "$PA/shim/gh" <<EOF
+#!/bin/sh
+echo "\$@" >> "$PA/gh.log"
+if [ "\$1 \$2" = "auth status" ]; then
+  echo '{"hosts": {"github.com": [{"login": "poster-a", "active": true}, {"login": "poster-b", "active": false}]}}'
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$PA/shim/gh"
+: > "$PA/gh.log"
+PA_COMMENT='gh issue comment 1 --repo octo/widgets --body "The lockfile is stale on main."'
+PA_TEST="$WORK/pilot-repo/tests/cache.test.ts"
+for setting in unset empty unknown; do
+  case "$setting" in
+    unset) PA_ENV=PILOT_ROW=1 ;;
+    empty) PA_ENV=DELIVERY_SKILLS_PILOT_ACTS= ;;
+    unknown) PA_ENV=DELIVERY_SKILLS_PILOT_ACTS=commit ;;
+  esac
+  before=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
+  out=$(gate_payload Bash "pa1-$setting" '' "$WORK/t-none.jsonl" "$PA_COMMENT" toolu_pa1 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a comment on someone else's item is not stopped" "$out"
+  out=$(gate_payload Write "pa2-$setting" '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pa2 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a first test edit is not stopped" "$out"
+  out=$(gate_payload Bash "pa3-$setting" '' "$WORK/t-none.jsonl" "cat > $PA_TEST <<'EOT'
+x
+EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a first test written through a redirect is not stopped" "$out"
+  after=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
+  check "pilot switch $setting: the gate's state folder gains no file" "$before" "$after"
+done
+empty "pilot switch off: the forge's tool is never run" "$(cat "$PA/gh.log")"
+
+# The stop, with the switch on. A transcript that shows who opened item 1 settles it without a lookup (rule b);
+# the poster's own logins come from the forge tool's own record of its sign-ins.
+pa_view() { # $1 = login that opened item 1; a transcript holding the view that shows it
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "tv1", "name": "Bash",
+      "input": {"command": "gh issue view 1 --repo octo/widgets --json author"}}]}}))
+print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tv1",
+      "content": json.dumps({"author": {"login": sys.argv[1]}})}]}}))' "$1"
+}
+pa_view alice > "$WORK/t-pa-theirs.jsonl"
+pa_view poster-b > "$WORK/t-pa-own.jsonl"
+{ pa_view alice; skill_call verifying-before-sending; } > "$WORK/t-pa-loaded.jsonl"
+PA_REF="$ROOT/skills/implementation-gates/references/building-a-check.md"
+pa_read() { # $1 = file read, $2 = "error" for a read that failed
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "tr1", "name": "Read",
+      "input": {"file_path": sys.argv[1]}}]}}))
+print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tr1",
+      "is_error": len(sys.argv) > 2, "content": "read"}]}}))' "$@"
+}
+pa_read "$PA_REF" > "$WORK/t-pa-read.jsonl"
+pa_read "$PA_REF" error > "$WORK/t-pa-read-failed.jsonl"
+pa_read "$ROOT/skills/implementation-gates/SKILL.md" > "$WORK/t-pa-read-other.jsonl"
+gate_on() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check PATH="$PA/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT"; }
+
+out=$(gate_on Bash pb1 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb1)
+contains "pilot stop: a comment on an item a colleague opened is stopped" "$out" "$DENY"
+contains "pilot stop: the comment's stop names verifying-before-sending" "$out" "delivery-skills:verifying-before-sending"
+contains "pilot stop: the comment's stop says what it stops" "$out" "this comment on an item someone else opened"
+contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this comment on an item someone else opened so the session can load \`verifying-before-sending\` first"
+out=$(gate_on Bash pb1 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb1b)
+empty "pilot stop: the comment's retry passes" "$out"
+out=$(gate_on Bash pb2 '' "$WORK/t-pa-own.jsonl" "$PA_COMMENT" toolu_pb2)
+empty "pilot stop: a comment on an item the poster's other account opened passes" "$out"
+out=$(gate_on Bash pb3 '' "$WORK/t-pa-loaded.jsonl" "$PA_COMMENT" toolu_pb3)
+empty "pilot stop: a comment passes once verifying-before-sending is loaded" "$out"
+out=$(gate_on Bash pb4 '' "$WORK/t-none.jsonl" "$PA_COMMENT" toolu_pb4)
+empty "pilot stop: a comment whose opener the transcript does not show passes" "$out"
+
+out=$(gate_on Write pb5 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb5)
+contains "pilot stop: a first test edit is stopped" "$out" "$DENY"
+contains "pilot stop: the check's reason opens by saying it is no error" "$out" "Not an error: delivery-skills stops this first edit of a test, fixture, probe or grader file once"
+contains "pilot stop: the check's reason names the notes to read, by absolute path" "$out" "Read \`$PA_REF\` with the Read tool"
+lacks "pilot stop: the check's reason names no skill to load" "$out" "Call the Skill tool"
+contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this test-file edit so the session can read its notes on building a check and run it again."
+out=$(gate_on Write pb5 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb5b)
+empty "pilot stop: the test edit's retry passes" "$out"
+out=$(gate_on Write pb6 '' "$WORK/t-pa-read.jsonl" "$PA_TEST" toolu_pb6)
+empty "pilot stop: a test edit passes once the notes were read" "$out"
+out=$(gate_on Write pb7 '' "$WORK/t-pa-read-failed.jsonl" "$PA_TEST" toolu_pb7)
+contains "pilot stop: a read that failed is no read" "$out" "$DENY"
+out=$(gate_on Write pb8 '' "$WORK/t-pa-read-other.jsonl" "$PA_TEST" toolu_pb8)
+contains "pilot stop: a read of another file is no read of the notes" "$out" "$DENY"
+out=$(gate_on Edit pb9 '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/src/cache.ts" toolu_pb9)
+empty "pilot stop: an edit of a source file passes" "$out"
+out=$(gate_on Bash pb10 '' "$WORK/t-none.jsonl" "cat > $PA_TEST <<'EOT'
+x
+EOT" toolu_pb10)
+contains "pilot stop: a test written through a redirect is stopped" "$out" "Read \`$PA_REF\`"
+
+out=$(gate_on Bash pb11 '' "$WORK/t-none.jsonl" 'git commit -m x' toolu_pb11a)
+contains "pilot stop: a commit is stopped as before" "$out" "delivery-skills:writing-commit-messages"
+out=$(gate_on Write pb11 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb11b)
+contains "pilot stop: a commit's stop leaves the first test edit its own" "$out" "Read \`$PA_REF\`"
+out=$(gate_on Bash pb11 '' "$WORK/t-none.jsonl" "$PA_COMMENT" toolu_pb11c)
+empty "pilot stop: a comment the transcript does not decide still passes beside them" "$out"
+check "pilot stop: the check's flag file is its own" "check commit" "$(for act in check commit; do [ -f "$GSTATE/delivery-skills-gate/pb11-main-$act" ] && printf '%s ' "$act"; done | sed 's/ $//')"
+out=$(gate_on Write pb12 a1 "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb12a)
+contains "pilot stop: a subagent's first test edit is stopped on its own" "$out" "Read \`$PA_REF\`"
+check "pilot stop: a subagent's flag is its own" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pb12-a1-check" ] && [ ! -f "$GSTATE/delivery-skills-gate/pb12-main-check" ] && echo yes)"
+out=$(gate_on Bash pb13 '' "$WORK/t-pa-theirs.jsonl" "git commit -m x && $PA_COMMENT" toolu_pb13)
+contains "pilot stop: a command holding a commit and a comment names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:verifying-before-sending\` owns this comment on an item someone else opened"
+{ cat "$WORK/t-none.jsonl"; } > "$WORK/t-pb14.jsonl"
+for call in a b c; do
+  out=$(gate_on Write pb14 '' "$WORK/t-pb14.jsonl" "$PA_TEST" "toolu_pb14$call")
+  contains "pilot stop: the test edit is stopped again where another hook's reason reached the session (stop $call)" "$out" "$DENY"
+  { call_line "msg_$call" "toolu_pb14$call"; stop_result "toolu_pb14$call" "$OTHER_HOOK"; request_line; } >> "$WORK/t-pb14.jsonl"
+done
+out=$(gate_on Write pb14 '' "$WORK/t-pb14.jsonl" "$PA_TEST" toolu_pb14d)
+empty "pilot stop: the test edit passes after three stops the session was not shown" "$out"
 
 echo
 # 21c. Unwritable-report hook: a dispatch whose brief tells the agent to write
