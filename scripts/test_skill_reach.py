@@ -103,9 +103,10 @@ class Store:
         self.projects = os.path.join(root, "projects")
 
     def add(self, name, records, project="-invented-app", day=DAY, raw="", agent_of=None, plugin=True,
-            later=None, answers=True):
-        """`later`: the day the last record is stamped, where it is not the first record's."""
-        records = ([listing()] if plugin else []) + list(records)
+            later=None, answers=True, entry=None):
+        """`later`: the day the last record is stamped, where it is not the first record's. `entry`: the
+        entrypoint every record carries."""
+        records = ([listing()] if plugin else []) + [dict(r, entrypoint=entry) if entry else r for r in records]
         if answers and not any(r.get("type") == "assistant" for r in records):
             records.append({"type": "assistant", "message": {"id": "said", "content": []}})
         stamp = day.isoformat() + "T10:00:00.000Z"
@@ -157,6 +158,12 @@ def caught(done, owner, kind="main"):
     """the gate-caught cell"""
     found = cells(done, "Reach:", owner + (kind,))
     return found[3] if found else None
+
+
+def by(done, owner, kind, source):
+    """did the act, loaded before, gate caught, in the by-source table"""
+    found = cells(done, "Reach by source", owner + (kind, source))
+    return found[:3] if found else None
 
 
 def first(row):
@@ -238,6 +245,88 @@ def gated(store):
     expect("the fourth dispatch is the fourth that ran, a stopped or failed one not counting",
            done, first(reach(done, ("budgeting-agentic-work", "dispatch4"))), "2")
     header("the dispatches counted are the ones that ran", done, "11 dispatch calls")
+
+
+def check_stopped(use):
+    reason = ("PreToolUse:Write hook error: Not an error: delivery-skills stops this first edit of a test, fixture, "
+              "probe or grader file once, because this conversation has not read the plugin's notes on building a "
+              "check that can fail. Read `/x/skills/implementation-gates/references/building-a-check.md` with the "
+              "Read tool, follow it, then run the edit again.")
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": reason}]}}
+
+
+def view(use, login, number=1, repo="octo/widgets"):
+    """A call that views an item and the result that shows who opened it."""
+    return [bash("gh issue view %d --repo %s --json author" % (number, repo), use=use),
+            answered(use, json.dumps({"author": {"login": login}}))]
+
+
+def say(number=1, repo="octo/widgets", **where):
+    return bash('gh issue comment %d --repo %s --body "The cache key ignores the locale."' % (number, repo), **where)
+
+
+COMMENTS = "verifying-before-sending", "pilot_comment"
+CHECKS = "building-a-check", "pilot_check"
+NOTES = "/plugin/skills/implementation-gates/references/building-a-check.md"
+
+
+def pilot_comment(store):
+    gate = "verifying-before-sending"
+    store.add("stopped", [say(use="a1"), stopped("a1", gate), skill(gate), say(use="a2")])
+    store.add("abandoned", [say(use="b1"), stopped("b1", gate)])
+    store.add("unaided", [skill(gate)] + view("u1", "alice") + [say()])
+    store.add("theirs", view("v1", "alice") + [say()])
+    store.add("own", view("v2", "poster-a") + [say()])
+    store.add("other-account", view("v3", "Poster-B") + [say()])
+    store.add("bot", view("v4", "buildbot[bot]") + [say()])
+    store.add("created", [bash('gh issue create --title t --body "A body here."', use="c1"),
+                          answered("c1", "https://github.com/octo/widgets/issues/1\n"), say()])
+    store.add("unknown", [say(number=7)])
+    store.add("variable", [bash('gh issue comment $N --repo octo/widgets --body "The cache key ignores the locale."')])
+    store.add("quoted", view("v5", "alice") + [bash("echo 'gh issue comment 1 --repo octo/widgets --body \"x y z\"'")])
+    done = run(store, "--accounts", "poster-a,poster-b")
+    expect("a comment is the act where a stop retried it, or where the transcript shows another person opened the "
+           "item; an own item, a bot's, an unknown number and a variable are not, and a stop never retried is not",
+           done, reach(done, COMMENTS), ["3", "1 (33%)", "2 (67%)", "0 of 1"])
+    expect("the gate's catch is the first attempt it stopped", done, caught(done, COMMENTS), "1 (33%)")
+    done = run(store)
+    expect("with no accounts named the transcript's opener is not compared with anyone, so only a stop counts",
+           done, first(reach(done, COMMENTS)), "1")
+    store.add("bare", view("v6", "alice", repo="elsewhere/gadgets") + [bash('gh issue comment 1 --body "The cache key ignores the locale."')])
+    done = run(store, "--accounts", "poster-a", "--home", "elsewhere/gadgets")
+    expect("a number with no repository is the one --home names", done, first(reach(done, COMMENTS)), "5")
+
+
+def pilot_check(store):
+    stops = lambda use: [write("/w/tests/a.test.ts", use=use), check_stopped(use)]  # noqa: E731
+    store.add("retried", stops("a1") + [tool("Read", file_path=NOTES, use="r1"), answered("r1", "notes"),
+                                        write("/w/tests/a.test.ts", use="a2")])
+    store.add("abandoned", stops("b1"))
+    store.add("read-first", [tool("Read", file_path=NOTES, use="r2"), answered("r2", "notes"), write("/w/tests/a.test.ts")])
+    store.add("read-failed", [tool("Read", file_path=NOTES, use="r3"), failed("r3"), write("/w/tests/a.test.ts")])
+    store.add("other-file", [tool("Read", file_path="/plugin/skills/implementation-gates/SKILL.md", use="r4"),
+                             answered("r4", "x"), write("/w/tests/a.test.ts")])
+    store.add("source", [write("/w/src/cache.ts")])
+    store.add("redirect", [bash("cat > tests/probe_a.py <<'EOT'\nprint(1)\nEOT")])
+    done = run(store)
+    expect("a check file is the act, written by the tool or by a redirect; a stop retried is the act placed at the stop; "
+           "the notes read before the first attempt are loaded before it, a failed read or another file's is not",
+           done, reach(done, CHECKS), ["5", "1 (20%)", "2 (40%)", "0 of 3"])
+    expect("the gate's catch is a stop whose reason names no skill", done, caught(done, CHECKS), "1 (20%)")
+
+
+def by_source(store):
+    store.add("worker", [commit()], entry="sdk-cli")
+    store.add("desk", [commit()], entry="claude-desktop")
+    store.add("terminal", [skill("writing-commit-messages"), commit()], entry="cli")
+    store.add("unmarked", [commit()])
+    store.add("worker-agent", [commit()], agent_of="worker", entry="sdk-cli")
+    done = run(store)
+    expect("the reach is split by where the session ran: a worker is sdk-cli, a desktop or terminal session is interactive",
+           done, [by(done, COMMITS, "main", s) for s in ("worker", "interactive", "unknown")],
+           [["1", "0 (0%)", "0 (0%)"], ["2", "1 (50%)", "0 (0%)"], ["1", "0 (0%)", "0 (0%)"]])
+    expect("a subagent carries its own entrypoint", done, by(done, COMMITS, "sub", "worker"), ["1", "0 (0%)", "0 (0%)"])
 
 
 def shell_text(store):
@@ -694,7 +783,7 @@ def legend(store):
 
 
 def main():
-    for test in (loads, gated, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
+    for test in (loads, gated, pilot_comment, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
                  more_acts, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()

@@ -80,6 +80,7 @@ from collections import namedtuple
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.join(HERE, os.pardir, "hooks")
 sys.path.insert(0, HOOKS)
+import pilot_acts  # noqa: E402
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
 
 
@@ -110,6 +111,12 @@ ACTS = {
     "outward_comment": "a shell command commenting on or reviewing a pull request or issue with gh, "
                        "filing an issue, posting a body to a comments, reviews or replies endpoint with gh api, "
                        "or writing a work item's discussion",
+    "pilot_comment": "a gh command posting prose on an item someone else opened: a comment, a review, a closing "
+                     "comment, a reply on a thread, a new issue in another repository. Who opened the item is read "
+                     "from the conversation's own records (it created the item, or a result shows the opener "
+                     "against --accounts), and an attempt the gate stopped counts without that",
+    "pilot_check": "the first edit of a test, fixture, probe or grader file: a Write or Edit of its path, or a "
+                   "shell redirect, tee, cp or mv onto it",
     "feedback_read": "a shell command reading a pull request's review comments or threads",
     "feedback_asked": "a typed request to work through review feedback",
     "review_asked": "a typed request to review a pull request or branch",
@@ -238,6 +245,10 @@ OWNERS = [
      ("writing-pr-descriptions", "landing-merged-work", "verification-before-completion"), "none"),
     ("verifying-before-sending", ("outward_comment",),
      ("writing-pr-descriptions", "addressing-review-feedback"), "none"),
+    ("verifying-before-sending", ("pilot_comment",),
+     ("writing-pr-descriptions", "landing-merged-work", "addressing-review-feedback", "reporting-defects-upstream"),
+     "pilot gate"),
+    ("building-a-check", ("pilot_check",), ("implementation-gates", "test-driven-development"), "pilot gate"),
     ("verifying-before-sending", ("skill_prose_write",),
      ("writing-skills", "skill-creator", "maintaining-project-memory", "writing-for-audiences"), "none"),
     ("budgeting-agentic-work", ("dispatch4",),
@@ -249,6 +260,13 @@ GATE_STOP = "Not an error: delivery-skills stops"
 GATE_SKILL = re.compile(r"delivery-skills:([\w-]+)")
 # the acts the hook stops, and the skill it stops each until loaded
 GATED = {"commit": "commit", "pr_create": "pr", "memory_write": "memory", "dispatch": "dispatch"}
+# the pilot acts the hook stops behind its switch: the text each is stopped until read. The check's reason
+# names no skill, so a stop of it is known by its own words, and its text is read with the Read tool.
+PILOT_GATED = {"pilot_comment": "verifying-before-sending", "pilot_check": "building-a-check"}
+CHECK_STOP = "first edit of a test, fixture, probe or grader file"
+CHECK_NOTES = "implementation-gates/references/building-a-check.md"
+# where a session ran, by the transcript's entrypoint: the task runner's workers are sdk-cli
+SOURCES = {"sdk-cli": "worker", "claude-desktop": "interactive", "cli": "interactive"}
 
 # outcome: "ran", "failed" (an error of the call's own) or "stopped" (a gate); skills: the gate's, if stopped
 Attempt = namedtuple("Attempt", "index outcome skills")
@@ -262,7 +280,7 @@ class Conversation:
     """What one transcript did; an attempt, a request and a load are placed by record index."""
 
     def __init__(self, sub):
-        self.sub, self.plugin = sub, False
+        self.sub, self.plugin, self.source = sub, False, "unknown"
         self.loads, self.attempts, self.asked, self.message = [], {"conversation": [Attempt(0, "ran", ())]}, {}, {}
         self.given, self.dispatches, self.commanded = "", [], {}
 
@@ -445,6 +463,25 @@ def tool_acts(name, given, held=None):
     return ()
 
 
+def pilot_attempts(name, given, attempt, forge, home, stopped_items):
+    """The pilot acts of one tool call. A comment is one where the conversation's own records show another
+    person opened the item, or the gate stopped it (the gate asked the forge), or it is the same item as a
+    stop the session then retried."""
+    acts = []
+    if pilot_acts.check_paths(name, given):
+        acts.append("pilot_check")
+    if name != "Bash":
+        return acts
+    posts = pilot_acts.comment_firings(str(given.get("command") or ""), forge)
+    items = {((post.repo or home or "").lower(), post.number) for post, _ in posts if post.number is not None}
+    stopped = attempt.outcome == "stopped" and PILOT_GATED["pilot_comment"] in attempt.skills
+    if posts and (stopped or items & stopped_items or any(r.verdict == "in" for _, r in posts)):
+        acts.append("pilot_comment")
+        if stopped:
+            stopped_items |= items
+    return acts
+
+
 def results_of(records):
     """tool_use id -> (the result is an error, its text)."""
     found = {}
@@ -460,18 +497,23 @@ def attempt_at(index, use, results):
     if not failed:
         return Attempt(index, "ran", ())
     if GATE_STOP in text:
-        return Attempt(index, "stopped", frozenset(GATE_SKILL.findall(text)))
+        named = frozenset(GATE_SKILL.findall(text))
+        return Attempt(index, "stopped", named | {PILOT_GATED["pilot_check"]} if CHECK_STOP in text else named)
     return Attempt(index, "failed", ())
 
 
-def conversation(records, path, sub):
+def conversation(records, path, sub, accounts=(), home=None):
     found = Conversation(sub)
+    forge, stopped_items = pilot_acts.Transcript(home, accounts), set()
     loads, _ = skills_loaded.loads_in(records, path)
     found.loads = [(i, skill.rsplit(":", 1)[-1]) for i, skill in loads]
     results, ran, known = results_of(records), 0, {}
     for index, record in enumerate(records):
         found.message[index] = message_of(record).get("id")
         found.plugin = found.plugin or has_plugin(record)
+        if found.source == "unknown" and isinstance(record.get("entrypoint"), str):
+            found.source = SOURCES.get(record["entrypoint"], "unknown")
+        forge.feed(record)
         typed = "" if sub else typed_text(record)
         for act in asked_acts(typed):
             found.asked.setdefault(act, index)
@@ -490,6 +532,9 @@ def conversation(records, path, sub):
             attempt = attempt_at(index, block.get("id"), results)
             path = str(given.get("file_path") or "")
             acts = list(tool_acts(block.get("name"), given, known.get(path)))
+            acts += pilot_attempts(block.get("name"), given, attempt, forge, home, stopped_items)
+            if block.get("name") == "Read" and attempt.outcome == "ran" and path.replace("\\", "/").endswith(CHECK_NOTES):
+                found.loads.append((index, "building-a-check"))
             if block.get("name") == "Read":
                 known[path] = read_text(given, results.get(block.get("id"), (True, "")))
             elif block.get("name") in ("Write", "Edit") and attempt.outcome == "ran":
@@ -528,7 +573,7 @@ def read_records(path):
     return records, unread
 
 
-def scan(root, since, until, project):
+def scan(root, since, until, project, accounts=(), home=None):
     """The window's conversations, a count of what was passed over, and the first date any
     conversation read began on (None where none was read)."""
     found, seen, passed, oldest = [], set(), collections.Counter(), None
@@ -550,7 +595,7 @@ def scan(root, since, until, project):
             if not since <= began <= until:
                 continue
             passed["lines"] += unread
-            found.append(conversation(records, real, "subagents" in parts))
+            found.append(conversation(records, real, "subagents" in parts, accounts, home))
         except (OSError, skills_loaded.Unreadable):
             passed["conversations"] += 1
     return found, passed, oldest
@@ -609,7 +654,7 @@ def table(title, header, rows):
 
 def gated(skill, acts):
     """Whether the hook stops one of these acts until this skill is loaded."""
-    return any(a in GATED and skill_gate.ACTS[GATED[a]][0] == skill for a in acts)
+    return any(a in GATED and skill_gate.ACTS[GATED[a]][0] == skill or PILOT_GATED.get(a) == skill for a in acts)
 
 
 def reach_table(owners, mains, subs):
@@ -637,6 +682,23 @@ def reach_table(owners, mains, subs):
                  "gate caught: that first attempt was stopped by the gate.",
                  ("skill", "act", "kind", "did the act", "loaded before", "loaded at all", "gate caught",
                   "never loaded it, neighbour before", "lever today"), rows)
+
+
+def source_table(owners, mains, subs):
+    rows = []
+    for skill, acts, _near, _lever in owners:
+        for kind, pool in (("main", mains), ("sub", subs)):
+            for source in ("interactive", "worker", "unknown"):
+                did = [c for c in pool if c.source == source and c.first(acts) is not None]
+                if not did or acts == ("conversation",):
+                    continue
+                before = sum(c.loaded_before(skill, c.first(acts)) for c in did)
+                caught = sum(c.caught(acts, skill) for c in did)
+                rows.append((skill, "+".join(acts), kind, source, len(did), share(before, len(did)),
+                             share(caught, len(did)) if gated(skill, acts) else "-"))
+    return table("Reach by source: the same counts, split by the transcript's entrypoint. A worker is sdk-cli (the "
+                 "task runner's sessions); interactive is the desktop app or a terminal; unknown carries none.",
+                 ("skill", "act", "kind", "source", "did the act", "loaded before", "gate caught"), rows)
 
 
 def request_table(owners, mains):
@@ -668,7 +730,7 @@ def dispatch_table(owners, conversations, subs):
 def report(args):
     owners = owners_with(args.local)
     root = skills_loaded.projects_dir()
-    conversations, passed, oldest = scan(root, args.since, args.until, args.project)
+    conversations, passed, oldest = scan(root, args.since, args.until, args.project, args.accounts, args.home)
     if args.plugin_only:
         conversations = [c for c in conversations if c.plugin]
     if not conversations:
@@ -687,7 +749,8 @@ def report(args):
         read += (" WARNING: the window begins before it. The store drops old transcripts, so the table counts only what "
                  "survived of %s to %s; do not compare it with a window the store still holds whole." % (args.since, oldest))
     legend = "Acts, as each is detected\n" + "\n".join("  %-18s %s" % pair for pair in ACTS.items())
-    return "\n\n".join([title + "\n" + read, reach_table(owners, mains, subs), request_table(owners, mains),
+    return "\n\n".join([title + "\n" + read, reach_table(owners, mains, subs), source_table(owners, mains, subs),
+                        request_table(owners, mains),
                         dispatch_table(owners, conversations, subs), legend])
 
 
@@ -705,9 +768,13 @@ def main(argv):
     parser.add_argument("--plugin-only", action="store_true", help="keep conversations the plugin was present in")
     parser.add_argument("--project", help="keep project folders whose name holds this")
     parser.add_argument("--local", help="a JSON table of rows and neighbours to add")
+    parser.add_argument("--accounts", default="", help="the logins the poster is signed in as, comma-separated: "
+                        "an item one of them opened is the poster's own")
+    parser.add_argument("--home", help="OWNER/REPO that a bare item number means")
     args = parser.parse_args(argv)
     today = datetime.datetime.now(datetime.timezone.utc).date()
     try:
+        args.accounts = [a for a in args.accounts.split(",") if a]
         args.since = day(args.since or (today - datetime.timedelta(days=30)).isoformat())
         args.until = day(args.until or today.isoformat())
         if args.until < args.since:
