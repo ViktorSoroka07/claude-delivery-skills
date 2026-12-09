@@ -4919,6 +4919,11 @@ check "pilot lookup: by one call" 1 "$(( $(pa_calls 'auth status') - status ))"
 out=$(gate_on Bash pf2 '' "$WORK/t-none.jsonl" 'gh issue comment 17 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pf2)
 contains "pilot lookup: a later item is stopped too" "$out" "$DENY"
 check "pilot lookup: and the kept logins were used, not fetched again" 1 "$(( $(pa_calls 'auth status') - status ))"
+pa_open octo/widgets 21 alice
+"$PY" -c 'import os, sys, time; old = time.time() - 700; os.utime(sys.argv[1], (old, old))' "$GSTATE/delivery-skills-gate/logins"
+out=$(gate_on Bash pf4 '' "$WORK/t-none.jsonl" 'gh issue comment 21 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pf4)
+contains "pilot lookup: logins kept longer than ten minutes are not trusted, the item is still stopped" "$out" "$DENY"
+check "pilot lookup: and the forge was asked who the poster is again" 2 "$(( $(pa_calls 'auth status') - status ))"
 pa_open octo/widgets 18 alice
 out=$(gate_on Bash pf3 '' "$WORK/t-none.jsonl" 'gh issue comment 18 --repo ghe.example.com/octo/widgets --body "The lockfile is stale on main."' toolu_pf3)
 contains "pilot lookup: an item on another host is stopped" "$out" "$DENY"
