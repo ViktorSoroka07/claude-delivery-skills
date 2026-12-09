@@ -340,6 +340,8 @@ def by_source(store):
            done, [by(done, COMMITS, "main", s) for s in ("worker", "interactive", "unknown")],
            [["1", "0 (0%)", "0 (0%)"], ["2", "1 (50%)", "0 (0%)"], ["1", "0 (0%)", "0 (0%)"]])
     expect("a subagent carries its own entrypoint", done, by(done, COMMITS, "sub", "worker"), ["1", "0 (0%)", "0 (0%)"])
+    header("the source table says what a worker is without naming the tool that runs them", done,
+           "A worker is sdk-cli (a headless runner's sessions)")
 
 
 def shell_text(store):

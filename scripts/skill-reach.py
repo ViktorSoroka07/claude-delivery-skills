@@ -265,7 +265,7 @@ GATED = {"commit": "commit", "pr_create": "pr", "memory_write": "memory", "dispa
 PILOT_GATED = {"pilot_comment": "verifying-before-sending", "pilot_check": "building-a-check"}
 CHECK_STOP = "first edit of a test, fixture, probe or grader file"
 CHECK_NOTES = "implementation-gates/references/building-a-check.md"
-# where a session ran, by the transcript's entrypoint: the task runner's workers are sdk-cli
+# where a session ran, by the transcript's entrypoint: a headless runner's sessions (sdk-cli) are workers
 SOURCES = {"sdk-cli": "worker", "claude-desktop": "interactive", "cli": "interactive"}
 
 # outcome: "ran", "failed" (an error of the call's own) or "stopped" (a gate); skills: the gate's, if stopped
@@ -697,8 +697,8 @@ def source_table(owners, mains, subs):
                 caught = sum(c.caught(acts, skill) for c in did)
                 rows.append((skill, "+".join(acts), kind, source, len(did), share(before, len(did)),
                              share(caught, len(did)) if gated(skill, acts) else "-"))
-    return table("Reach by source: the same counts, split by the transcript's entrypoint. A worker is sdk-cli (the "
-                 "task runner's sessions); interactive is the desktop app or a terminal; unknown carries none.",
+    return table("Reach by source: the same counts, split by the transcript's entrypoint. A worker is sdk-cli (a "
+                 "headless runner's sessions); interactive is the desktop app or a terminal; unknown carries none.",
                  ("skill", "act", "kind", "source", "did the act", "loaded before", "gate caught"), rows)
 
 
