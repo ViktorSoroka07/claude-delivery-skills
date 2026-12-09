@@ -112,7 +112,7 @@ ACTS = {
                        "filing an issue, posting a body to a comments, reviews or replies endpoint with gh api, "
                        "or writing a work item's discussion",
     "pilot_comment": "a gh command posting prose on an item someone else opened: a comment, a review, a closing "
-                     "comment, a reply on a thread, a new issue in another repository. Who opened the item is read "
+                     "comment, a reply on a thread, a new issue in a repository others own. Who opened the item is read "
                      "from the conversation's own records (it created the item, or a result shows the opener "
                      "against --accounts), and an attempt the gate stopped counts without that",
     "pilot_check": "the first edit of a test, fixture, probe or grader file: a Write or Edit of its path, or a "
