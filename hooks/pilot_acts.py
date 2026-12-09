@@ -434,7 +434,9 @@ class Transcript:
                 if GLUED_REPO.search(raw):
                     continue
                 words = words_of(raw[view.end():], stripped[view.end():])
-                flags, rest = parse_flags(words or [], VIEW_FLAGS)
+                if words is None:
+                    continue
+                flags, rest = parse_flags(words, VIEW_FLAGS)
                 _, repo = repo_of(flags.get("repo"))
                 _, named, number, _ = item_of(rest[0] if rest and view.group(1) == "view" else None)
                 self.read(text, self.key(named or repo), number, named or repo, here)

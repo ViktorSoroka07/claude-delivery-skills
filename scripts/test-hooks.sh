@@ -4466,6 +4466,16 @@ elif mode == "where":
          "gh issue list -Relsewhere/gadgets --json number,author", many, {}),
         ("undecided", "a view whose repository is glued to -R",
          "gh issue view 9 -Relsewhere/gadgets --json author", one, {}),
+        ("undecided", "a listing of another repository whose quoting cannot be read",
+         "gh issue list -R elsewhere/gadgets --json number,author --jq $'.[] | select(.title != \\'x\\')'", many, {}),
+        ("undecided", "a view of another repository whose quoting cannot be read",
+         "gh issue view 9 -R elsewhere/gadgets --json author --jq $'.author | select(.login != \\'x\\')'", one, {}),
+        ("undecided", "a listing of another repository continued over a line",
+         "gh issue list -R elsewhere/gadgets \\\n --json number,author", many, {}),
+        ("undecided", "a view of another repository continued over a line",
+         "gh issue view 9 -R elsewhere/gadgets \\\n --json author", one, {}),
+        ("in", "a listing with the same quoting as plain words still shows the opener",
+         "gh issue list --json number,author --jq '.[] | select(.title != \"x\")'", many, {}),
     ]:
         got = ruled(command, answer, **kw)
         report(got[0] == want, label, got)
