@@ -25,7 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pilot_acts import HOST, Transcript, as_bot  # noqa: E402
-from shell_text import C_ANCHOR, CD_ANCHOR  # noqa: E402
+from shell_text import moves_folder  # noqa: E402
 
 LIMIT = 3.0
 LOGINS_KEPT = 600
@@ -34,6 +34,8 @@ REPO_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?")
 TOKEN = re.compile(r"[\w.-]+")
 TYPE = re.compile(r"[A-Za-z]+")
+REMOTE_URL = re.compile(r"(?m)^remote\.(.+)\.url=(.*)$")
+RESOLVED = re.compile(r"(?m)^remote\..+\.gh-resolved=")
 ORIGIN = re.compile(r"^(?:(?:https?|ssh|git)://)?(?:[^@/\s]+@)?([^/:\s]+)[:/](?:\d+/)?([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
 
 
@@ -108,12 +110,17 @@ def signed_in(state, deadline, env):
 
 
 def home_of(cwd, command, deadline, env):
-    """OWNER/REPO the working folder's origin names, None where the command moves to another folder
-    first, the folder is none, or the origin is not on the default host."""
-    if not cwd or not os.path.isdir(cwd) or CD_ANCHOR.search(command) or C_ANCHOR.search(command):
+    """OWNER/REPO the working folder's origin names where gh's own choice of repository cannot differ,
+    else None: the command moves no folder, nothing names a repository for gh (GH_REPO in the line or the
+    hook's environment), origin is the only remote with no default gh resolved, and it is on the default host."""
+    if (not cwd or not os.path.isdir(cwd) or moves_folder(command) or "GH_REPO" in command
+            or (env or os.environ).get("GH_REPO")):
         return None
-    url = run(["git", "-C", cwd, "config", "--get", "remote.origin.url"], deadline, env)
-    found = ORIGIN.match((url or "").strip())
+    config = run(["git", "-C", cwd, "config", "--list"], deadline, env)
+    remotes = {m.group(1): m.group(2) for m in REMOTE_URL.finditer(config or "")}
+    if set(remotes) != {"origin"} or RESOLVED.search(config):
+        return None
+    found = ORIGIN.match(remotes["origin"].strip())
     if not found or found.group(1).lower() != HOST or not REPO_NAME.fullmatch("%s/%s" % found.group(2, 3)):
         return None
     return "%s/%s" % found.group(2, 3)

@@ -4940,6 +4940,36 @@ contains "pilot lookup: a bare number is the repository the working folder's ori
 out=$(gate_payload Bash pe2 '' "$WORK/t-none.jsonl" "cd /elsewhere && $PA_BARE" toolu_pe2 | "$PY" -c 'import json, sys
 p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
 empty "pilot lookup: a command that changes folder first has no known repository, so it passes" "$out"
+pa_home_call() { # $1 = session, $2 = command, then NAME=value pairs for the hook's environment; runs in the checkout
+  _id=$1 _cmd=$2
+  shift 2
+  gate_payload Bash "$_id" '' "$WORK/t-none.jsonl" "$_cmd" "toolu_$_id" | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH" "$@"
+}
+out=$(pa_home_call pe20 "$PA_BARE")
+contains "pilot lookup: the same bare comment from the checkout is stopped, the control for the rows that follow" "$out" "$DENY"
+out=$(pa_home_call pe21 "(cd /elsewhere && $PA_BARE)")
+empty "pilot lookup: a comment in a subshell that changes folder has no known repository" "$out"
+out=$(pa_home_call pe22 "pushd /elsewhere >/dev/null; $PA_BARE")
+empty "pilot lookup: a comment after pushd has no known repository" "$out"
+out=$(pa_home_call pe23 "$PA_BARE; cd /elsewhere")
+empty "pilot lookup: a folder change after the comment is no different, it is none at any position" "$out"
+out=$(pa_home_call pe24 "if true; then cd /elsewhere; $PA_BARE; fi")
+empty "pilot lookup: a folder change behind a condition has no known repository" "$out"
+out=$(pa_home_call pe25 "export GH_REPO=elsewhere/gadgets; $PA_BARE")
+empty "pilot lookup: a repository the command exports for gh has no known repository" "$out"
+out=$(pa_home_call pe26 "$PA_BARE" GH_REPO=elsewhere/gadgets)
+empty "pilot lookup: a repository in the hook's own environment has no known repository" "$out"
+git -C "$WORK/pilot-home" remote add upstream https://github.com/octo/widgets-parent.git
+out=$(pa_home_call pe27 "$PA_BARE")
+empty "pilot lookup: a checkout with a second remote has no known repository, gh may resolve the other" "$out"
+git -C "$WORK/pilot-home" remote remove upstream
+git -C "$WORK/pilot-home" config remote.origin.gh-resolved base
+out=$(pa_home_call pe28 "$PA_BARE")
+empty "pilot lookup: a checkout whose default repository gh resolved has no known repository" "$out"
+git -C "$WORK/pilot-home" config --unset remote.origin.gh-resolved
+out=$(pa_home_call pe29 "$PA_BARE")
+contains "pilot lookup: and with those undone the checkout's repository is known again" "$out" "$DENY"
 out=$(gate_payload Bash pe3 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe3 | "$PY" -c 'import json, sys
 p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
 empty "pilot lookup: a working folder with no origin has no known repository, so it passes" "$out"
