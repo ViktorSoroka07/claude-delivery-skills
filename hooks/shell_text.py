@@ -423,11 +423,13 @@ def segments(command):
         start = end + 1
 
 
-FOLDER_MOVE = re.compile(r"(?<![\w./-])(?:cd|pushd|popd)(?=\s|$)|\s-C(?=\s|$)")
+FOLDER_MOVE = re.compile(r"(?<![\w./-])(?:cd|pushd|popd)(?=[\s;]|$)|\s-C(?=\s|$)|\s--chdir(?=[\s=]|$)"
+                         r"|(?<![\w./-])GIT_(?:DIR|WORK_TREE)=")
 
 
 def moves_folder(command):
     """Whether any command of the line may run somewhere other than where the line starts: a `cd`,
-    `pushd` or `popd` at any position (in a subshell, a group or after a condition too), or a `-C`
-    option, outside quotes and heredoc bodies."""
+    `pushd` or `popd` at any position (in a subshell, a group or after a condition too), a `-C` or
+    `--chdir` option, or a `GIT_DIR=` or `GIT_WORK_TREE=` assignment, outside quotes and heredoc
+    bodies."""
     return bool(FOLDER_MOVE.search(blank(command)[1]))

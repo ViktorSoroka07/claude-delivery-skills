@@ -4422,6 +4422,14 @@ elif mode == "where":
          "if true; then cd ../other; gh issue view 9 --json author; fi", one, {}),
         ("undecided", "a view run from another folder by an option",
          "env -C ../other gh issue view 9 --json author", one, {}),
+        ("undecided", "a view run from another folder by env's long option",
+         "env --chdir=../other gh issue view 9 --json author", one, {}),
+        ("undecided", "a view whose repository git takes from GIT_DIR",
+         "GIT_DIR=../other/.git gh issue view 9 --json author", one, {}),
+        ("undecided", "a view whose work tree git takes from GIT_WORK_TREE",
+         "export GIT_WORK_TREE=../other; gh issue view 9 --json author", one, {}),
+        ("undecided", "a view after a cd that goes home, ended by a semicolon",
+         "cd; gh issue view 9 --json author", one, {}),
         ("in", "a view that names its repository after a cd still shows the opener",
          "cd ../other && gh issue view 9 --repo octo/widgets --json author", one, {}),
         ("in", "a view by URL after a cd still shows the opener",
@@ -5001,6 +5009,14 @@ out=$(pa_home_call pe23 "$PA_BARE; cd /elsewhere")
 empty "pilot lookup: a folder change after the comment is no different, it is none at any position" "$out"
 out=$(pa_home_call pe24 "if true; then cd /elsewhere; $PA_BARE; fi")
 empty "pilot lookup: a folder change behind a condition has no known repository" "$out"
+out=$(pa_home_call pe30 "env --chdir=/elsewhere $PA_BARE")
+empty "pilot lookup: a comment run from another folder by env's long option has no known repository" "$out"
+out=$(pa_home_call pe31 "GIT_DIR=/elsewhere/.git $PA_BARE")
+empty "pilot lookup: a comment whose repository git takes from GIT_DIR has no known repository" "$out"
+out=$(pa_home_call pe32 "export GIT_WORK_TREE=/elsewhere; $PA_BARE")
+empty "pilot lookup: a comment whose work tree git takes from GIT_WORK_TREE has no known repository" "$out"
+out=$(pa_home_call pe33 "cd; $PA_BARE")
+empty "pilot lookup: a comment after a cd ended by a semicolon has no known repository" "$out"
 out=$(pa_home_call pe25 "export GH_REPO=elsewhere/gadgets; $PA_BARE")
 empty "pilot lookup: a repository the command exports for gh has no known repository" "$out"
 out=$(pa_home_call pe26 "$PA_BARE" GH_REPO=elsewhere/gadgets)
