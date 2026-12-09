@@ -4601,6 +4601,7 @@ out @@ the same by a URL ending in a slash @@ gh issue create -R https://github.
 out @@ the same by --repo= and a URL in another case @@ gh issue create --repo=https://GitHub.com/Poster-A/notes -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ the same on another host @@ gh issue create -R https://ghe.example.com/poster-a/notes -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ the working repository named by its URL @@ gh issue create -R https://github.com/octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the working repository named by a URL ending in .git @@ gh issue create -R https://github.com/octo/widgets.git -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ a new issue in the working repository @@ gh issue create --title "Cache ignores the locale" --body "The key has no locale part."
 out @@ a new issue in a repository one of the poster's logins owns, whatever its case @@ gh issue create -R Poster-B/notes -t "Cache ignores the locale" -b "The key has no locale part."
 none @@ an approval with no body @@ gh pr review 1 --approve
@@ -4622,6 +4623,7 @@ none @@ another tool's comment subcommand @@ glab mr note 1 --message "The lockf
 none @@ a work tracker's discussion field @@ az boards work-item update --id 5 --discussion "The lockfile is stale."
 none @@ a new issue in another repository, opened in the browser @@ gh issue create --repo elsewhere/gadgets --web
 none @@ a GraphQL query that reads @@ gh api graphql -f query='query { viewer { login } }'
+undecided @@ a new issue in a repository held in a variable @@ gh issue create -R $REPO -t "Cache ignores the locale" -b "The key has no locale part."
 undecided @@ an item number the listing lacks @@ gh issue comment 5 --body "The lockfile is stale on main."
 undecided @@ a number in a shell variable @@ gh issue comment $N --body "The lockfile is stale on main."
 undecided @@ a number in braces @@ gh pr comment ${ITEM} -b "The lockfile is stale on main."
@@ -5012,6 +5014,10 @@ pa_open octo/widgets 18 alice
 out=$(gate_on Bash pf3 '' "$WORK/t-none.jsonl" 'gh issue comment 18 --repo ghe.example.com/octo/widgets --body "The lockfile is stale on main."' toolu_pf3)
 contains "pilot lookup: an item on another host is stopped" "$out" "$DENY"
 check "pilot lookup: and the forge's tool was told the host" 1 "$(pa_calls 'api --hostname ghe.example.com repos/octo/widgets/issues/18')"
+pa_open octo/widgets 22 alice
+out=$(gate_on Bash pf5 '' "$WORK/t-none.jsonl" 'gh issue comment 22 --repo https://ghe.example.com/octo/widgets --body "The lockfile is stale on main."' toolu_pf5)
+contains "pilot lookup: an item in a repository named by its URL on another host is stopped" "$out" "$DENY"
+check "pilot lookup: and the forge's tool was told the URL's host" 1 "$(pa_calls 'api --hostname ghe.example.com repos/octo/widgets/issues/22')"
 out=$(gate_on Bash pc10 '' "$WORK/t-none.jsonl" 'gh issue comment 7 --repo "-Xfoo/bar" --body "The lockfile is stale on main."' toolu_pc10)
 empty "pilot lookup: a repository that is no repository is not asked" "$out"
 out=$(gate_on Bash pc11 '' "$WORK/t-none.jsonl" 'gh issue comment 7 --repo "octo/widgets --jq x" --body "The lockfile is stale on main."' toolu_pc11)
