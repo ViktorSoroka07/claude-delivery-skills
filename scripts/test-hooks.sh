@@ -4797,6 +4797,19 @@ fi
 exit 1
 EOF
 chmod +x "$PA/shim/gh"
+cat > "$PA/shim/ssh" <<EOF
+#!/bin/sh
+echo "\$*" >> "$PA/ssh.log"
+mode=\$(cat "$PA/ssh-mode" 2>/dev/null)
+[ "\$mode" = fail ] && exit 255
+if [ "\$mode" = hang ]; then echo \$\$ > "$PA/ssh-hung.pid"; sleep 30; exit 0; fi
+[ "\$1" = "-G" ] || exit 1
+name=\$(grep "^\$2 " "$PA/ssh-hosts" 2>/dev/null | head -1 | cut -d' ' -f2)
+printf 'user git\nhostname %s\nport 22\n' "\${name:-\$2}"
+EOF
+chmod +x "$PA/shim/ssh"
+: > "$PA/ssh.log"
+printf 'acme-alias github.com\nghe-alias ghe.example.com\n' > "$PA/ssh-hosts"
 pa_open() { # $1 = repo, $2 = item, $3 = login that opened it, $4 = token that may read it ('' = any), $5 = its type
   printf 'repos/%s/issues/%s %s %s %s\n' "$1" "$2" "$3" "${4:-}" "${5:-User}" >> "$PA/openers"
 }
@@ -5061,6 +5074,46 @@ git -C "$WORK/pilot-home" remote set-url origin https://ghe.example.com/octo/wid
 out=$(gate_payload Bash pe6 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe6 | "$PY" -c 'import json, sys
 p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
 empty "pilot lookup: an origin on another host has no known repository, so it passes" "$out"
+: > "$PA/ssh.log"
+git -C "$WORK/pilot-home" remote set-url origin git@acme-alias:octo/widgets.git
+out=$(pa_home_call pe40 "$PA_BARE")
+contains "pilot lookup: an origin on a host alias that ssh resolves to github.com is the working repository" "$out" "$DENY"
+check "pilot lookup: and ssh was asked for the alias alone, by its configuration" "-G acme-alias" "$(cat "$PA/ssh.log")"
+git -C "$WORK/pilot-home" remote set-url origin git@ghe-alias:octo/widgets.git
+out=$(pa_home_call pe41 "$PA_BARE")
+empty "pilot lookup: an alias that ssh resolves to another host has no known repository" "$out"
+git -C "$WORK/pilot-home" remote set-url origin ssh://git@acme-alias/octo/widgets.git
+out=$(pa_home_call pe42 "$PA_BARE")
+contains "pilot lookup: the alias in an ssh URL is resolved as well" "$out" "$DENY"
+git -C "$WORK/pilot-home" remote set-url origin https://acme-alias/octo/widgets.git
+: > "$PA/ssh.log"
+out=$(pa_home_call pe43 "$PA_BARE")
+empty "pilot lookup: an address over https is not an alias, whatever ssh would say of its host" "$out"
+empty "pilot lookup: and ssh was not asked about it" "$(cat "$PA/ssh.log")"
+git -C "$WORK/pilot-home" remote set-url origin git@acme-alias:octo/widgets.git
+echo fail > "$PA/ssh-mode"
+out=$(pa_home_call pe44 "$PA_BARE")
+empty "pilot lookup: an ssh that fails leaves the working repository unknown" "$out"
+echo hang > "$PA/ssh-mode"
+started=$(date +%s)
+out=$(pa_home_call pe45 "$PA_BARE")
+took=$(( $(date +%s) - started ))
+empty "pilot lookup: an ssh that hangs leaves the working repository unknown" "$out"
+if [ "$took" -le 5 ]; then echo "PASS: pilot lookup: and it cost no more than the gate's own limit"; else echo "FAIL: pilot lookup: the hanging ssh took $took s"; fails=$((fails+1)); fi
+rm -f "$PA/ssh-mode"
+if kill -0 "$(cat "$PA/ssh-hung.pid")" 2>/dev/null; then echo "FAIL: pilot lookup: an ssh that hangs is left running"; fails=$((fails+1)); else echo "PASS: pilot lookup: an ssh that hangs is killed, not left running"; fi
+mkdir -p "$PA/nossh"
+ln -sf "$PA/shim/gh" "$PA/nossh/gh"
+ln -sf "$(command -v git)" "$PA/nossh/git"
+out=$(pa_home_call pe46 "$PA_BARE" PATH="$PA/nossh")
+empty "pilot lookup: no ssh on the path leaves the working repository unknown" "$out"
+git -C "$WORK/pilot-home" remote set-url origin https://github.com/octo/widgets.git
+: > "$PA/ssh.log"
+out=$(pa_home_call pe48 "$PA_BARE")
+contains "pilot lookup: an origin on github.com is the working repository without asking ssh" "$out" "$DENY"
+empty "pilot lookup: and ssh was not run for it" "$(cat "$PA/ssh.log")"
+out=$(pa_home_call pe49 "$PA_BARE" PATH="$PA/nossh")
+contains "pilot lookup: the path without ssh still serves an origin on github.com, the control for the row above" "$out" "$DENY"
 git -C "$WORK/pilot-home" remote set-url origin https://github.com/octo/widgets.git
 out=$(gate_payload Bash pe4 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe4 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
 empty "pilot lookup: a payload with no working folder passes" "$out"

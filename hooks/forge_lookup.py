@@ -109,10 +109,20 @@ def signed_in(state, deadline, env):
     return logins
 
 
+def ssh_host(alias, deadline, env):
+    """The host an ssh address's name stands for in the ssh configuration, lowercase, None where ssh cannot
+    say. `ssh -G` prints the resolved configuration and opens no connection."""
+    if not HOST_NAME.fullmatch(alias):
+        return None
+    found = re.search(r"(?m)^hostname (\S+)$", run(["ssh", "-G", alias], deadline, env) or "")
+    return found.group(1).lower() if found else None
+
+
 def home_of(cwd, command, deadline, env):
     """OWNER/REPO the working folder's origin names where gh's own choice of repository cannot differ,
     else None: the command moves no folder, nothing names a repository for gh (GH_REPO in the line or the
-    hook's environment), origin is the only remote with no default gh resolved, and it is on the default host."""
+    hook's environment), origin is the only remote with no default gh resolved, and it is on the default host,
+    or reaches it through an ssh alias."""
     if (not cwd or not os.path.isdir(cwd) or moves_folder(command) or "GH_REPO" in command
             or (env or os.environ).get("GH_REPO")):
         return None
@@ -120,8 +130,12 @@ def home_of(cwd, command, deadline, env):
     remotes = {m.group(1): m.group(2) for m in REMOTE_URL.finditer(config or "")}
     if set(remotes) != {"origin"} or RESOLVED.search(config):
         return None
-    found = ORIGIN.match(remotes["origin"].strip())
-    if not found or found.group(1).lower() != HOST or not REPO_NAME.fullmatch("%s/%s" % found.group(2, 3)):
+    url = remotes["origin"].strip()
+    found = ORIGIN.match(url)
+    if not found or not REPO_NAME.fullmatch("%s/%s" % found.group(2, 3)):
+        return None
+    host = found.group(1).lower()
+    if host != HOST and (url.lower().startswith(("http://", "https://")) or ssh_host(host, deadline, env) != HOST):
         return None
     return "%s/%s" % found.group(2, 3)
 
