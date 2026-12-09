@@ -4375,6 +4375,16 @@ elif mode == "evidence":
     report(ruled(viewed, bare) == ("in", "b"), "a number with no repository is the working repository's", ruled(viewed, bare))
     report(ruled(viewed, bare, home=None)[0] == "undecided", "no working repository and no repository named is not decided",
            ruled(viewed, bare, home=None))
+    gql = [call("t3", "gh pr view 9 --repo octo/widgets --json author"),
+           result("t3", '{"author": {"login": "dependabot", "__typename": "Bot"}}')]
+    report(ruled(gql, say) == ("out", "b"), "a GraphQL author typed Bot is nobody's, whatever its login", ruled(gql, say))
+    gqluser = [call("t3", "gh pr view 9 --repo octo/widgets --json author"),
+               result("t3", '{"author": {"login": "alice", "__typename": "User"}}')]
+    report(ruled(gqluser, say) == ("in", "b"), "a GraphQL author typed User is a person's", ruled(gqluser, say))
+    searched = [call("t3", "gh issue list --search https://github.com/elsewhere/gadgets/issues/9 --json number,author"),
+                result("t3", '[{"number": 9, "author": {"login": "alice"}}]')]
+    other = 'gh issue comment 9 --repo elsewhere/gadgets --body "The export drops the last row."'
+    report(ruled(searched, other)[0] == "undecided", "a listing's search text names no repository", ruled(searched, other))
     first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\tdependabot\n")]
     report(ruled(first, say)[0] == "undecided", "a plain author line of a bot's item settles nothing", ruled(first, say))
 elif mode == "where":
@@ -4428,6 +4438,26 @@ elif mode == "where":
          "gh search issues cache --repo octo/widgets --json number,author", many, {}),
         ("undecided", "search results of a search run where the comment is made show nothing",
          "gh search prs --owner octo --json number,author", many, {}),
+        ("in", "a pull request listing run where the comment is made shows the opener",
+         "gh pr list --json number,author", many, {}),
+        ("undecided", "a view whose repository gh takes from GH_REPO in the line",
+         "GH_REPO=elsewhere/gadgets gh issue view 9 --json author", one, {}),
+        ("undecided", "a view after GH_REPO is exported in an earlier command of the line",
+         "export GH_REPO=elsewhere/gadgets; gh issue view 9 --json author", one, {}),
+        ("undecided", "a listing whose repository gh takes from GH_REPO",
+         "env GH_REPO=elsewhere/gadgets gh issue list --json number,author", many, {}),
+        ("undecided", "a REST listing of another repository's issues",
+         "gh api repos/elsewhere/gadgets/issues", many, {}),
+        ("undecided", "a REST search across repositories",
+         "gh api 'search/issues?q=cache'", '{"items": [{"number": 9, "user": {"login": "alice"}}]}', {}),
+        ("undecided", "a GraphQL query naming another repository",
+         "gh api graphql -f query='query { repository(owner: \"elsewhere\", name: \"gadgets\") "
+         "{ issue(number: 9) { number author { login } } } }'",
+         '{"data": {"repository": {"issue": {"number": 9, "author": {"login": "alice"}}}}}', {}),
+        ("undecided", "a listing whose repository is glued to -R",
+         "gh issue list -Relsewhere/gadgets --json number,author", many, {}),
+        ("undecided", "a view whose repository is glued to -R",
+         "gh issue view 9 -Relsewhere/gadgets --json author", one, {}),
     ]:
         got = ruled(command, answer, **kw)
         report(got[0] == want, label, got)

@@ -334,9 +334,9 @@ def comment_firings(command, forge):
 # ---- what a conversation's own transcript shows: rules a and b ---------------------------------------
 
 CREATED = re.compile(r"https?://[^/\s]+/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)")
-SEARCH = re.compile(r"(?<![\w./-])gh\s+search(?=\s|$)")
 ANYWHERE = object()
-VIEW = re.compile(r"(?<![\w./-])gh\s+(?:pr|issue)\s+view(?=\s|$)")
+VIEW = re.compile(r"(?<![\w./-])gh\s+(?:pr|issue)\s+(view|list)(?=\s|$)")
+GLUED_REPO = re.compile(r"\s-R(?=[^\s=])")
 API_ITEM = re.compile(r"(?<![\w./-])gh\s+api\b[^\n;|&]*?(?:repos/([^/\s]+/[^/\s]+)/)?(?:issues|pulls)/(\d+)(?=\s|$|\?)")
 LOGIN_KEYS = ("author", "user", "createdBy")
 VIEW_FLAGS = {"-R": "repo", "--repo": "repo", "-q": "jq", "--jq": "jq", "--json": "json", "-t": "template",
@@ -351,11 +351,13 @@ def text_of(content):
 
 def login_in(obj):
     """The login of the object's author, spelled as a bot's where the record says it is one: GraphQL's
-    `is_bot` and REST's `type: Bot`, the only places a bot named like a person shows."""
+    `is_bot`, raw GraphQL's `__typename: Bot` and REST's `type: Bot`, the only places a bot named like a
+    person shows."""
     for key in LOGIN_KEYS:
         who = obj.get(key)
         if isinstance(who, dict) and isinstance(who.get("login"), str):
-            return as_bot(who["login"]) if who.get("is_bot") is True or who.get("type") == "Bot" else who["login"]
+            bot = who.get("is_bot") is True or "Bot" in (who.get("type"), who.get("__typename"))
+            return as_bot(who["login"]) if bot else who["login"]
     return None
 
 
@@ -410,24 +412,26 @@ class Transcript:
 
     def learn(self, command, text, cwd=None):
         here = None if moves_folder(command) or not isinstance(cwd, str) or not cwd else cwd
+        repo_set = "GH_REPO" in command
         for _, _, raw, stripped in segments(command):
             if re.search(r"(?<![\w./-])gh\s+(?:pr|issue)\s+create(?=\s|$)", stripped):
                 for repo, number in CREATED.findall(text):
                     self.created.add((self.key(repo), int(number)))
+            if repo_set:
+                continue
             view = VIEW.search(stripped)
             if view:
+                if GLUED_REPO.search(raw):
+                    continue
                 words = words_of(raw[view.end():], stripped[view.end():])
                 flags, rest = parse_flags(words or [], VIEW_FLAGS)
                 _, repo = repo_of(flags.get("repo"))
-                _, named, number, _ = item_of(rest[0] if rest else None)
+                _, named, number, _ = item_of(rest[0] if rest and view.group(1) == "view" else None)
                 self.read(text, self.key(named or repo), number, named or repo, here)
                 continue
             api = API_ITEM.search(stripped)
             if api:
                 self.read(text, self.key(api.group(1)), int(api.group(2)), api.group(1), here)
-            elif "gh" in stripped and not SEARCH.search(stripped):
-                repo = re.search(r"(?:--repo|-R)[ =](\S+)", raw)
-                self.read(text, self.key(repo.group(1) if repo else None), None, repo and repo.group(1), here)
 
     def read(self, text, repo, number, named, here):
         """Keep the openers a result shows. A command that names its repository shows them for it
