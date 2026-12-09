@@ -4549,6 +4549,8 @@ in @@ a URL in place of a number @@ gh issue comment https://github.com/octo/wid
 in @@ a pull request URL with a fragment @@ gh pr comment https://github.com/octo/widgets/pull/1#issuecomment-5 -b "Rebased, please look again."
 in @@ a repository named with --repo that holds a colleague's item @@ gh issue comment 6 --repo elsewhere/gadgets --body "The export drops the last row."
 in @@ a repository named with -R @@ gh issue comment 6 -R elsewhere/gadgets -b "The export drops the last row."
+in @@ a repository named by its URL that holds a colleague's item @@ gh issue comment 6 -R https://github.com/elsewhere/gadgets -b "The export drops the last row."
+in @@ a new issue in another owner's repository, named by its URL @@ gh issue create -R https://github.com/elsewhere/gadgets -t "Export drops a row" -b "The last row is missing from the CSV."
 in @@ a number after the flags @@ gh issue comment --body "The export drops the last row." --repo octo/widgets 1
 in @@ the working repository named outright @@ gh pr comment 1 -R octo/widgets -b "Rebased, please look again."
 in @@ a comment through the REST endpoint @@ gh api repos/octo/widgets/issues/1/comments -f body="The lockfile is stale on main."
@@ -4582,6 +4584,13 @@ out @@ a reply on a thread of the poster's own pull request @@ gh api repos/octo
 out @@ a new issue in the working repository named outright, which an organisation owns @@ gh issue create -R octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ the same in another case @@ gh issue create -R Octo/Widgets -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ the same by --repo with the host @@ gh issue create --repo github.com/octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ a new issue in a repository a login owns, named by its URL @@ gh issue create -R https://github.com/poster-a/notes -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same by a URL in the plain scheme @@ gh issue create -R http://github.com/poster-a/notes -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same by a URL ending in .git @@ gh issue create -R https://github.com/poster-a/notes.git -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same by a URL ending in a slash @@ gh issue create -R https://github.com/poster-a/notes/ -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same by --repo= and a URL in another case @@ gh issue create --repo=https://GitHub.com/Poster-A/notes -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same on another host @@ gh issue create -R https://ghe.example.com/poster-a/notes -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the working repository named by its URL @@ gh issue create -R https://github.com/octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ a new issue in the working repository @@ gh issue create --title "Cache ignores the locale" --body "The key has no locale part."
 out @@ a new issue in a repository one of the poster's logins owns, whatever its case @@ gh issue create -R Poster-B/notes -t "Cache ignores the locale" -b "The key has no locale part."
 none @@ an approval with no body @@ gh pr review 1 --approve

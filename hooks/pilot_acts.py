@@ -51,6 +51,7 @@ def enabled(environ):
 
 GH_CALL = re.compile(r"(?<![\w./-])gh\s+(?:(pr|issue)\s+(comment|review|close|create)|(api))(?=\s|$)")
 ITEM_URL = re.compile(r"^https?://([^/]+)/([^/]+/[^/]+)/(?:issues|pull)/(\d+)(?:[/?#].*)?$")
+REPO_URL = re.compile(r"^https?://([^/]+)/([^/]+)/([^/]+?)(?:\.git)?/?$", re.I)
 NUMBER = re.compile(r"^#?(\d+)$")
 UNREADABLE = re.compile(r"[$`{}*]")
 ASSIGNED_VALUE = re.compile(r"(?:^|&&|\|\||;|\n)\s*(?:export\s+)?[A-Za-z_]\w*=$")
@@ -153,11 +154,15 @@ def item_of(arg):
 
 
 def repo_of(value):
-    """(host, repo) from a --repo value: OWNER/REPO or HOST/OWNER/REPO; "?" where it is a variable."""
+    """(host, repo) from a --repo value: OWNER/REPO, HOST/OWNER/REPO or the repository's URL; "?" where it
+    is a variable."""
     if value is None:
         return None, None
     if UNREADABLE.search(value):
         return None, "?"
+    url = REPO_URL.match(value)
+    if url:
+        return url.group(1), "%s/%s" % url.group(2, 3)
     parts = value.split("/")
     if len(parts) == 3:
         return parts[0], "/".join(parts[1:])
