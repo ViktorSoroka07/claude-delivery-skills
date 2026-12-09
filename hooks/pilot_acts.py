@@ -6,15 +6,17 @@ One definition for the gate, the reach script and the replay, so what is
 stopped, what is counted and what a reader grades cannot drift apart. Nothing
 here runs a program or opens a network connection: who opened an item comes
 from a forge object the caller passes, which the gate backs with what the
-conversation's own transcript shows, the replay with a table, and the suite
-with invented rows. `acts_of` is the one entry behind the switch; the readers
-under it are the criterion alone and run whatever the environment says.
+conversation's own transcript shows and then the forge's tool (`forge_lookup`),
+the replay with a table, and the suite with invented rows. `acts_of` reads both
+acts behind the switch; the readers under it are the criterion alone and run
+whatever the environment says.
 
 A forge has `home` (the repository the session works in, or None),
 `accounts` (lowercase logins the poster is signed in as) and
 `opener(host, repo, number)`, which answers (login, rule) or None. A posting
 whose item the forge cannot answer for is not decided, and a call not decided
-is let through.
+is let through. The gate stops the comment act only; the first-test-edit act is
+read by the reach script and by the suite, and never stops a call.
 """
 import json
 import os

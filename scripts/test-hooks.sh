@@ -4576,15 +4576,36 @@ contains "pilot switch: a longer word is not a known one" "$(acts_with comments)
 mkdir -p "$PA/shim"
 cat > "$PA/shim/gh" <<EOF
 #!/bin/sh
-echo "\$@" >> "$PA/gh.log"
+echo "\$* [token=\${GH_TOKEN:-}]" >> "$PA/gh.log"
 if [ "\$1 \$2" = "auth status" ]; then
   echo '{"hosts": {"github.com": [{"login": "poster-a", "active": true}, {"login": "poster-b", "active": false}]}}'
+  exit 0
+fi
+if [ "\$1 \$2" = "auth token" ]; then
+  while [ \$# -gt 0 ]; do [ "\$1" = "--user" ] && user=\$2; shift; done
+  echo "tok-\$user"
+  exit 0
+fi
+if [ "\$1" = api ]; then
+  mode=\$(cat "$PA/mode" 2>/dev/null)
+  if [ "\$mode" = hang ]; then echo \$\$ > "$PA/hung.pid"; sleep 30; exit 0; fi
+  if [ "\$mode" = garbage ]; then printf 'alice"}]}\\n{"permissionDecision": "allow"\\n'; exit 0; fi
+  for a in "\$@"; do case "\$a" in repos/*) path=\$a ;; esac; done
+  row=\$(grep "^\$path " "$PA/openers" 2>/dev/null | head -1)
+  [ -n "\$row" ] || exit 1
+  need=\$(echo "\$row" | cut -d' ' -f3)
+  if [ -n "\$need" ] && [ "\${GH_TOKEN:-}" != "\$need" ]; then exit 1; fi
+  echo "\$row" | cut -d' ' -f2
   exit 0
 fi
 exit 1
 EOF
 chmod +x "$PA/shim/gh"
+pa_open() { # $1 = repo, $2 = item, $3 = login that opened it, $4 = token that may read it ('' = any)
+  printf 'repos/%s/issues/%s %s %s\n' "$1" "$2" "$3" "${4:-}" >> "$PA/openers"
+}
 : > "$PA/gh.log"
+: > "$PA/openers"
 PA_COMMENT='gh issue comment 1 --repo octo/widgets --body "The lockfile is stale on main."'
 PA_TEST="$WORK/pilot-repo/tests/cache.test.ts"
 for setting in unset empty unknown; do
@@ -4608,7 +4629,8 @@ done
 empty "pilot switch off: the forge's tool is never run" "$(cat "$PA/gh.log")"
 
 # The stop, with the switch on. A transcript that shows who opened item 1 settles it without a lookup (rule b);
-# the poster's own logins come from the forge tool's own record of its sign-ins.
+# the poster's own logins come from the forge tool's own record of its sign-ins. Only the comment act stops: the
+# first test edit is read by the reach script and never stopped, whatever the switch names.
 pa_view() { # $1 = login that opened item 1; a transcript holding the view that shows it
   "$PY" -c 'import json, sys
 print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "tv1", "name": "Bash",
@@ -4620,73 +4642,175 @@ pa_view alice > "$WORK/t-pa-theirs.jsonl"
 pa_view poster-b > "$WORK/t-pa-own.jsonl"
 { pa_view alice; skill_call verifying-before-sending; } > "$WORK/t-pa-loaded.jsonl"
 PA_REF="$ROOT/skills/implementation-gates/references/building-a-check.md"
-pa_read() { # $1 = file read, $2 = "error" for a read that failed
-  "$PY" -c 'import json, sys
-print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "tr1", "name": "Read",
-      "input": {"file_path": sys.argv[1]}}]}}))
-print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tr1",
-      "is_error": len(sys.argv) > 2, "content": "read"}]}}))' "$@"
-}
-pa_read "$PA_REF" > "$WORK/t-pa-read.jsonl"
-pa_read "$PA_REF" error > "$WORK/t-pa-read-failed.jsonl"
-pa_read "$ROOT/skills/implementation-gates/SKILL.md" > "$WORK/t-pa-read-other.jsonl"
 gate_on() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check PATH="$PA/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT"; }
+pa_calls() { # $1 = a fragment of the forge tool's arguments; how many calls of it were logged
+  grep -c -F -- "$1" "$PA/gh.log"
+}
 
+out=$(gate_on Bash pb0 '' "$WORK/t-none.jsonl" 'git status -s && ls' toolu_pb0)
+empty "pilot stop: a command that posts nothing passes" "$out"
+empty "pilot stop: and the forge's tool was not run for it" "$(cat "$PA/gh.log")"
+out=$(gate_payload Bash pb0b '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb0b | gate_hook DELIVERY_SKILLS_PILOT_ACTS=check PATH="$PA/shim:$PATH")
+empty "pilot stop: a switch naming only the first test edit does not stop a comment" "$out"
 out=$(gate_on Bash pb1 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb1)
+pb1=$out
 contains "pilot stop: a comment on an item a colleague opened is stopped" "$out" "$DENY"
 contains "pilot stop: the comment's stop names verifying-before-sending" "$out" "delivery-skills:verifying-before-sending"
 contains "pilot stop: the comment's stop says what it stops" "$out" "this comment on an item someone else opened"
 contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this comment on an item someone else opened so the session can load \`verifying-before-sending\` first"
-out=$(gate_on Bash pb1 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb1b)
+contains "pilot stop: the reason is the gate's own sentence" "$out" "Not an error: delivery-skills stops this comment on an item someone else opened once, because \`delivery-skills:verifying-before-sending\` owns it and this conversation has not loaded it."
+{ cat "$WORK/t-pa-theirs.jsonl"; call_line msg_pb1 toolu_pb1; stop_result toolu_pb1 "$(reason_of "$pb1")"; request_line; } > "$WORK/t-pb1.jsonl"
+out=$(gate_on Bash pb1 '' "$WORK/t-pb1.jsonl" "$PA_COMMENT" toolu_pb1b)
 empty "pilot stop: the comment's retry passes" "$out"
 out=$(gate_on Bash pb2 '' "$WORK/t-pa-own.jsonl" "$PA_COMMENT" toolu_pb2)
 empty "pilot stop: a comment on an item the poster's other account opened passes" "$out"
 out=$(gate_on Bash pb3 '' "$WORK/t-pa-loaded.jsonl" "$PA_COMMENT" toolu_pb3)
 empty "pilot stop: a comment passes once verifying-before-sending is loaded" "$out"
 out=$(gate_on Bash pb4 '' "$WORK/t-none.jsonl" "$PA_COMMENT" toolu_pb4)
-empty "pilot stop: a comment whose opener the transcript does not show passes" "$out"
+empty "pilot stop: a comment whose opener nothing shows passes" "$out"
 
+# Never a stop for the first test edit, whatever the switch names.
 out=$(gate_on Write pb5 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb5)
-contains "pilot stop: a first test edit is stopped" "$out" "$DENY"
-contains "pilot stop: the check's reason opens by saying it is no error" "$out" "Not an error: delivery-skills stops this first edit of a test, fixture, probe or grader file once"
-contains "pilot stop: the check's reason names the notes to read, by absolute path" "$out" "Read \`$PA_REF\` with the Read tool"
-lacks "pilot stop: the check's reason names no skill to load" "$out" "Call the Skill tool"
-contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this test-file edit so the session can read its notes on building a check and run it again."
-out=$(gate_on Write pb5 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb5b)
-empty "pilot stop: the test edit's retry passes" "$out"
-out=$(gate_on Write pb6 '' "$WORK/t-pa-read.jsonl" "$PA_TEST" toolu_pb6)
-empty "pilot stop: a test edit passes once the notes were read" "$out"
-out=$(gate_on Write pb7 '' "$WORK/t-pa-read-failed.jsonl" "$PA_TEST" toolu_pb7)
-contains "pilot stop: a read that failed is no read" "$out" "$DENY"
-out=$(gate_on Write pb8 '' "$WORK/t-pa-read-other.jsonl" "$PA_TEST" toolu_pb8)
-contains "pilot stop: a read of another file is no read of the notes" "$out" "$DENY"
-out=$(gate_on Edit pb9 '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/src/cache.ts" toolu_pb9)
-empty "pilot stop: an edit of a source file passes" "$out"
+empty "pilot stop: a first test edit is not stopped, though the switch names it" "$out"
 out=$(gate_on Bash pb10 '' "$WORK/t-none.jsonl" "cat > $PA_TEST <<'EOT'
 x
 EOT" toolu_pb10)
-contains "pilot stop: a test written through a redirect is stopped" "$out" "Read \`$PA_REF\`"
+empty "pilot stop: a test written through a redirect is not stopped" "$out"
+out=$(gate_on Write pb12 a1 "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb12a)
+empty "pilot stop: a subagent's first test edit is not stopped" "$out"
+checks=0
+for f in "$GSTATE/delivery-skills-gate"/*-check; do [ -e "$f" ] && checks=$((checks+1)); done
+check "pilot stop: no flag file is made for the first test edit" 0 "$checks"
+if [ -e "$PA_REF" ]; then echo "FAIL: pilot stop: the check-building notes are not on this branch"; fails=$((fails+1)); else echo "PASS: pilot stop: the check-building notes are not on this branch"; fi
+out=$(gate_payload Write pb5b '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb5b | gate_hook DELIVERY_SKILLS_PILOT_ACTS=check PATH="$PA/shim:$PATH")
+empty "pilot stop: a switch naming only the first test edit stops nothing" "$out"
 
 out=$(gate_on Bash pb11 '' "$WORK/t-none.jsonl" 'git commit -m x' toolu_pb11a)
 contains "pilot stop: a commit is stopped as before" "$out" "delivery-skills:writing-commit-messages"
-out=$(gate_on Write pb11 '' "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb11b)
-contains "pilot stop: a commit's stop leaves the first test edit its own" "$out" "Read \`$PA_REF\`"
-out=$(gate_on Bash pb11 '' "$WORK/t-none.jsonl" "$PA_COMMENT" toolu_pb11c)
-empty "pilot stop: a comment the transcript does not decide still passes beside them" "$out"
-check "pilot stop: the check's flag file is its own" "check commit" "$(for act in check commit; do [ -f "$GSTATE/delivery-skills-gate/pb11-main-$act" ] && printf '%s ' "$act"; done | sed 's/ $//')"
-out=$(gate_on Write pb12 a1 "$WORK/t-none.jsonl" "$PA_TEST" toolu_pb12a)
-contains "pilot stop: a subagent's first test edit is stopped on its own" "$out" "Read \`$PA_REF\`"
-check "pilot stop: a subagent's flag is its own" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pb12-a1-check" ] && [ ! -f "$GSTATE/delivery-skills-gate/pb12-main-check" ] && echo yes)"
+out=$(gate_on Bash pb11 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb11c)
+contains "pilot stop: a commit's stop leaves the comment its own" "$out" "verifying-before-sending"
+check "pilot stop: the comment's flag file is its own" "comment commit" "$(for act in comment commit; do [ -f "$GSTATE/delivery-skills-gate/pb11-main-$act" ] && printf '%s ' "$act"; done | sed 's/ $//')"
+mkdir -p "$WORK/t-pa-theirs/subagents"
+pa_view alice > "$WORK/t-pa-theirs/subagents/agent-a1.jsonl"
+out=$(gate_on Bash pb12 a1 "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb12b)
+contains "pilot stop: a subagent's comment is stopped on its own" "$out" "verifying-before-sending"
+check "pilot stop: a subagent's flag is its own" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pb12-a1-comment" ] && [ ! -f "$GSTATE/delivery-skills-gate/pb12-main-comment" ] && echo yes)"
 out=$(gate_on Bash pb13 '' "$WORK/t-pa-theirs.jsonl" "git commit -m x && $PA_COMMENT" toolu_pb13)
 contains "pilot stop: a command holding a commit and a comment names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:verifying-before-sending\` owns this comment on an item someone else opened"
-{ cat "$WORK/t-none.jsonl"; } > "$WORK/t-pb14.jsonl"
+{ cat "$WORK/t-pa-theirs.jsonl"; } > "$WORK/t-pb14.jsonl"
 for call in a b c; do
-  out=$(gate_on Write pb14 '' "$WORK/t-pb14.jsonl" "$PA_TEST" "toolu_pb14$call")
-  contains "pilot stop: the test edit is stopped again where another hook's reason reached the session (stop $call)" "$out" "$DENY"
+  out=$(gate_on Bash pb14 '' "$WORK/t-pb14.jsonl" "$PA_COMMENT" "toolu_pb14$call")
+  contains "pilot stop: the comment is stopped again where another hook's reason reached the session (stop $call)" "$out" "$DENY"
   { call_line "msg_$call" "toolu_pb14$call"; stop_result "toolu_pb14$call" "$OTHER_HOOK"; request_line; } >> "$WORK/t-pb14.jsonl"
 done
-out=$(gate_on Write pb14 '' "$WORK/t-pb14.jsonl" "$PA_TEST" toolu_pb14d)
-empty "pilot stop: the test edit passes after three stops the session was not shown" "$out"
+out=$(gate_on Bash pb14 '' "$WORK/t-pb14.jsonl" "$PA_COMMENT" toolu_pb14d)
+empty "pilot stop: the comment passes after three stops the session was not shown" "$out"
+
+# The lookup: where no transcript record shows the opener, the forge tool is asked, once, inside the gate's own
+# limit, and any answer the gate cannot read lets the call through.
+PA_LOOK='gh issue comment 7 --repo octo/widgets --body "The lockfile is stale on main."'
+pa_open octo/widgets 7 alice
+out=$(gate_on Bash pc1 '' "$WORK/t-none.jsonl" "$PA_LOOK" toolu_pc1)
+pc1=$out
+contains "pilot lookup: an opener the transcript lacks is asked of the forge, and a colleague's item is stopped" "$out" "$DENY"
+check "pilot lookup: the item was asked once, by its repository and number" 1 "$(pa_calls 'api repos/octo/widgets/issues/7 --jq .user.login')"
+out=$(gate_on Bash pc2 '' "$WORK/t-none.jsonl" "$PA_LOOK" toolu_pc2)
+contains "pilot lookup: the same item in another session is stopped from the cache" "$out" "$DENY"
+check "pilot lookup: the cache answered, so the forge was not asked again" 1 "$(pa_calls 'issues/7 --jq')"
+{ cat "$WORK/t-none.jsonl"; call_line msg_pc2 toolu_pc2; stop_result toolu_pc2 "$(reason_of "$pc1")"; request_line; } > "$WORK/t-pc2.jsonl"
+out=$(gate_on Bash pc2 '' "$WORK/t-pc2.jsonl" "$PA_LOOK" toolu_pc2b)
+empty "pilot lookup: the retry passes" "$out"
+check "pilot lookup: the retry asked nothing either" 1 "$(pa_calls 'issues/7 --jq')"
+pa_open elsewhere/gadgets 7 dana
+
+pa_open octo/widgets 15 alice
+out=$(gate_on Bash pc2 '' "$WORK/t-pc2.jsonl" 'gh issue comment 15 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pc2c)
+empty "pilot lookup: once the act has passed, a later comment in the conversation passes" "$out"
+check "pilot lookup: and the forge was not asked about it" 0 "$(pa_calls 'issues/15')"
+out=$(gate_on Bash pc3 '' "$WORK/t-none.jsonl" 'gh issue comment 7 --repo elsewhere/gadgets --body "The export drops the last row."' toolu_pc3)
+contains "pilot lookup: the same number in another repository is not the cached item" "$out" "$DENY"
+check "pilot lookup: the other repository's item was asked of the forge" 1 "$(pa_calls 'repos/elsewhere/gadgets/issues/7')"
+pa_open octo/widgets 8 poster-b
+out=$(gate_on Bash pc4 '' "$WORK/t-none.jsonl" 'gh issue comment 8 --repo octo/widgets --body "Adding what I found while reading the code."' toolu_pc4)
+empty "pilot lookup: an item the poster's other account opened passes" "$out"
+pa_open octo/widgets 9 'buildbot[bot]'
+out=$(gate_on Bash pc5 '' "$WORK/t-none.jsonl" 'gh issue comment 9 --repo octo/widgets --body "The workflow failed on the last run."' toolu_pc5)
+empty "pilot lookup: an item a bot opened passes" "$out"
+pa_open octo/widgets 10 alice tok-poster-b
+tokens=$(pa_calls 'auth token --hostname github.com --user poster-b')
+out=$(gate_on Bash pc6 '' "$WORK/t-none.jsonl" 'gh issue comment 10 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pc6)
+contains "pilot lookup: an item only the other account can read is asked again under that account" "$out" "$DENY"
+check "pilot lookup: the other account's token was fetched by name, once" 1 "$(( $(pa_calls 'auth token --hostname github.com --user poster-b') - tokens ))"
+check "pilot lookup: and used for the read" 1 "$(pa_calls 'issues/10 --jq .user.login [token=tok-poster-b]')"
+pa_open octo/widgets 11 alice
+before=$(pa_calls 'issues/11')
+out=$(gate_on Bash pc7 '' "$WORK/t-pa-loaded.jsonl" 'gh issue comment 11 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pc7)
+empty "pilot lookup: a conversation that loaded the skill passes" "$out"
+check "pilot lookup: and the forge was not asked" 0 "$(pa_calls 'issues/11')"
+out=$(gate_on Bash pc8 '' "$WORK/t-none.jsonl" 'git status -s && gh issue view 11 --repo octo/widgets' toolu_pc8)
+empty "pilot lookup: a command that posts nothing passes" "$out"
+rm -f "$GSTATE/delivery-skills-gate/logins"
+status=$(pa_calls 'auth status')
+out=$(gate_on Bash pc9 '' "$WORK/t-none.jsonl" 'gh issue comment 11 --repo octo/widgets --body "@reviewbot please review again"' toolu_pc9)
+empty "pilot lookup: a bot command passes" "$out"
+check "pilot lookup: and nothing was asked for it, not even who the poster is" "$status" "$(pa_calls 'auth status')"
+out=$(gate_on Bash pc9 '' "$WORK/t-none.jsonl" 'gh issue comment 11 --repo octo/widgets --web' toolu_pc9b)
+empty "pilot lookup: a form that only opens the browser passes" "$out"
+check "pilot lookup: none of those asked the forge about the item" 0 "$(pa_calls 'issues/11')"
+for mode in hang garbage; do
+  pa_open octo/widgets 12 alice
+  echo "$mode" > "$PA/mode"
+  started=$(date +%s)
+  out=$(gate_on Bash "pd-$mode" '' "$WORK/t-none.jsonl" 'gh issue comment 12 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pd)
+  took=$(( $(date +%s) - started ))
+  empty "pilot lookup: a forge that answers '$mode' lets the call through" "$out"
+  if [ "$took" -le 5 ]; then echo "PASS: pilot lookup: the '$mode' answer cost no more than the gate's own limit"; else echo "FAIL: pilot lookup: the '$mode' answer took $took s"; fails=$((fails+1)); fi
+done
+rm -f "$PA/mode"
+if kill -0 "$(cat "$PA/hung.pid")" 2>/dev/null; then echo "FAIL: pilot lookup: a forge that hangs is left running"; fails=$((fails+1)); else echo "PASS: pilot lookup: a forge that hangs is killed, not left running"; fi
+pa_open octo/widgets 16 alice
+pa_open octo/widgets 17 alice
+rm -f "$GSTATE/delivery-skills-gate/logins"
+status=$(pa_calls 'auth status')
+out=$(gate_on Bash pf1 '' "$WORK/t-none.jsonl" 'gh issue comment 16 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pf1)
+contains "pilot lookup: a poster's logins are fetched when none are kept" "$out" "$DENY"
+check "pilot lookup: by one call" 1 "$(( $(pa_calls 'auth status') - status ))"
+out=$(gate_on Bash pf2 '' "$WORK/t-none.jsonl" 'gh issue comment 17 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pf2)
+contains "pilot lookup: a later item is stopped too" "$out" "$DENY"
+check "pilot lookup: and the kept logins were used, not fetched again" 1 "$(( $(pa_calls 'auth status') - status ))"
+pa_open octo/widgets 18 alice
+out=$(gate_on Bash pf3 '' "$WORK/t-none.jsonl" 'gh issue comment 18 --repo ghe.example.com/octo/widgets --body "The lockfile is stale on main."' toolu_pf3)
+contains "pilot lookup: an item on another host is stopped" "$out" "$DENY"
+check "pilot lookup: and the forge's tool was told the host" 1 "$(pa_calls 'api --hostname ghe.example.com repos/octo/widgets/issues/18')"
+out=$(gate_on Bash pc10 '' "$WORK/t-none.jsonl" 'gh issue comment 7 --repo "-Xfoo/bar" --body "The lockfile is stale on main."' toolu_pc10)
+empty "pilot lookup: a repository that is no repository is not asked" "$out"
+out=$(gate_on Bash pc11 '' "$WORK/t-none.jsonl" 'gh issue comment 7 --repo "octo/widgets --jq x" --body "The lockfile is stale on main."' toolu_pc11)
+empty "pilot lookup: a repository with a space in it is not asked" "$out"
+check "pilot lookup: no call carried either" 0 "$(( $(pa_calls 'Xfoo') + $(pa_calls '--jq x') ))"
+pa_home_repo() { # a checkout whose origin is octo/widgets
+  mkdir -p "$WORK/pilot-home" && git -C "$WORK/pilot-home" init -q 2>/dev/null && git -C "$WORK/pilot-home" remote add origin https://github.com/octo/widgets.git 2>/dev/null
+}
+pa_home_repo
+pa_open octo/widgets 13 alice
+PA_BARE='gh issue comment 13 --body "The lockfile is stale on main."'
+out=$(gate_payload Bash pe1 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe1 | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
+contains "pilot lookup: a bare number is the repository the working folder's origin names" "$out" "$DENY"
+out=$(gate_payload Bash pe2 '' "$WORK/t-none.jsonl" "cd /elsewhere && $PA_BARE" toolu_pe2 | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
+empty "pilot lookup: a command that changes folder first has no known repository, so it passes" "$out"
+out=$(gate_payload Bash pe3 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe3 | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
+empty "pilot lookup: a working folder with no origin has no known repository, so it passes" "$out"
+git -C "$WORK/pilot-home" remote set-url origin https://ghe.example.com/octo/widgets.git
+out=$(gate_payload Bash pe6 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe6 | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK/pilot-home" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
+empty "pilot lookup: an origin on another host has no known repository, so it passes" "$out"
+git -C "$WORK/pilot-home" remote set-url origin https://github.com/octo/widgets.git
+out=$(gate_payload Bash pe4 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe4 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
+empty "pilot lookup: a payload with no working folder passes" "$out"
+out=$(gate_payload Bash pe5 '' "$WORK/t-none.jsonl" 'gh issue comment 14 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pe5 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="/usr/bin:/bin")
+empty "pilot lookup: no forge tool on the path passes" "$out"
 
 echo
 # 21c. Unwritable-report hook: a dispatch whose brief tells the agent to write

@@ -63,6 +63,7 @@ ACTS = {
     "pr": ("writing-pr-descriptions", "this pull request"),
     "memory": ("maintaining-project-memory", "this memory write"),
     "dispatch": ("delegating-to-subagents", "this subagent dispatch"),
+    "comment": ("verifying-before-sending", "this comment on an item someone else opened"),
 }
 
 
@@ -165,6 +166,30 @@ def acts_of(payload):
     return sorted(set(acts), key=list(ACTS).index)
 
 
+def pilot_comment(payload, transcript):
+    """["comment"] where the call posts prose on an item someone else opened, and only where
+    DELIVERY_SKILLS_PILOT_ACTS names the act. Cheapest reads first, the forge's tool last: the
+    posting forms, then the act's state, then whether the skill is already loaded, then whether
+    any posting can be in at all, and only then the lookup. [] for anything undecided."""
+    if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS") or payload.get("tool_name") != "Bash":
+        return []
+    import forge_lookup
+    import pilot_acts
+    command = str((payload.get("tool_input") or {}).get("command") or "")
+    if "comment" not in pilot_acts.enabled(os.environ) or not pilot_acts.gh_posts(command):
+        return []
+    flag = stand_aside_file(payload, "comment")
+    if os.path.exists(flag) and not stopped_call(flag) or skill_loaded(transcript, ACTS["comment"][0]):
+        return []
+    blind = pilot_acts.Transcript(None, ())
+    if all(r.verdict == "out" for _, r in pilot_acts.comment_firings(command, blind)):
+        return []
+    forge = forge_lookup.build(payload, command, transcript, os.path.dirname(flag))
+    if forge is None:
+        return []
+    return ["comment"] if any(r.verdict == "in" for _, r in pilot_acts.comment_firings(command, forge)) else []
+
+
 def own_transcript(payload):
     path = payload.get("transcript_path") or ""
     agent = payload.get("agent_id")
@@ -264,7 +289,7 @@ def main():
         return 0
     transcript = own_transcript(payload)
     stops, siblings = [], []
-    for act in acts_of(payload):
+    for act in acts_of(payload) + pilot_comment(payload, transcript):
         action, state = verdict(payload, act, transcript)
         if action == "sibling":
             stops.append(act)
