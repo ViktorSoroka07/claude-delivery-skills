@@ -4811,7 +4811,7 @@ printf 'user git\nhostname %s\nport 22\n' "\${name:-\$2}"
 EOF
 chmod +x "$PA/shim/ssh"
 : > "$PA/ssh.log"
-printf 'acme-alias github.com\nghe-alias ghe.example.com\n' > "$PA/ssh-hosts"
+printf 'acme-alias github.com\nghe-alias ghe.example.com\nmixed-alias GitHub.com\n' > "$PA/ssh-hosts"
 pa_open() { # $1 = repo, $2 = item, $3 = login that opened it, $4 = token that may read it ('' = any), $5 = its type
   printf 'repos/%s/issues/%s %s %s %s\n' "$1" "$2" "$3" "${4:-}" "${5:-User}" >> "$PA/openers"
 }
@@ -5088,6 +5088,14 @@ check "pilot lookup: and ssh was asked for the alias alone, by its configuration
 git -C "$WORK/pilot-home" remote set-url origin git@ghe-alias:octo/widgets.git
 out=$(pa_home_call pe41 "$PA_BARE")
 empty "pilot lookup: an alias that ssh resolves to another host has no known repository" "$out"
+git -C "$WORK/pilot-home" remote set-url origin git@mixed-alias:octo/widgets.git
+out=$(pa_home_call pe50 "$PA_BARE")
+contains "pilot lookup: an alias whose host ssh spells in another case is github.com too" "$out" "$DENY"
+: > "$PA/ssh.log"
+git -C "$WORK/pilot-home" remote set-url origin git@-oProxyCommand=x:octo/widgets.git
+out=$(pa_home_call pe51 "$PA_BARE")
+empty "pilot lookup: an address whose host reads as an option is not handed to ssh" "$out"
+empty "pilot lookup: and ssh was not run for it" "$(cat "$PA/ssh.log")"
 git -C "$WORK/pilot-home" remote set-url origin ssh://git@acme-alias/octo/widgets.git
 out=$(pa_home_call pe42 "$PA_BARE")
 contains "pilot lookup: the alias in an ssh URL is resolved as well" "$out" "$DENY"
