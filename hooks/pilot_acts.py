@@ -24,7 +24,7 @@ import sys
 from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import HEREDOC, segments  # noqa: E402
+from shell_text import HEREDOC, blank, erased, expanded, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
 KNOWN = ("comment", "check")
@@ -51,6 +51,7 @@ GH_CALL = re.compile(r"(?<![\w./-])gh\s+(?:(pr|issue)\s+(comment|review|close|cr
 ITEM_URL = re.compile(r"^https?://([^/]+)/([^/]+/[^/]+)/(?:issues|pull)/(\d+)(?:[/?#].*)?$")
 NUMBER = re.compile(r"^#?(\d+)$")
 UNREADABLE = re.compile(r"[$`{}*]")
+ASSIGNED_VALUE = re.compile(r"(?:^|&&|\|\||;|\n)\s*(?:export\s+)?[A-Za-z_]\w*=$")
 REDIRECT_TOKEN = re.compile(r"^\d*(?:>>?|<<?<?-?)&?\d*$")
 REDIRECTED = re.compile(r"^\d*(?:>>?|<<?<?-?)")
 ENDPOINT = re.compile(
@@ -233,8 +234,12 @@ def gh_posts(command):
     """Every posting of the command, as the criterion's first clause reads it: a call that
     would put new text on a forge if it ran. A form that opens a browser or an editor, edits
     the last comment, approves with no words or only reads is none. Inside quotes, heredocs and
-    help or dry runs nothing is read. A call the quoting cannot be read for is skipped."""
+    help or dry runs nothing is read. A call the quoting cannot be read for is skipped. A word
+    naming a variable the command itself assigned before the call, `R=owner/repo; gh ... -R $R`,
+    reads as its value; a variable it never assigned stays unreadable."""
     posts, before = [], None
+    unfenced, _ = blank(command)
+    outer = erased(unfenced, (s for s in spans(unfenced) if not s[2] and not ASSIGNED_VALUE.search(unfenced, 0, s[0])))
     for begin, end, raw, stripped in segments(command):
         piped = before if command[begin - 1:begin] == "|" and begin else None
         before = (begin, end)
@@ -242,6 +247,8 @@ def gh_posts(command):
             words = words_of(raw[call.end():], stripped[call.end():])
             if words is None:
                 continue
+            at = begin + call.start()
+            words = [expanded(unfenced, outer, w, at) if "$" in w else w for w in words]
             env = {}
             for name, value in re.findall(r"\b(GH_REPO|GH_HOST)=(\S+)", raw[:call.start()]):
                 env["repo" if name == "GH_REPO" else "GH_HOST"] = "?" if UNREADABLE.search(value) else value

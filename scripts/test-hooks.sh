@@ -4402,9 +4402,16 @@ in @@ a body piped from a heredoc @@ cat <<'EOT' | gh issue comment 1 -F -\nThe 
 in @@ an own item first, then a colleague's, in one command @@ gh issue comment 2 -b "Notes for myself here." && gh issue comment 1 -b "The lockfile is stale on main."
 in @@ a command substitution that holds the post @@ out=$(gh issue comment 1 -b "The lockfile is stale on main.")
 in @@ a token set in the environment @@ GH_TOKEN=x gh issue comment 1 -b "Note that item three is not this one."
+in @@ a repository assigned in the same command, used with --repo @@ R=octo/widgets; gh issue comment 1 --repo $R -b "The lockfile is stale on main."
+in @@ the same with -R and braces @@ export R=octo/widgets && gh issue comment 1 -R ${R} -b "The lockfile is stale on main."
+in @@ the same in double quotes @@ R="elsewhere/gadgets"; gh issue comment 6 --repo "$R" -b "The export drops the last row."
+in @@ the last assignment before the post wins @@ R=elsewhere/gadgets; R=octo/widgets; gh issue comment 1 --repo $R -b "The lockfile is stale on main."
+in @@ a repository held in a variable, in the REST endpoint @@ R=octo/widgets; gh api repos/$R/issues/1/comments -f body="The lockfile is stale on main."
+in @@ a number assigned in the same command @@ N=1; gh issue comment $N --repo octo/widgets -b "The lockfile is stale on main."
 out @@ an issue the poster opened @@ gh issue comment 2 --body "Adding what I found while reading the code."
 out @@ an item the poster's other account opened, in another case @@ gh issue comment 3 --body "Adding what I found while reading the code."
 out @@ an item a bot opened @@ gh issue comment 4 --body "The workflow failed on the last run."
+out @@ a repository assigned in the same command, an item the poster opened @@ R=octo/widgets; gh issue comment 2 --repo $R -b "Adding what I found while reading the code."
 out @@ a re-review request that only commands a bot @@ gh pr comment 1 --body "@reviewbot please review again"
 out @@ a marker a bot parses @@ gh pr comment 1 --body "fixed t7 in k2"
 out @@ a body that is only whitespace @@ gh pr comment 1 --body "   "
@@ -4439,6 +4446,11 @@ undecided @@ a number given to xargs @@ echo 1 | xargs -I{} gh pr comment {} -b 
 undecided @@ no item named, so the checked-out branch's @@ gh pr comment --body "The lockfile is stale on main."
 undecided @@ a branch name in place of a number @@ gh pr comment fix/lockfile --body "The lockfile is stale on main."
 undecided @@ a repository held in a variable @@ gh api repos/$REPO/issues/1/comments -f body="The lockfile is stale."
+undecided @@ a repository assigned from a command substitution @@ R=$(git remote get-url origin); gh issue comment 1 --repo $R -b "The lockfile is stale on main."
+undecided @@ a repository assigned only after the post @@ gh issue comment 1 --repo $R -b "The lockfile is stale on main."; R=octo/widgets
+undecided @@ a repository assigned only inside quotes @@ echo "R=octo/widgets"; gh issue comment 1 --repo $R -b "The lockfile is stale on main."
+undecided @@ a repository assigned only inside a heredoc body @@ cat > env.sh <<'EOT'\nR=octo/widgets\nEOT\ngh issue comment 1 --repo $R -b "The lockfile is stale on main."
+undecided @@ a repository assigned as a prefix of another command only @@ R=octo/widgets true; gh issue comment 1 --repo $R -b "The lockfile is stale on main."
 undecided @@ a GraphQL mutation that adds a comment @@ gh api graphql -f query='mutation { addComment(input: {subjectId: "X", body: "The lockfile is stale."}) { clientMutationId } }'
 undecided @@ a GraphQL mutation that adds a review @@ gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "X", body: "Two questions."}) { clientMutationId } }'
 undecided @@ a repository the listing does not hold @@ gh issue comment 1 --repo nowhere/else --body "The lockfile is stale."
