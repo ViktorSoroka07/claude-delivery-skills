@@ -4628,6 +4628,14 @@ EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
 done
 empty "pilot switch off: the forge's tool is never run" "$(cat "$PA/gh.log")"
 
+# The stop and lookup rows start the extensionless shell shim as the forge's tool, which native Windows Python
+# cannot run; the detector and switch-off rows above stay on every OS.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) PA_LIVE=; echo "SKIP: pilot stop and lookup rows start a shell-script shim as the forge's tool (no such start on Windows)" ;;
+  *) PA_LIVE=1 ;;
+esac
+if [ -n "$PA_LIVE" ]; then
+
 # The stop, with the switch on. A transcript that shows who opened item 1 settles it without a lookup (rule b);
 # the poster's own logins come from the forge tool's own record of its sign-ins. Only the comment act stops: the
 # first test edit is read by the reach script and never stopped, whatever the switch names.
@@ -4811,6 +4819,8 @@ out=$(gate_payload Bash pe4 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe4 | gate_
 empty "pilot lookup: a payload with no working folder passes" "$out"
 out=$(gate_payload Bash pe5 '' "$WORK/t-none.jsonl" 'gh issue comment 14 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pe5 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="/usr/bin:/bin")
 empty "pilot lookup: no forge tool on the path passes" "$out"
+
+fi
 
 echo
 # 21c. Unwritable-report hook: a dispatch whose brief tells the agent to write
