@@ -24,7 +24,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pilot_acts import HOST, Transcript  # noqa: E402
+from pilot_acts import HOST, Transcript, as_bot  # noqa: E402
 from shell_text import C_ANCHOR, CD_ANCHOR  # noqa: E402
 
 LIMIT = 3.0
@@ -33,6 +33,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")
 REPO_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*")
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?")
 TOKEN = re.compile(r"[\w.-]+")
+TYPE = re.compile(r"[A-Za-z]+")
 ORIGIN = re.compile(r"^(?:(?:https?|ssh|git)://)?(?:[^@/\s]+@)?([^/:\s]+)[:/](?:\d+/)?([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
 
 
@@ -160,7 +161,7 @@ class Live(Transcript):
         if LOGIN.fullmatch(known):
             return known
         api = ["gh", "api"] + (["--hostname", host] if host.lower() != HOST else []) + [
-            "repos/%s/issues/%d" % (repo, number), "--jq", ".user.login"]
+            "repos/%s/issues/%d" % (repo, number), "--jq", '.user.login + " " + .user.type']
         for login in [None] + self.logins[1:]:
             env = self.env
             if login:
@@ -168,8 +169,9 @@ class Live(Transcript):
                 if not TOKEN.fullmatch(token):
                     continue
                 env = dict(self.env, GH_TOKEN=token)
-            answer = (run(api, self.deadline, env) or "").strip()
-            if LOGIN.fullmatch(answer):
+            who = (run(api, self.deadline, env) or "").split()
+            if len(who) == 2 and LOGIN.fullmatch(who[0]) and TYPE.fullmatch(who[1]):
+                answer = as_bot(who[0]) if who[1] == "Bot" else who[0]
                 keep(path, answer + "\n")
                 return answer
         return None

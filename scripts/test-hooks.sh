@@ -4339,7 +4339,25 @@ elif mode == "evidence":
     botted = [call("t2", "gh pr view 9 --repo octo/widgets --json author"), result("t2", '{"author": {"login": "buildbot[bot]"}}')]
     report(ruled(botted, say) == ("out", "b"), "a view showing a bot's login settles it as nobody's", ruled(botted, say))
     text = [call("t3", "gh pr view 9 --repo octo/widgets"), result("t3", "title:\tCache\nstate:\tOPEN\nauthor:\talice\n")]
-    report(ruled(text, say) == ("in", "b"), "the plain-text view's author line settles it", ruled(text, say))
+    report(ruled(text, say)[0] == "undecided", "the plain-text view's author line settles nothing", ruled(text, say))
+    app = [call("t3", "gh pr view 9 --repo octo/widgets --json author"),
+           result("t3", '{"author": {"login": "app/helperbot", "is_bot": true}}')]
+    report(ruled(app, say) == ("out", "b"), "a GraphQL author flagged as a bot is nobody's", ruled(app, say))
+    flagged = [call("t3", "gh pr view 9 --repo octo/widgets --json author"),
+               result("t3", '{"author": {"login": "helperbot", "is_bot": true}}')]
+    report(ruled(flagged, say) == ("out", "b"), "a login flagged as a bot is nobody's, whatever it looks like", ruled(flagged, say))
+    prefixed = [call("t3", "gh pr view 9 --repo octo/widgets --json author"), result("t3", '{"author": {"login": "app/helperbot"}}')]
+    report(ruled(prefixed, say) == ("out", "b"), "an app/ login is a bot's", ruled(prefixed, say))
+    person = [call("t3", "gh pr view 9 --repo octo/widgets --json author"),
+              result("t3", '{"author": {"login": "alice", "is_bot": false}}')]
+    report(ruled(person, say) == ("in", "b"), "a login flagged as no bot is a person's", ruled(person, say))
+    typed = [call("t3", "gh api repos/octo/widgets/issues/9"), result("t3", '{"number": 9, "user": {"login": "agentic", "type": "Bot"}}')]
+    report(ruled(typed, say) == ("out", "b"), "a REST user typed Bot is nobody's", ruled(typed, say))
+    human = [call("t3", "gh api repos/octo/widgets/issues/9"), result("t3", '{"number": 9, "user": {"login": "alice", "type": "User"}}')]
+    report(ruled(human, say) == ("in", "b"), "a REST user typed User is a person's", ruled(human, say))
+    rows = [call("t3", "gh issue list --repo octo/widgets --json number,author"),
+            result("t3", '[{"number": 9, "author": {"login": "app/helperbot", "is_bot": true}}]')]
+    report(ruled(rows, say) == ("out", "b"), "a listing's bot row is nobody's", ruled(rows, say))
     api = [call("t4", "gh api repos/octo/widgets/issues/9"), result("t4", '{"number": 9, "user": {"login": "alice"}}')]
     report(ruled(api, say) == ("in", "b"), "an API read's user login settles it", ruled(api, say))
     listing = [call("t5", "gh issue list --repo octo/widgets --json number,author"),
@@ -4355,8 +4373,8 @@ elif mode == "evidence":
     report(ruled(viewed, bare) == ("in", "b"), "a number with no repository is the working repository's", ruled(viewed, bare))
     report(ruled(viewed, bare, home=None)[0] == "undecided", "no working repository and no repository named is not decided",
            ruled(viewed, bare, home=None))
-    first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\talice\nauthor:\tposter-a\n")]
-    report(ruled(first, say)[0] == "in", "the first author line is the opener's", ruled(first, say))
+    first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\tdependabot\n")]
+    report(ruled(first, say)[0] == "undecided", "a plain author line of a bot's item settles nothing", ruled(first, say))
 elif mode == "forge":
     import forge_lookup, os, subprocess, tempfile, time
 
@@ -4647,14 +4665,14 @@ if [ "\$1" = api ]; then
   [ -n "\$row" ] || exit 1
   need=\$(echo "\$row" | cut -d' ' -f3)
   if [ -n "\$need" ] && [ "\${GH_TOKEN:-}" != "\$need" ]; then exit 1; fi
-  echo "\$row" | cut -d' ' -f2
+  echo "\$(echo "\$row" | cut -d' ' -f2) \$(echo "\$row" | cut -d' ' -f4)"
   exit 0
 fi
 exit 1
 EOF
 chmod +x "$PA/shim/gh"
-pa_open() { # $1 = repo, $2 = item, $3 = login that opened it, $4 = token that may read it ('' = any)
-  printf 'repos/%s/issues/%s %s %s\n' "$1" "$2" "$3" "${4:-}" >> "$PA/openers"
+pa_open() { # $1 = repo, $2 = item, $3 = login that opened it, $4 = token that may read it ('' = any), $5 = its type
+  printf 'repos/%s/issues/%s %s %s %s\n' "$1" "$2" "$3" "${4:-}" "${5:-User}" >> "$PA/openers"
 }
 : > "$PA/gh.log"
 : > "$PA/openers"
@@ -4773,7 +4791,7 @@ pa_open octo/widgets 7 alice
 out=$(gate_on Bash pc1 '' "$WORK/t-none.jsonl" "$PA_LOOK" toolu_pc1)
 pc1=$out
 contains "pilot lookup: an opener the transcript lacks is asked of the forge, and a colleague's item is stopped" "$out" "$DENY"
-check "pilot lookup: the item was asked once, by its repository and number" 1 "$(pa_calls 'api repos/octo/widgets/issues/7 --jq .user.login')"
+check "pilot lookup: the item was asked once, by its repository and number" 1 "$(pa_calls 'api repos/octo/widgets/issues/7 --jq .user.login + " " + .user.type')"
 out=$(gate_on Bash pc2 '' "$WORK/t-none.jsonl" "$PA_LOOK" toolu_pc2)
 contains "pilot lookup: the same item in another session is stopped from the cache" "$out" "$DENY"
 check "pilot lookup: the cache answered, so the forge was not asked again" 1 "$(pa_calls 'issues/7 --jq')"
@@ -4796,12 +4814,20 @@ empty "pilot lookup: an item the poster's other account opened passes" "$out"
 pa_open octo/widgets 9 'buildbot[bot]'
 out=$(gate_on Bash pc5 '' "$WORK/t-none.jsonl" 'gh issue comment 9 --repo octo/widgets --body "The workflow failed on the last run."' toolu_pc5)
 empty "pilot lookup: an item a bot opened passes" "$out"
+pa_open octo/widgets 19 agentic '' Bot
+out=$(gate_on Bash pc5b '' "$WORK/t-none.jsonl" 'gh issue comment 19 --repo octo/widgets --body "The workflow failed on the last run."' toolu_pc5b)
+empty "pilot lookup: an item the forge types as a bot passes, whatever its login looks like" "$out"
+pa_open octo/widgets 20 agentic '' User
+out=$(gate_on Bash pc5c '' "$WORK/t-none.jsonl" 'gh issue comment 20 --repo octo/widgets --body "The workflow failed on the last run."' toolu_pc5c)
+contains "pilot lookup: the same login typed as a person is stopped" "$out" "$DENY"
+out=$(gate_on Bash pc5d '' "$WORK/t-none.jsonl" 'gh issue comment 19 --repo octo/widgets --body "Another word on the same item."' toolu_pc5d)
+empty "pilot lookup: and the bot's item passes from the cache too" "$out"
 pa_open octo/widgets 10 alice tok-poster-b
 tokens=$(pa_calls 'auth token --hostname github.com --user poster-b')
 out=$(gate_on Bash pc6 '' "$WORK/t-none.jsonl" 'gh issue comment 10 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pc6)
 contains "pilot lookup: an item only the other account can read is asked again under that account" "$out" "$DENY"
 check "pilot lookup: the other account's token was fetched by name, once" 1 "$(( $(pa_calls 'auth token --hostname github.com --user poster-b') - tokens ))"
-check "pilot lookup: and used for the read" 1 "$(pa_calls 'issues/10 --jq .user.login [token=tok-poster-b]')"
+check "pilot lookup: and used for the read" 1 "$(pa_calls 'issues/10 --jq .user.login + " " + .user.type [token=tok-poster-b]')"
 pa_open octo/widgets 11 alice
 before=$(pa_calls 'issues/11')
 out=$(gate_on Bash pc7 '' "$WORK/t-pa-loaded.jsonl" 'gh issue comment 11 --repo octo/widgets --body "The lockfile is stale on main."' toolu_pc7)

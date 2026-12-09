@@ -283,6 +283,16 @@ def cli_post(noun, verb, words, env, command, span, piped):
     return Post(verb, item_host or host, item_repo or repo, number, ref, body)
 
 
+def is_bot(login):
+    """Whether a login is a bot's by its spelling: the `[bot]` suffix of REST and the `app/` prefix of GraphQL."""
+    login = login.lower()
+    return login.endswith("[bot]") or login.startswith("app/")
+
+
+def as_bot(login):
+    return login if is_bot(login) else login + "[bot]"
+
+
 def prose(text):
     """Whether a body holds words for a person: not empty, and not a command to a bot."""
     return bool(text.strip()) and not BOT_MENTION.match(text) and not BOT_MARKER.match(text)
@@ -310,7 +320,7 @@ def ruling(post, forge):
     login, rule = found
     if login == OWN or login.lower() in forge.accounts:
         return Ruling("out", "the poster's own item", rule)
-    if login.lower().endswith("[bot]"):
+    if is_bot(login):
         return Ruling("out", "a bot opened it", rule)
     return Ruling("in", "someone else opened it", rule)
 
@@ -325,7 +335,6 @@ def comment_firings(command, forge):
 CREATED = re.compile(r"https?://[^/\s]+/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)")
 VIEW = re.compile(r"(?<![\w./-])gh\s+(?:pr|issue)\s+view(?=\s|$)")
 API_ITEM = re.compile(r"(?<![\w./-])gh\s+api\b[^\n;|&]*?(?:repos/([^/\s]+/[^/\s]+)/)?(?:issues|pulls)/(\d+)(?=\s|$|\?)")
-AUTHOR_LINE = re.compile(r"(?m)^author:\s*(\S+)")
 LOGIN_KEYS = ("author", "user", "createdBy")
 VIEW_FLAGS = {"-R": "repo", "--repo": "repo", "-q": "jq", "--jq": "jq", "--json": "json", "-t": "template",
               "--template": "template"}
@@ -338,10 +347,12 @@ def text_of(content):
 
 
 def login_in(obj):
+    """The login of the object's author, spelled as a bot's where the record says it is one: GraphQL's
+    `is_bot` and REST's `type: Bot`, the only places a bot named like a person shows."""
     for key in LOGIN_KEYS:
         who = obj.get(key)
         if isinstance(who, dict) and isinstance(who.get("login"), str):
-            return who["login"]
+            return as_bot(who["login"]) if who.get("is_bot") is True or who.get("type") == "Bot" else who["login"]
     return None
 
 
@@ -423,9 +434,6 @@ class Transcript:
         if isinstance(data, dict) and number is not None and not found:
             login = login_in(data)
             found = [(number, login)] if login else []
-        if not found and number is not None:
-            line = AUTHOR_LINE.search(text)
-            found = [(number, line.group(1))] if line else []
         for n, login in found:
             self.openers.setdefault((repo, n), login)
 
