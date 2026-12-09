@@ -306,10 +306,15 @@ def ruling(post, forge):
     if post.form == "issue":
         if post.repo is None:
             return Ruling("out", "the working repository", "")
-        if post.repo == "?" or not forge.accounts:
-            return Ruling("undecided", "the repository or its owner is not known", "")
-        owner = post.repo.split("/")[0].lower()
-        return Ruling("out" if owner in forge.accounts else "in", "a new issue in a repository others own", "")
+        if post.repo == "?":
+            return Ruling("undecided", "the repository is not known", "")
+        if post.repo.split("/")[0].lower() in forge.accounts:
+            return Ruling("out", "a new issue in the poster's own repository", "")
+        if home and post.repo.lower() == home:
+            return Ruling("out", "the working repository", "")
+        if not home or not forge.accounts:
+            return Ruling("undecided", "the working repository or the poster's logins are not known", "")
+        return Ruling("in", "a new issue in a repository others own", "")
     if post.number is None:
         return Ruling("undecided", "the item is " + post.ref, "")
     repo = (post.repo or home or "").lower()

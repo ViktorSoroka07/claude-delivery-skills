@@ -4558,7 +4558,6 @@ in @@ an inline comment with in_reply_to @@ gh api repos/octo/widgets/pulls/1/co
 in @@ a review through the REST endpoint @@ gh api repos/octo/widgets/pulls/1/reviews -f body="The retry loop never backs off." -f event=COMMENT
 in @@ a leading slash and the placeholders gh fills in @@ gh api /repos/{owner}/{repo}/issues/1/comments -f body="The lockfile is stale on main."
 in @@ a new issue in another repository @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing from the CSV."
-in @@ a new issue in the working repository named outright, which an organisation owns @@ gh issue create -R octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
 in @@ an environment prefix that names the other account @@ GH_TOKEN=$(gh auth token --user poster-b) gh issue comment 1 -b "The lockfile is stale on main."
 in @@ the post last in a chain @@ cd /work/widgets && git status -s && gh issue comment 1 -b "The lockfile is stale on main."
 in @@ a body fed from a heredoc @@ gh issue comment 1 --body-file - <<'EOT'\nThe lockfile is stale on main, so the build cannot resolve a version.\nEOT
@@ -4580,6 +4579,9 @@ out @@ a re-review request that only commands a bot @@ gh pr comment 1 --body "@
 out @@ a marker a bot parses @@ gh pr comment 1 --body "fixed t7 in k2"
 out @@ a body that is only whitespace @@ gh pr comment 1 --body "   "
 out @@ a reply on a thread of the poster's own pull request @@ gh api repos/octo/widgets/pulls/2/comments/77/replies -f body="Fixed in the next push."
+out @@ a new issue in the working repository named outright, which an organisation owns @@ gh issue create -R octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same in another case @@ gh issue create -R Octo/Widgets -t "Cache ignores the locale" -b "The key has no locale part."
+out @@ the same by --repo with the host @@ gh issue create --repo github.com/octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ a new issue in the working repository @@ gh issue create --title "Cache ignores the locale" --body "The key has no locale part."
 out @@ a new issue in a repository one of the poster's logins owns, whatever its case @@ gh issue create -R Poster-B/notes -t "Cache ignores the locale" -b "The key has no locale part."
 none @@ an approval with no body @@ gh pr review 1 --approve
@@ -4622,13 +4624,15 @@ undecided @@ a number in the working repository that the listing lacks @@ gh pr 
 EOF
 cat > "$PA/nohome-rows.txt" <<'EOF'
 undecided @@ a bare number where no working repository is known @@ gh issue comment 1 --body "The lockfile is stale on main."
-in @@ a new issue in another owner's repository needs no working repository @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing."
+undecided @@ a new issue in another owner's repository, where the working repository is not known, which might be the poster's own venue @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing."
+undecided @@ a new issue naming a repository that may be the working one @@ gh issue create -R octo/widgets -t "Cache ignores the locale" -b "The key has no locale part."
 out @@ a new issue in the poster's own repository needs none either @@ gh issue create --repo poster-a/notes --title "Cache ignores the locale" --body "The key has no locale part."
 in @@ a repository named outright still decides @@ gh issue comment 1 --repo octo/widgets --body "The lockfile is stale on main."
 EOF
 cat > "$PA/noaccounts-rows.txt" <<'EOF'
 undecided @@ a new issue where no login of the poster is known, so its owner cannot be told from him @@ gh issue create --repo elsewhere/gadgets --title "Export drops a row" --body "The last row is missing."
 undecided @@ the same in a repository the poster might own @@ gh issue create --repo poster-a/notes --title "Cache ignores the locale" --body "The key has no locale part."
+out @@ a new issue naming the working repository, whoever the poster is @@ gh issue create -R Octo/Widgets --title "Cache ignores the locale" --body "The key has no locale part."
 out @@ a new issue with no repository named is the working repository's, whoever the poster is @@ gh issue create --title "Cache ignores the locale" --body "The key has no locale part."
 EOF
 cat > "$PA/check-rows.txt" <<'EOF'
