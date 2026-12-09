@@ -532,6 +532,7 @@ def conversation(records, path, sub, accounts=(), home=None):
             attempt = attempt_at(index, block.get("id"), results)
             path = str(given.get("file_path") or "")
             acts = list(tool_acts(block.get("name"), given, known.get(path)))
+            forge.cwd = record.get("cwd")
             acts += pilot_attempts(block.get("name"), given, attempt, forge, home, stopped_items)
             if block.get("name") == "Read" and attempt.outcome == "ran" and path.replace("\\", "/").endswith(CHECK_NOTES):
                 found.loads.append((index, "building-a-check"))

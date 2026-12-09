@@ -4311,16 +4311,16 @@ elif mode == "check":
         got = "in" if pilot_acts.check_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
         report(got == want, label, got)
 elif mode == "evidence":
-    def call(use, command):
-        return {"type": "assistant", "message": {"content": [
+    def call(use, command, cwd=None):
+        return {"type": "assistant", "cwd": cwd, "message": {"content": [
             {"type": "tool_use", "id": use, "name": "Bash", "input": {"command": command}}]}}
 
     def result(use, text, error=False):
         return {"type": "user", "message": {"content": [
             {"type": "tool_result", "tool_use_id": use, "is_error": error, "content": text}]}}
 
-    def ruled(records, command, home="octo/widgets"):
-        forge = pilot_acts.Transcript(home, Forge.accounts, records)
+    def ruled(records, command, home="octo/widgets", cwd=None):
+        forge = pilot_acts.Transcript(home, Forge.accounts, records, cwd=cwd)
         fired = pilot_acts.comment_firings(command, forge)
         return (fired[0][1].verdict, fired[0][1].rule) if fired else ("none", "")
 
@@ -4375,6 +4375,60 @@ elif mode == "evidence":
            ruled(viewed, bare, home=None))
     first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\tdependabot\n")]
     report(ruled(first, say)[0] == "undecided", "a plain author line of a bot's item settles nothing", ruled(first, say))
+elif mode == "where":
+    def call(use, command, cwd):
+        return {"type": "assistant", "cwd": cwd, "message": {"content": [
+            {"type": "tool_use", "id": use, "name": "Bash", "input": {"command": command}}]}}
+
+    def result(use, text):
+        return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use, "content": text}]}}
+
+    def ruled(command, answer, at="/work/widgets", asked_at="/work/widgets"):
+        forge = pilot_acts.Transcript("octo/widgets", Forge.accounts, [call("t1", command, at), result("t1", answer)], cwd=asked_at)
+        fired = pilot_acts.comment_firings('gh issue comment 9 --body "The cache key ignores the locale."', forge)
+        return (fired[0][1].verdict, fired[0][1].rule)
+
+    one = '{"author": {"login": "alice"}}'
+    many = '[{"number": 9, "author": {"login": "alice"}}]'
+    rest = '{"number": 9, "user": {"login": "alice"}}'
+    for want, label, command, answer, kw in [
+        ("in", "a view that names no repository, run where the comment is made, shows the opener",
+         "gh issue view 9 --json author", one, {}),
+        ("undecided", "the same view run in another folder than the comment's shows nothing",
+         "gh issue view 9 --json author", one, {"at": "/work/other"}),
+        ("undecided", "the same where the comment's folder is not known",
+         "gh issue view 9 --json author", one, {"asked_at": None}),
+        ("undecided", "a view of the other folder's repository, after a cd",
+         "cd ../other && gh issue view 9 --json author", one, {}),
+        ("undecided", "a view in a subshell that changes folder",
+         "(cd ../other && gh issue view 9 --json author)", one, {}),
+        ("undecided", "a view after pushd",
+         "pushd ../other; gh issue view 9 --json author", one, {}),
+        ("undecided", "a cd anywhere in the command, even after the view",
+         "gh issue view 9 --json author; cd ../other", one, {}),
+        ("undecided", "a cd behind a condition",
+         "if true; then cd ../other; gh issue view 9 --json author; fi", one, {}),
+        ("undecided", "a view run from another folder by an option",
+         "env -C ../other gh issue view 9 --json author", one, {}),
+        ("in", "a view that names its repository after a cd still shows the opener",
+         "cd ../other && gh issue view 9 --repo octo/widgets --json author", one, {}),
+        ("in", "a view by URL after a cd still shows the opener",
+         "cd ../other && gh pr view https://github.com/octo/widgets/pull/9 --json author", one, {"at": "/work/other"}),
+        ("in", "an API read that names the repository after a cd still shows the opener",
+         "cd ../other && gh api repos/octo/widgets/issues/9", rest, {}),
+        ("in", "a listing run where the comment is made shows the opener",
+         "gh issue list --json number,author", many, {}),
+        ("undecided", "a listing run after a cd shows nothing",
+         "cd ../other && gh issue list --json number,author", many, {}),
+        ("undecided", "search results across repositories show nothing",
+         "gh search issues cache --json number,author", many, {}),
+        ("undecided", "search results of a named repository show nothing either",
+         "gh search issues cache --repo octo/widgets --json number,author", many, {}),
+        ("undecided", "search results of a search run where the comment is made show nothing",
+         "gh search prs --owner octo --json number,author", many, {}),
+    ]:
+        got = ruled(command, answer, **kw)
+        report(got[0] == want, label, got)
 elif mode == "forge":
     import forge_lookup, os, subprocess, tempfile, time
 
@@ -4622,6 +4676,7 @@ pilot_rows comment "$PA/comment-rows.txt"
 pilot_rows comment-nohome "$PA/nohome-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
 pilot_rows evidence /dev/null
+pilot_rows where /dev/null
 pilot_rows forge /dev/null
 
 # What acts_of reads, with the switch as each row sets it.

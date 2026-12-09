@@ -421,3 +421,13 @@ def segments(command):
         if not INERT.search(stripped[start:end]):
             yield start, end, unfenced[start:end], stripped[start:end]
         start = end + 1
+
+
+FOLDER_MOVE = re.compile(r"(?<![\w./-])(?:cd|pushd|popd)(?=\s|$)|\s-C(?=\s|$)")
+
+
+def moves_folder(command):
+    """Whether any command of the line may run somewhere other than where the line starts: a `cd`,
+    `pushd` or `popd` at any position (in a subshell, a group or after a condition too), or a `-C`
+    option, outside quotes and heredoc bodies."""
+    return bool(FOLDER_MOVE.search(blank(command)[1]))

@@ -26,7 +26,7 @@ import sys
 from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import HEREDOC, blank, erased, expanded, segments, spans  # noqa: E402
+from shell_text import HEREDOC, blank, erased, expanded, moves_folder, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
 KNOWN = ("comment", "check")
@@ -333,6 +333,8 @@ def comment_firings(command, forge):
 # ---- what a conversation's own transcript shows: rules a and b ---------------------------------------
 
 CREATED = re.compile(r"https?://[^/\s]+/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)")
+SEARCH = re.compile(r"(?<![\w./-])gh\s+search(?=\s|$)")
+ANYWHERE = object()
 VIEW = re.compile(r"(?<![\w./-])gh\s+(?:pr|issue)\s+view(?=\s|$)")
 API_ITEM = re.compile(r"(?<![\w./-])gh\s+api\b[^\n;|&]*?(?:repos/([^/\s]+/[^/\s]+)/)?(?:issues|pulls)/(\d+)(?=\s|$|\?)")
 LOGIN_KEYS = ("author", "user", "createdBy")
@@ -377,8 +379,8 @@ class Transcript:
     its opener) and rule c (the table). With no logins for the poster an opener cannot be told
     from the poster, so rules b and c decide nothing."""
 
-    def __init__(self, home, accounts, records=(), table=None):
-        self.home = home
+    def __init__(self, home, accounts, records=(), table=None, cwd=None):
+        self.home, self.cwd = home, cwd
         self.accounts = frozenset(a.lower() for a in accounts)
         self.table = {(r.lower(), n): login for (r, n), login in (table or {}).items()}
         self.created, self.openers, self.pending = set(), {}, {}
@@ -395,17 +397,18 @@ class Transcript:
             if block.get("type") == "tool_use" and block.get("name") == "Bash":
                 given = block.get("input")
                 if isinstance(given, dict) and "gh" in str(given.get("command")):
-                    self.pending[block.get("id")] = str(given.get("command"))
+                    self.pending[block.get("id")] = (str(given.get("command")), record.get("cwd"))
             elif block.get("type") == "tool_result" and block.get("tool_use_id") in self.pending:
-                command = self.pending.pop(block.get("tool_use_id"))
+                command, cwd = self.pending.pop(block.get("tool_use_id"))
                 if not block.get("is_error"):
-                    self.learn(command, text_of(block.get("content")))
+                    self.learn(command, text_of(block.get("content")), cwd)
 
     def key(self, repo):
         repo = (repo or "").lower()
         return None if not repo or repo == (self.home or "").lower() else repo
 
-    def learn(self, command, text):
+    def learn(self, command, text, cwd=None):
+        here = None if moves_folder(command) or not isinstance(cwd, str) or not cwd else cwd
         for _, _, raw, stripped in segments(command):
             if re.search(r"(?<![\w./-])gh\s+(?:pr|issue)\s+create(?=\s|$)", stripped):
                 for repo, number in CREATED.findall(text):
@@ -416,16 +419,22 @@ class Transcript:
                 flags, rest = parse_flags(words or [], VIEW_FLAGS)
                 _, repo = repo_of(flags.get("repo"))
                 _, named, number, _ = item_of(rest[0] if rest else None)
-                self.read(text, self.key(named or repo), number)
+                self.read(text, self.key(named or repo), number, named or repo, here)
                 continue
             api = API_ITEM.search(stripped)
             if api:
-                self.read(text, self.key(api.group(1)), int(api.group(2)))
-            elif "gh" in stripped:
+                self.read(text, self.key(api.group(1)), int(api.group(2)), api.group(1), here)
+            elif "gh" in stripped and not SEARCH.search(stripped):
                 repo = re.search(r"(?:--repo|-R)[ =](\S+)", raw)
-                self.read(text, self.key(repo.group(1) if repo else None), None)
+                self.read(text, self.key(repo.group(1) if repo else None), None, repo and repo.group(1), here)
 
-    def read(self, text, repo, number):
+    def read(self, text, repo, number, named, here):
+        """Keep the openers a result shows. A command that names its repository shows them for it
+        wherever it ran; one that does not shows them for the working folder it ran in, and only
+        where it moved no folder."""
+        where = ANYWHERE if named else here
+        if where is None:
+            return
         try:
             data = json.loads(text)
         except ValueError:
@@ -435,7 +444,7 @@ class Transcript:
             login = login_in(data)
             found = [(number, login)] if login else []
         for n, login in found:
-            self.openers.setdefault((repo, n), login)
+            self.openers.setdefault((repo, n), []).append((login, where))
 
     def opener(self, host, repo, number):
         key = self.key(repo)
@@ -443,8 +452,9 @@ class Transcript:
             return OWN, "a"
         if not self.accounts:
             return None
-        if (key, number) in self.openers:
-            return self.openers[(key, number)], "b"
+        for login, where in self.openers.get((key, number), ()):
+            if where is ANYWHERE or (self.cwd and where == self.cwd):
+                return login, "b"
         if (repo, number) in self.table:
             return self.table[(repo, number)], "c"
         return None

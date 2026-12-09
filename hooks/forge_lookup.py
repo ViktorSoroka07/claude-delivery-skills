@@ -140,8 +140,8 @@ def read_records(path, deadline):
 class Live(Transcript):
     """The transcript's own evidence first, then the forge's tool."""
 
-    def __init__(self, home, logins, records, state, deadline, env):
-        super().__init__(home, logins, records)
+    def __init__(self, home, logins, records, state, deadline, env, cwd=None):
+        super().__init__(home, logins, records, cwd=cwd)
         self.logins, self.state, self.deadline, self.env = logins, state, deadline, env
 
     def opener(self, host, repo, number):
@@ -185,5 +185,5 @@ def build(payload, command, transcript, state):
     records = read_records(transcript, deadline) if logins else None
     if not logins or records is None:
         return None
-    cwd = payload.get("cwd")
-    return Live(home_of(cwd if isinstance(cwd, str) else None, command, deadline, env), logins, records, state, deadline, env)
+    cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
+    return Live(home_of(cwd, command, deadline, env), logins, records, state, deadline, env, cwd)

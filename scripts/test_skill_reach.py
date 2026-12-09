@@ -298,6 +298,19 @@ def pilot_comment(store):
     expect("a number with no repository is the one --home names", done, first(reach(done, COMMENTS)), "5")
 
 
+def pilot_where(store):
+    def at(folder, view, command="gh issue view 1 --json author"):
+        records = [bash(command, use=view), answered(view, json.dumps({"author": {"login": "alice"}})),
+                   bash('gh issue comment 1 --body "The cache key ignores the locale."')]
+        return [dict(r, cwd=folder) for r in records]
+    store.add("same-folder", at("/w/app", "w1"))
+    store.add("viewed-elsewhere", at("/w/other", "w2")[:2] + at("/w/app", "w3")[2:])
+    store.add("moved", at("/w/app", "w4", "cd ../other && gh issue view 1 --json author"))
+    done = run(store, "--accounts", "poster-a", "--home", "octo/widgets")
+    expect("a view that names no repository is the opener's evidence only for a comment made in the folder it ran in, "
+           "with no folder change in it", done, first(reach(done, COMMENTS)), "1")
+
+
 def pilot_check(store):
     stops = lambda use: [write("/w/tests/a.test.ts", use=use), check_stopped(use)]  # noqa: E731
     store.add("retried", stops("a1") + [tool("Read", file_path=NOTES, use="r1"), answered("r1", "notes"),
@@ -783,7 +796,7 @@ def legend(store):
 
 
 def main():
-    for test in (loads, gated, pilot_comment, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
+    for test in (loads, gated, pilot_comment, pilot_where, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
                  more_acts, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()
