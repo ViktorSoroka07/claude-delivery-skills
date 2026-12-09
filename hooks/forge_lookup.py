@@ -36,25 +36,34 @@ TOKEN = re.compile(r"[\w.-]+")
 ORIGIN = re.compile(r"^(?:(?:https?|ssh|git)://)?(?:[^@/\s]+@)?([^/:\s]+)[:/](?:\d+/)?([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
 
 
-def run(argv, deadline, env=None):
-    """The standard output of a program that exited 0 inside the budget, else None. A program
-    left running when the budget ends is killed with whatever it started."""
-    left = deadline - time.monotonic()
-    if left <= 0 or not shutil.which(argv[0], path=(env or os.environ).get("PATH")):
-        return None
+def stop(proc):
+    """End a program and whatever it started: its whole group where the system has process groups, else
+    the program itself."""
     try:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+        proc.wait(timeout=1)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def run(argv, deadline, env=None):
+    """The standard output of a program that exited 0 inside the budget, else None, whatever the
+    way it failed. A program left running when the budget ends is killed with whatever it started."""
+    try:
+        left = deadline - time.monotonic()
+        if left <= 0 or not shutil.which(argv[0], path=(env or os.environ).get("PATH")):
+            return None
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 env=env, start_new_session=True)
-    except OSError:
+    except Exception:
         return None
     try:
         out, _ = proc.communicate(timeout=left)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=1)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+    except Exception:
+        stop(proc)
         return None
     return out.decode("utf-8", "replace") if proc.returncode == 0 else None
 

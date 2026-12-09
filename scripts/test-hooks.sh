@@ -4357,6 +4357,57 @@ elif mode == "evidence":
            ruled(viewed, bare, home=None))
     first = [call("t9", "gh issue view 9 --repo octo/widgets"), result("t9", "author:\talice\nauthor:\tposter-a\n")]
     report(ruled(first, say)[0] == "in", "the first author line is the opener's", ruled(first, say))
+elif mode == "forge":
+    import forge_lookup, os, subprocess, tempfile, time
+
+    sleeper = [sys.executable, "-c", "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(20)"]
+
+    def alive(pidfile):
+        try:
+            os.kill(int(open(pidfile).read()), 0)
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def attempt(argv):
+        try:
+            return forge_lookup.run(argv, time.monotonic() + 1.0)
+        except Exception as error:
+            return "raised " + type(error).__name__
+
+    pidfile = os.path.join(tempfile.mkdtemp(), "pid")
+    killpg = getattr(os, "killpg", None)
+    if killpg:
+        del os.killpg
+    try:
+        got = attempt(sleeper + [pidfile])
+    finally:
+        if killpg:
+            os.killpg = killpg
+    report(got is None, "a program past the budget is stopped where no process group can be killed", got)
+    if os.name == "posix":
+        time.sleep(0.3)
+        report(not alive(pidfile), "and it is not left running", "alive" if alive(pidfile) else "gone")
+    class Unreadable(subprocess.Popen):
+        def communicate(self, *args, **kwargs):
+            raise OSError("the pipe broke")
+
+    pidfile = os.path.join(tempfile.mkdtemp(), "pid")
+    popen, subprocess.Popen = subprocess.Popen, Unreadable
+    try:
+        got = attempt(sleeper + [pidfile])
+    finally:
+        subprocess.Popen = popen
+    report(got is None, "a program whose answer cannot be read reads as no answer", got)
+    if os.name == "posix":
+        time.sleep(0.3)
+        report(not alive(pidfile), "and it is not left running either", "alive" if alive(pidfile) else "gone")
+    got = attempt([sys.executable, "-c", "print(1)", "a\0b"])
+    report(got is None, "an argument the system refuses reads as no answer", got)
+    got = attempt([])
+    report(got is None, "no program to run reads as no answer", got)
+    got = attempt([sys.executable, "-c", "print(7)"])
+    report(got == "7\n" or got == "7\r\n", "a program that answers inside the budget is read", repr(got))
 elif mode == "acts":
     def payload(tool, **given):
         return {"tool_name": tool, "tool_input": given}
@@ -4553,6 +4604,7 @@ pilot_rows comment "$PA/comment-rows.txt"
 pilot_rows comment-nohome "$PA/nohome-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
 pilot_rows evidence /dev/null
+pilot_rows forge /dev/null
 
 # What acts_of reads, with the switch as each row sets it.
 acts_with() { # $1 = the switch's value, or the word unset
