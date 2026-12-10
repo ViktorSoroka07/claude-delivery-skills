@@ -5124,7 +5124,7 @@ contains "pilot lookup: and with those undone the checkout's repository is known
 pa_home_from() { # $1 = folder the call runs from, $2 = session, $3 = command, then NAME=value pairs for the hook's environment
   _from=$1 _id=$2 _cmd=$3
   shift 3
-  gate_payload Bash "$_id" '' "$WORK/t-none.jsonl" "$_cmd" "toolu_$_id" | "$PY" -c 'import json, sys
+  gate_payload Bash "$_id" '' "${PA_T:-$WORK/t-none.jsonl}" "$_cmd" "toolu_$_id" | "$PY" -c 'import json, sys
 p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$_from" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH" "$@"
 }
 pa_clone() { mkdir -p "$1" && git -C "$1" init -q 2>/dev/null && git -C "$1" remote add origin https://github.com/octo/widgets.git 2>/dev/null; }
@@ -5209,6 +5209,22 @@ out=$(pa_home_from "$WORK" pg33 "cd$NL$PH && $PA_BARE" HOME="$PH")
 empty "pilot lookup: a line break after cd ends the cd, which has no path and no known repository" "$out"
 out=$(pa_home_from "$WORK" pg37 "cd $NL$PH && $PA_BARE" HOME="$PH")
 empty "pilot lookup: a line break between cd and its path ends the cd, the path is a command of its own" "$out"
+pa_seen() { # $1 = folder a bare `gh issue view 13` ran in, $2 = login its result shows as the opener
+  "$PY" -c 'import json, sys
+print(json.dumps({"type": "assistant", "cwd": sys.argv[1], "message": {"id": "m1", "content": [{"type": "tool_use", "id": "tv13", "name": "Bash",
+      "input": {"command": "gh issue view 13 --json author"}}]}}))
+print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tv13",
+      "content": json.dumps({"author": {"login": sys.argv[2]}})}]}}))' "$1" "$2"
+}
+pa_seen "$WORK" poster-b > "$WORK/t-seen-elsewhere.jsonl"
+pa_seen "$PH" poster-b > "$WORK/t-seen-here.jsonl"
+PA_T="$WORK/t-seen-elsewhere.jsonl"
+out=$(pa_home_from "$WORK" pg40 "cd $PH && $PA_BARE")
+contains "pilot lookup: an opener the transcript saw for a bare number in the folder the call starts from is not the entered checkout's item" "$out" "$DENY"
+PA_T="$WORK/t-seen-here.jsonl"
+out=$(pa_home_from "$WORK" pg41 "cd $PH && $PA_BARE")
+empty "pilot lookup: an opener the transcript saw for a bare number in the entered checkout is that checkout's item" "$out"
+unset PA_T
 out=$(pa_home_from "$WORK" pg34 "cd \"$WORK/pilot-bt\`id\`\" && $PA_BARE")
 empty "pilot lookup: a path holding a backtick is not read, a directory by that literal name exists" "$out"
 out=$(pa_home_from "$WORK" pg35 "cd \"$WORK"'/pilot-bs\x'"\" && $PA_BARE")

@@ -216,4 +216,5 @@ def build(payload, command, transcript, state):
     if not logins or records is None:
         return None
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
-    return Live(home_of(cwd, command, deadline, env), logins, records, state, deadline, env, cwd)
+    return Live(home_of(cwd, command, deadline, env), logins, records, state, deadline, env,
+                folder_of(cwd, command, env) or cwd)
