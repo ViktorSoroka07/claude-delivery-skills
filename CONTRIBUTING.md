@@ -79,6 +79,18 @@ unknown-platform fallback, not a speculative reference.
 
 ## Where a lesson waits
 
+A lesson reaches the queue through a weekly review, not from the session that
+met it. That session appends one line to an inbox outside the tree,
+`~/.local/state/delivery-skills/lesson-inbox.md` - the date, its session id,
+the skill the lesson is aimed at, the lesson in a sentence - and does nothing
+more: while every session queued its own lessons, entries arrived faster than
+rounds could take them up, and many were aimed at a skill the session had not
+loaded. The review reads the inbox beside a count of what recurred in the
+week's transcripts and puts a short list to the maintainer. What the
+maintainer picks is written as an entry by the steps below, in the review's
+session; what is not picked stays in the inbox's read part, where a later
+sighting finds it.
+
 A lesson that has passed the one-sentence test but not yet been re-derived
 into its skill goes in [`BACKLOG.md`](BACKLOG.md), naming the skill it is
 aimed at. The file is tracked, so an entry meets the same bar as a skill and

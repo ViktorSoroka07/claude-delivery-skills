@@ -19,6 +19,12 @@ while a promoted one keeps none and lives in its skill. A review-pr or
 agent-contract change runs the wording test first, and a baseline that
 already passes means decline, not land.
 
+**A session does not write into this file at its close.** A lesson met in a
+session goes as one line to the inbox,
+`~/.local/state/delivery-skills/lesson-inbox.md`, with no search and no commit.
+The weekly review reads the inbox, the maintainer picks from what recurred, and
+the steps below are run for a picked lesson, by the review's session.
+
 **Before the search, read what the session had loaded.** An entry is aimed
 at a skill, and a sentence in a skill reaches only a session that loads it.
 So a lesson arrives with one line of evidence, the load line of the
