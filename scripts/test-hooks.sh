@@ -4490,6 +4490,37 @@ elif mode == "plan-pattern":
     report(bool(found) and found.group(1) == pilot_acts.PLAN_DOC.pattern,
            "the gate's plan pattern is the reach script's, character for character", pilot_acts.PLAN_DOC.pattern)
     report(pilot_acts.PLAN_DOC.flags & re.I == re.I, "and matches without regard to case", pilot_acts.PLAN_DOC.flags)
+elif mode in ("feedback", "prbody", "landing"):
+    for want, label, tool, value in table_rows():
+        got = "in" if pilot_acts.shell_words(tool, {"command": value.replace("\\n", "\n")}, {mode}) else "none"
+        report(got == want, label, got)
+elif mode == "shell-parity":
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("skill_reach", os.path.join(hooks, "..", "scripts", "skill-reach.py"))
+    reach = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reach)
+    four = frozenset({"feedback_read", "pr_body_edit", "merge", "branch_cleanup"})
+    seen = set()
+    for _, label, tool, value in table_rows():
+        if tool != "Bash":
+            continue
+        command = value.replace("\\n", "\n")
+        counted = reach.shell_acts(command) & four
+        read = pilot_acts.reach_acts(command)
+        seen |= counted
+        stops = {word: bool(pilot_acts.shell_words(tool, {"command": command}, {word})) for word in pilot_acts.SHELL_WORDS}
+        counts = {word: bool(acts & counted) for word, acts in pilot_acts.SHELL_WORDS.items()}
+        report(counted == read and stops == counts, label + ": the reach script counts what the gate stops",
+               "reach %s, gate %s, words stopped %s, words counted %s" % (
+                   sorted(counted), sorted(read), sorted(w for w in stops if stops[w]), sorted(w for w in counts if counts[w])))
+    report(seen == four, "the rows between them hold all four acts", sorted(seen))
+    report(frozenset().union(*pilot_acts.SHELL_WORDS.values()) == four, "the switch words stand for exactly the four acts",
+           sorted(frozenset().union(*pilot_acts.SHELL_WORDS.values())))
+    report(four <= set(reach.ACTS), "the reach script's legend names all four acts", sorted(four - set(reach.ACTS)))
+    for word, acts in pilot_acts.SHELL_WORDS.items():
+        owners = sorted(skill for skill, owned, _, _ in reach.OWNERS if acts <= set(owned))
+        report(owners == [reach.skill_gate.ACTS[word][0]], "the gate's skill for " + word + " is the reach script's owner of its acts",
+               "gate %s, reach %s" % (reach.skill_gate.ACTS[word][0], owners))
 elif mode == "evidence":
     def call(use, command, cwd=None):
         return {"type": "assistant", "cwd": cwd, "message": {"content": [
@@ -4724,6 +4755,14 @@ elif mode == "acts-plan":
     redirect = {"tool_name": "Bash", "tool_input": {"command": "cat > docs/plans/x.md <<EOT\nx\nEOT"}}
     test = {"tool_name": "Write", "tool_input": {"file_path": "tests/cache.test.ts", "content": "x"}}
     print(json.dumps([pilot_acts.acts_of(p, env, Forge()) for p in (write, redirect, test)]))
+elif mode == "acts-shell":
+    env = {pilot_acts.SWITCH: sys.argv[4]} if len(sys.argv) > 4 else {}
+    def shell(command):
+        return {"tool_name": "Bash", "tool_input": {"command": command}}
+    calls = (shell("gh pr view 5 --comments"), shell("gh pr edit 5 --body x"), shell("gh pr merge 5 --squash"),
+             {"tool_name": "Write", "tool_input": {"file_path": "docs/plans/x.md", "content": "x"}},
+             shell("git merge feature && git branch -d feature"), shell("gh pr view 5"))
+    print(json.dumps([pilot_acts.acts_of(p, env, Forge()) for p in calls]))
 else:
     sys.exit(2)
 EOF
@@ -4946,6 +4985,90 @@ none @@ a redirect to the null device @@ Bash @@ ls docs/plans/ > /dev/null 2>&1
 none @@ the path quoted in an echo @@ Bash @@ echo 'wrote > docs/plans/x.md'
 none @@ the notebook tool @@ NotebookEdit @@ docs/plans/x.md
 EOF
+cat > "$PA/feedback-rows.txt" <<'EOF'
+in @@ the review comments endpoint of a pull request @@ Bash @@ gh api repos/o/r/pulls/5/comments
+in @@ the reviews endpoint, paged @@ Bash @@ gh api repos/o/r/pulls/5/reviews --paginate
+in @@ the review comments piped to a filter @@ Bash @@ gh api repos/o/r/pulls/5/comments | jq '.[].body'
+in @@ the comments of a pull request in its view @@ Bash @@ gh pr view 5 --comments
+in @@ the comments of a pull request among other flags @@ Bash @@ gh pr view 5 --repo o/r --json comments --comments
+in @@ a GraphQL query for the review threads, in quotes @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }'
+in @@ the word reviewThreads in quotes is read as a read, as the reach script counts it @@ Bash @@ echo "reviewThreads"
+in @@ a read after a commit in one command @@ Bash @@ git commit -m x && gh pr view 5 --comments
+none @@ a comment posted to the comments endpoint @@ Bash @@ gh api repos/o/r/pulls/5/comments -f body=thanks
+none @@ a reply posted to a thread @@ Bash @@ gh api repos/o/r/pulls/5/comments -F in_reply_to=1 -f body=done
+none @@ a body read from a file for a post @@ Bash @@ gh api repos/o/r/issues/5/comments --input body.json
+none @@ a pull request viewed without its comments @@ Bash @@ gh pr view 5
+none @@ a pull request viewed as json @@ Bash @@ gh pr view 5 --json title,state
+none @@ the issues endpoint @@ Bash @@ gh api repos/o/r/issues/5
+none @@ a help run @@ Bash @@ gh pr view 5 --comments --help
+none @@ a dry run @@ Bash @@ gh api repos/o/r/pulls/5/comments --dry-run
+none @@ the words in a heredoc body @@ Bash @@ cat <<'EOT'\ngh pr view 5 --comments\nEOT
+none @@ the notebook tool @@ NotebookEdit @@ gh pr view 5 --comments
+EOF
+cat > "$PA/prbody-rows.txt" <<'EOF'
+in @@ a new body @@ Bash @@ gh pr edit 5 --body x
+in @@ a new title @@ Bash @@ gh pr edit 5 --title "A better title"
+in @@ a body from a file @@ Bash @@ gh pr edit 5 --body-file desc.md
+in @@ a body from a file, with the repository named first @@ Bash @@ gh pr edit --repo o/r 5 --body-file desc.md
+in @@ a body edit after a push in one command @@ Bash @@ git push && gh pr edit 5 --body x
+none @@ a label added @@ Bash @@ gh pr edit 5 --add-label x
+none @@ a reviewer added @@ Bash @@ gh pr edit 5 --add-reviewer alice
+none @@ a pull request created with a body @@ Bash @@ gh pr create --title x --body y
+none @@ a pull request viewed @@ Bash @@ gh pr view 5 --json body
+none @@ a body flag on another command @@ Bash @@ gh issue edit 5 --body x
+none @@ a help run @@ Bash @@ gh pr edit 5 --body x --help
+none @@ the command in an echo's quotes @@ Bash @@ echo 'gh pr edit 5 --body x'
+none @@ the command in a heredoc body @@ Bash @@ cat <<'EOT'\ngh pr edit 5 --body x\nEOT
+none @@ the notebook tool @@ NotebookEdit @@ gh pr edit 5 --body x
+EOF
+cat > "$PA/landing-rows.txt" <<'EOF'
+in @@ a squash merge of a pull request @@ Bash @@ gh pr merge 5 --squash
+in @@ a merge of a pull request on auto @@ Bash @@ gh pr merge 5 --auto --merge
+in @@ an Azure DevOps completion by status @@ Bash @@ az repos pr update --id 3 --status completed
+in @@ an Azure DevOps completion by auto-complete @@ Bash @@ az repos pr update --id 3 --auto-complete true
+in @@ an Azure DevOps completion @@ Bash @@ az repos pr complete --id 3
+in @@ a git merge of a branch @@ Bash @@ git merge feature
+in @@ a git merge with a flag first @@ Bash @@ git merge --no-ff feature
+in @@ a git merge behind a global option @@ Bash @@ git -C repo merge feature
+in @@ a worktree removed @@ Bash @@ git worktree remove ../wt
+in @@ a branch deleted with the capital flag @@ Bash @@ git branch -D old
+in @@ a branch deleted behind -C @@ Bash @@ git -C repo branch -d old
+in @@ a merge and a clean-up in one command @@ Bash @@ git merge feature && git branch -d feature
+none @@ a merge of origin's line @@ Bash @@ git merge origin/main
+none @@ a merge of the target's own name @@ Bash @@ git merge main
+none @@ a merge fetched head @@ Bash @@ git merge FETCH_HEAD
+none @@ a merge aborted @@ Bash @@ git merge --abort
+none @@ a merge continued @@ Bash @@ git merge --continue
+none @@ a merge left uncommitted @@ Bash @@ git merge --no-commit feature
+none @@ a merge base looked up @@ Bash @@ git merge-base main feature
+none @@ a merge bringing the target's line after a fetch @@ Bash @@ git fetch && git merge origin/main
+none @@ branches listed @@ Bash @@ git branch -a
+none @@ a branch created @@ Bash @@ git branch topic
+none @@ a branch renamed @@ Bash @@ git branch -m old new
+none @@ worktrees listed @@ Bash @@ git worktree list
+none @@ a worktree added @@ Bash @@ git worktree add ../wt topic
+none @@ an Azure DevOps update of a title @@ Bash @@ az repos pr update --id 3 --title x
+none @@ a pull request viewed @@ Bash @@ gh pr view 5
+none @@ a help run @@ Bash @@ gh pr merge 5 --help
+none @@ a dry run @@ Bash @@ git branch -D old --dry-run
+none @@ the command in an echo's quotes @@ Bash @@ echo 'git branch -D old'
+none @@ the command in a heredoc body @@ Bash @@ cat <<'EOT'\ngh pr merge 5\nEOT
+none @@ the notebook tool @@ NotebookEdit @@ gh pr merge 5
+EOF
+cat > "$PA/shell-mixed-rows.txt" <<'EOF'
+none @@ a merge then a clean-up @@ Bash @@ git merge feature && git branch -d feature
+none @@ a description edit then a feedback read @@ Bash @@ gh pr edit 5 --body x; gh api repos/o/r/pulls/5/comments
+none @@ a feedback read piped on, then a merge @@ Bash @@ gh pr view 5 --comments | tee out.txt && gh pr merge 5
+none @@ a post to the comments endpoint, then a read @@ Bash @@ gh api repos/o/r/issues/5/comments -f body=hi && gh pr view 5 --comments
+none @@ a commit then a merge @@ Bash @@ git commit -m x && git merge feature
+none @@ the acts on separate lines @@ Bash @@ gh pr edit 5 --title t\ngh pr merge 5\ngit worktree remove ../wt
+none @@ an act after a help run @@ Bash @@ gh pr merge 5 --help; gh pr view 5 --comments
+none @@ an act in a heredoc body and one after it @@ Bash @@ cat <<'EOT'\ngh pr merge 5\nEOT\ngit branch -D old
+none @@ an act in a subshell @@ Bash @@ (cd repo && git merge feature)
+none @@ an act after a redirect @@ Bash @@ gh pr view 5 --comments > out.txt && git branch -D old
+none @@ an act in an if @@ Bash @@ if git merge feature; then git branch -d feature; fi
+none @@ no act at all @@ Bash @@ ls -la
+EOF
 pilot_rows() { # $1 = mode, $2 = rows file; one check per row the reader prints
   "$PY" "$PA/rows.py" "$ROOT/hooks" "$@" > "$PA/out" 2> "$PA/err"
   if [ ! -s "$PA/out" ]; then
@@ -4970,6 +5093,11 @@ pilot_rows comment-noaccounts "$PA/noaccounts-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
 pilot_rows plan "$PA/plan-rows.txt"
 pilot_rows plan-pattern /dev/null
+pilot_rows feedback "$PA/feedback-rows.txt"
+pilot_rows prbody "$PA/prbody-rows.txt"
+pilot_rows landing "$PA/landing-rows.txt"
+cat "$PA/feedback-rows.txt" "$PA/prbody-rows.txt" "$PA/landing-rows.txt" "$PA/shell-mixed-rows.txt" > "$PA/shell-all-rows.txt"
+pilot_rows shell-parity "$PA/shell-all-rows.txt"
 pilot_rows evidence /dev/null
 pilot_rows where /dev/null
 pilot_rows forge /dev/null
@@ -5003,6 +5131,23 @@ contains "pilot switch: the plan act and the first test edit are read side by si
 contains "pilot switch: the plan act is not read where only the other acts are named" "$(acts_plan_with comment,check)" '[[], [], ["check"]]'
 contains "pilot switch: unset, the plan act is not read" "$(acts_plan_with unset)" '[[], [], []]'
 contains "pilot switch: a longer word is not the plan act" "$(acts_plan_with plans)" '[[], [], []]'
+acts_shell_with() { # $1 = the switch's value, or the word unset
+  if [ "$1" = unset ]; then
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-shell /dev/null 2>&1
+  else
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-shell /dev/null "$1" 2>&1
+  fi
+}
+contains "pilot switch: the feedback act is read only where it is named" "$(acts_shell_with feedback)" '[["feedback"], [], [], [], [], []]'
+contains "pilot switch: the prbody act is read only where it is named" "$(acts_shell_with prbody)" '[[], ["prbody"], [], [], [], []]'
+contains "pilot switch: the landing act is read once for a merge and a clean-up" "$(acts_shell_with landing)" '[[], [], ["landing"], [], ["landing"], []]'
+contains "pilot switch: the three pull request acts are read side by side" "$(acts_shell_with 'landing, PrBody ,feedback')" '[["feedback"], ["prbody"], ["landing"], [], ["landing"], []]'
+contains "pilot switch: the pull request acts and the plan act are read side by side" "$(acts_shell_with plan,landing)" '[[], [], ["landing"], ["plan"], ["landing"], []]'
+contains "pilot switch: where only the other acts are named, no pull request act is read" "$(acts_shell_with comment,check,plan)" '[[], [], [], ["plan"], [], []]'
+contains "pilot switch: unset, no pull request act is read" "$(acts_shell_with unset)" '[[], [], [], [], [], []]'
+contains "pilot switch: empty, no pull request act is read" "$(acts_shell_with '')" '[[], [], [], [], [], []]'
+contains "pilot switch: a longer word is not the landing act" "$(acts_shell_with landings)" '[[], [], [], [], [], []]'
+contains "pilot switch: a shorter word is not the feedback act" "$(acts_shell_with feed)" '[[], [], [], [], [], []]'
 
 # The gate itself with the switch off: no stop, no state, and no run of the forge's tool.
 mkdir -p "$PA/shim"
@@ -5070,6 +5215,12 @@ EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a first test written through a redirect is not stopped" "$out"
   out=$(gate_payload Write "pa4-$setting" '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/docs/plans/x.md" toolu_pa4 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a write to a plan is not stopped" "$out"
+  out=$(gate_payload Bash "pa5-$setting" '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments" toolu_pa5 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a read of a pull request's review threads is not stopped" "$out"
+  out=$(gate_payload Bash "pa6-$setting" '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x" toolu_pa6 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: an edit of a pull request's description is not stopped" "$out"
+  out=$(gate_payload Bash "pa7-$setting" '' "$WORK/t-none.jsonl" "gh pr merge 5 --squash && git branch -D old" toolu_pa7 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a merge and a branch clean-up are not stopped" "$out"
   after=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
   check "pilot switch $setting: the gate's state folder gains no file" "$before" "$after"
 done
@@ -5104,6 +5255,36 @@ out=$(gate_payload Write pp6 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp6 | gate
 empty "pilot plan: a switch that does not name the plan act stops nothing" "$out"
 out=$(gate_payload Bash pp7 '' "$WORK/t-none.jsonl" "git commit -m x && echo y > $PA_PLAN" toolu_pp7 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan)
 contains "pilot plan: a command holding a commit and a plan write names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:writing-plan-docs\` owns this plan, spec or findings document"
+
+# The pull request acts through the gate: each is stopped once, with the skill that owns it named, and passes once
+# that skill is loaded, on its retry, and where the switch does not name it.
+pilot_shell_gate() { # $1 = switch word, $2 = its skill, $3 = what it stops, $4 = a command doing the act, $5 = one that does not
+  ps_word=$1 ps_skill=$2 ps_what=$3 ps_do=$4 ps_not=$5
+  out=$(gate_payload Bash "ps-$ps_word-1" '' "$WORK/t-none.jsonl" "$ps_do" "toolu_ps_$ps_word" | gate_hook DELIVERY_SKILLS_PILOT_ACTS="$ps_word")
+  ps_first=$out
+  contains "pilot $ps_word: the act is stopped" "$out" "$DENY"
+  contains "pilot $ps_word: the stop names $ps_skill" "$out" "delivery-skills:$ps_skill"
+  contains "pilot $ps_word: the stop says what it stops" "$out" "$ps_what"
+  contains "pilot $ps_word: the person watching is told it is a pause" "$out" "delivery-skills paused $ps_what so the session can load \`$ps_skill\` first"
+  check "pilot $ps_word: the stop is recorded under the act's name" "yes" "$([ -f "$GSTATE/delivery-skills-gate/ps-$ps_word-1-main-$ps_word" ] && echo yes)"
+  { call_line "msg_ps_$ps_word" "toolu_ps_$ps_word"; stop_result "toolu_ps_$ps_word" "$(reason_of "$ps_first")"; request_line; } > "$WORK/t-ps-$ps_word.jsonl"
+  out=$(gate_payload Bash "ps-$ps_word-1" '' "$WORK/t-ps-$ps_word.jsonl" "$ps_do" "toolu_ps_${ps_word}_b" | gate_hook DELIVERY_SKILLS_PILOT_ACTS="$ps_word")
+  empty "pilot $ps_word: the retry passes" "$out"
+  skill_call "$ps_skill" > "$WORK/t-ps-loaded-$ps_word.jsonl"
+  out=$(gate_payload Bash "ps-$ps_word-2" '' "$WORK/t-ps-loaded-$ps_word.jsonl" "$ps_do" "toolu_ps_${ps_word}_c" | gate_hook DELIVERY_SKILLS_PILOT_ACTS="$ps_word")
+  empty "pilot $ps_word: the act passes once $ps_skill is loaded" "$out"
+  out=$(gate_payload Bash "ps-$ps_word-3" '' "$WORK/t-none.jsonl" "$ps_not" "toolu_ps_${ps_word}_d" | gate_hook DELIVERY_SKILLS_PILOT_ACTS="$ps_word")
+  empty "pilot $ps_word: a command that does not do the act passes" "$out"
+  out=$(gate_payload Bash "ps-$ps_word-4" '' "$WORK/t-none.jsonl" "$ps_do" "toolu_ps_${ps_word}_e" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check,plan)
+  empty "pilot $ps_word: a switch that does not name the act stops nothing" "$out"
+}
+pilot_shell_gate feedback addressing-review-feedback "this read of a pull request's review threads" "gh api repos/o/r/pulls/5/comments" "gh pr view 5"
+pilot_shell_gate prbody writing-pr-descriptions "this edit of a pull request's description" "gh pr edit 5 --body x" "gh pr edit 5 --add-label x"
+pilot_shell_gate landing landing-merged-work "this merge or branch clean-up" "git merge feature && git branch -d feature" "git merge origin/main"
+out=$(gate_payload Bash ps-other '' "$WORK/t-none.jsonl" "git merge feature" toolu_ps_other | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback,prbody)
+empty "pilot landing: a switch naming the other pull request acts does not stop a merge" "$out"
+out=$(gate_payload Bash ps-two '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x && gh pr merge 5" toolu_ps_two | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody,landing)
+contains "pilot landing: a command holding a description edit and a merge names both skills" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this edit of a pull request's description and \`delivery-skills:landing-merged-work\` owns this merge or branch clean-up"
 
 # The stop and lookup rows start the extensionless shell shim as the forge's tool, which native Windows Python
 # cannot run; the detector and switch-off rows above stay on every OS.

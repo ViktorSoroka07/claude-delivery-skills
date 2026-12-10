@@ -1,6 +1,7 @@
-"""The pilot's three acts, read from one tool call: a comment posted on an item
+"""The pilot's acts, read from one tool call: a comment posted on an item
 someone else opened, the first edit of a test, fixture, probe or grader file,
-and a write to a plan, spec or findings document.
+a write to a plan, spec or findings document, and three shell acts on a pull
+request, its review feedback read, its description edited and its work landed.
 
 One definition for the gate, the reach script and the replay, so what is
 stopped, what is counted and what a reader grades cannot drift apart. Nothing
@@ -10,13 +11,16 @@ conversation's own transcript shows and then the forge's tool (`forge_lookup`),
 the replay with a table, and the suite with invented rows. `acts_of` reads each
 act behind the switch; the readers under it are the criterion alone and run
 whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
-its `plan_doc_write` act by, and the suite fails where the two differ.
+its `plan_doc_write` act by, and the suite fails where the two differ. The pull request
+acts are defined here alone: `reach_acts` names them as the reach script does, which reads
+them from here, and the switch words `feedback`, `prbody` and `landing` stand for the
+reach acts they stop.
 
 A forge has `home` (the repository the session works in, or None),
 `accounts` (lowercase logins the poster is signed in as) and
 `opener(host, repo, number)`, which answers (login, rule) or None. A posting
 whose item the forge cannot answer for is not decided, and a call not decided
-is let through. The gate stops the comment and plan acts; the first-test-edit act is
+is let through. The gate stops every act but the first test edit, which is
 read by the reach script and by the suite, and never stops a call.
 """
 import json
@@ -30,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import HEREDOC, blank, erased, expanded, git_verb, moves_folder, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
-KNOWN = ("comment", "check", "plan")
+KNOWN = ("comment", "check", "plan", "feedback", "prbody", "landing")
 HOST = "github.com"
 OWN = "@created-here"
 
@@ -589,6 +593,11 @@ API_POST = re.compile(r"\bgh\s+api\b(?=[^\n;|&]*/(?:comments|reviews|replies)\b)
                       r"(?=[^\n;|&]*\s(?:(?:-f|-F|--field|--raw-field)\s+body=|--input\b))")
 FEEDBACK_READ = re.compile(
     r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments|reviewThreads")
+SHELL_WORDS = {
+    "feedback": frozenset({"feedback_read"}),
+    "prbody": frozenset({"pr_body_edit"}),
+    "landing": frozenset({"merge", "branch_cleanup"}),
+}
 
 
 def lands(segment):
@@ -626,6 +635,16 @@ def reach_acts(command):
     return found
 
 
+def shell_words(tool, given, named):
+    """The switch words among feedback, prbody and landing whose act a Bash call performs. The
+    command is split only where the switch names one of them."""
+    wanted = [word for word in SHELL_WORDS if word in named]
+    if not wanted or tool != "Bash":
+        return []
+    performed = reach_acts(str(given.get("command") or ""))
+    return [word for word in wanted if SHELL_WORDS[word] & performed]
+
+
 # ---- the one entry the gate calls --------------------------------------------------------------------
 
 def acts_of(payload, environ, forge):
@@ -642,4 +661,4 @@ def acts_of(payload, environ, forge):
         found.append("check")
     if "plan" in named and plan_paths(tool, given):
         found.append("plan")
-    return found
+    return found + shell_words(tool, given, named)

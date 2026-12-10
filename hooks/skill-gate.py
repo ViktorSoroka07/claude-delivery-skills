@@ -66,6 +66,9 @@ ACTS = {
     "dispatch": ("delegating-to-subagents", "this subagent dispatch"),
     "comment": ("verifying-before-sending", "this comment on an item someone else opened"),
     "plan": ("writing-plan-docs", "this plan, spec or findings document"),
+    "feedback": ("addressing-review-feedback", "this read of a pull request's review threads"),
+    "prbody": ("writing-pr-descriptions", "this edit of a pull request's description"),
+    "landing": ("landing-merged-work", "this merge or branch clean-up"),
 }
 
 
@@ -204,6 +207,17 @@ def pilot_plan(payload):
     return ["plan"] if pilot_acts.plan_paths(payload.get("tool_name"), payload.get("tool_input")) else []
 
 
+def pilot_pull_request(payload):
+    """The acts among feedback, prbody and landing that a shell command performs, and only where
+    DELIVERY_SKILLS_PILOT_ACTS names them. The command alone decides: no lookup, and the acts'
+    state and the skills' load are read by `verdict`."""
+    given = payload.get("tool_input")
+    if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS") or not isinstance(given, dict):
+        return []
+    import pilot_acts
+    return pilot_acts.shell_words(payload.get("tool_name"), given, pilot_acts.enabled(os.environ))
+
+
 def own_transcript(payload):
     path = payload.get("transcript_path") or ""
     agent = payload.get("agent_id")
@@ -303,7 +317,7 @@ def main():
         return 0
     transcript = own_transcript(payload)
     stops, siblings = [], []
-    for act in acts_of(payload) + pilot_comment(payload, transcript) + pilot_plan(payload):
+    for act in acts_of(payload) + pilot_comment(payload, transcript) + pilot_plan(payload) + pilot_pull_request(payload):
         action, state = verdict(payload, act, transcript)
         if action == "sibling":
             stops.append(act)

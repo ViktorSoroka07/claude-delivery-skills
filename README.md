@@ -402,8 +402,12 @@ instructions alone cannot:
     write by a path relative to the working directory, among them.
     `DELIVERY_SKILLS_PILOT_ACTS=comment` adds one more act to it, a `gh` comment, review or
     new issue on an item someone else opened, stopped until `verifying-before-sending` is
-    loaded, and `plan` adds a write to a plan, spec or findings document, stopped until
-    `writing-plan-docs` is loaded; it is off unless the variable is set, and it switches on a pilot that is not yet judged.
+    loaded, `plan` adds a write to a plan, spec or findings document, stopped until
+    `writing-plan-docs` is loaded, `feedback` adds a shell read of a pull request's review
+    comments or threads, stopped until `addressing-review-feedback` is loaded, `prbody` adds a
+    `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded,
+    and `landing` adds a merge or a branch or worktree clean-up, stopped until
+    `landing-merged-work` is loaded; it is off unless the variable is set, and it switches on a pilot that is not yet judged.
   - **Unwritable report** — stops a subagent dispatch whose brief tells the agent to
     write a file the agent will not be able to write, and says to ask for the report
     in the reply, closed by an end line so a cut shows. Nothing checks a brief
