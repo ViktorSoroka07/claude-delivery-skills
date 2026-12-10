@@ -54,7 +54,8 @@ ROOTED = re.compile(r"(?:[A-Za-z]:)?/")
 REDIRECT = re.compile(r">>?\|?")
 REDIRECT_WORD = re.compile(r"\d*[<>]|&>")
 IN_PLACE = re.compile(r"\b(?:sed|perl)\b.*\s(?:-[a-zA-Z]*i\b|--in-place\b)")
-COPY = re.compile(r"\b(?:mv|cp|tee)\b")
+COPY = re.compile(r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
+                  r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
 MARK = "gate stands aside for the rest of the conversation"
 STOPS = 3
 
@@ -122,7 +123,7 @@ def writes_memory(raw, stripped, memory):
     copy = COPY.search(stripped)
     if copy:
         try:
-            words = shlex.split(raw[copy.start():])
+            words = shlex.split(raw[copy.start("command"):])
         except ValueError:
             return False
         words = words[:next((i for i, w in enumerate(words) if REDIRECT_WORD.match(w)), len(words))]

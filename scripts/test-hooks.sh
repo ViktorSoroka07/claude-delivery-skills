@@ -4184,6 +4184,18 @@ out=$(gate Bash g36 '' "$WORK/t-none.jsonl" "cp a.md $MEM/ 2>/dev/null")
 contains "skill gate stops a copy into memory followed by a redirect" "$out" "delivery-skills:maintaining-project-memory"
 out=$(gate Bash g37 '' "$WORK/t-none.jsonl" "tee /tmp/x < $MEM/note.md")
 empty "skill gate passes a tee that reads the memory store" "$out"
+out=$(gate Bash gs1 '' "$WORK/t-none.jsonl" "grep -n tee $MEM/note.md")
+empty "skill gate passes a search for the word tee in the memory store" "$out"
+out=$(gate Bash gs2 '' "$WORK/t-none.jsonl" "grep cp $MEM/note.md")
+empty "skill gate passes a search for the word cp in the memory store" "$out"
+out=$(gate Bash gs3 '' "$WORK/t-none.jsonl" "grep mv $MEM/note.md")
+empty "skill gate passes a search for the word mv in the memory store" "$out"
+out=$(gate Bash gs4 '' "$WORK/t-none.jsonl" "grep cp $MEM/note.md $MEM/other.md")
+empty "skill gate passes a search for the word cp in two memory files" "$out"
+out=$(gate Bash gs5 '' "$WORK/t-none.jsonl" "grep mv $MEM/note.md $MEM/other.md")
+empty "skill gate passes a search for the word mv in two memory files" "$out"
+out=$(gate Bash g38 '' "$WORK/t-none.jsonl" "true && LC_ALL=C cp /tmp/x $MEM/note.md")
+contains "skill gate stops a copy behind an and-list and an assignment" "$out" "delivery-skills:maintaining-project-memory"
 
 out=$(gate Bash g11 '' "$WORK/t-none.jsonl" "cat $MEM/MEMORY.md 2>/dev/null")
 empty "skill gate passes a read of the memory store" "$out"
@@ -4910,6 +4922,19 @@ in @@ a heredoc into a findings file @@ Bash @@ cat > notes/review-findings-3.md
 in @@ a copy onto a plan @@ Bash @@ cp /tmp/draft.md docs/plans/x.md
 in @@ a copy into a plans folder @@ Bash @@ cp -t docs/plans/ /tmp/draft.md
 in @@ tee onto a spec @@ Bash @@ printf 'x' | tee SPEC.md
+in @@ a move onto a plan @@ Bash @@ mv /tmp/draft.md docs/plans/x.md
+in @@ tee after an and-list @@ Bash @@ true && tee -a docs/plans/x.md < /tmp/a
+in @@ a copy behind an assignment @@ Bash @@ LC_ALL=C cp /tmp/a docs/plans/x.md
+in @@ a copy inside a loop @@ Bash @@ for f in a; do cp $f docs/plans/x.md; done
+in @@ a copy after then @@ Bash @@ if true; then cp /tmp/a docs/plans/x.md; fi
+in @@ tee under sudo @@ Bash @@ printf x | sudo tee SPEC.md
+in @@ a git move onto a plan @@ Bash @@ git mv old.md docs/plans/x.md
+none @@ a search for the word git mv @@ Bash @@ grep -n 'git mv' docs/plans/x.md docs/plans/y.md
+none @@ a search for the word tee @@ Bash @@ grep -n tee docs/plans/x.md
+none @@ a search for the word cp @@ Bash @@ grep cp docs/plans/x.md
+none @@ a search for the word mv @@ Bash @@ rg mv SPEC.md
+none @@ a search for the word cp in two files @@ Bash @@ grep cp docs/plans/x.md docs/plans/y.md
+none @@ a search for the word mv in two files @@ Bash @@ rg mv SPEC.md docs/plans/y.md
 none @@ the readme @@ Write @@ README.md
 none @@ a skill file whose folder is named for plans @@ Write @@ skills/writing-plan-docs/SKILL.md
 none @@ a source file named for a planner @@ Write @@ src/planner.py

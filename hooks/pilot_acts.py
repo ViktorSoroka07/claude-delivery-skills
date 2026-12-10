@@ -493,7 +493,8 @@ PROBE = re.compile(r"(?:^|/)probes?/[^/]+$|(?:^|/)(?:[^/]*[-_.])?probe(?:[-_.][^
                    r"|(?:^|/)(?:check|verify)[-_][^/]*\.(?:py|sh|bash|[cm]?js|ts|rb)$")
 RECORD = re.compile(r"(?:^|/)results?/|(?:^|/)docs?/|\.github/workflows/|(?:^|/)node_modules/")
 WRITE = re.compile(r">>?\|?")
-COPY = re.compile(r"\b(?:mv|cp|tee)\b")
+COPY = re.compile(r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
+                  r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
 TARGET_FLAG = re.compile(r"^--target-directory=")
 
 
@@ -520,7 +521,7 @@ def written_paths(command):
         if not copy:
             continue
         try:
-            words = shlex.split(raw[copy.start():])
+            words = shlex.split(raw[copy.start("command"):])
         except ValueError:
             continue
         words = words[:next((i for i, w in enumerate(words) if REDIRECTED.match(w)), len(words))]
