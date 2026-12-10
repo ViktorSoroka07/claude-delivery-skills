@@ -13,7 +13,9 @@ beside the call's result, one act too late for a commit whose message is
 already in the command, so the gate stops the call instead: once per act per
 conversation, with a reason naming the skill, so the session loads it and runs
 the act again, rewritten where the skill changes it. A session that declines
-the skill loses one turn.
+the skill loses one turn. A conversation's first stop also names the other acts
+the gate stops whose skills are not loaded, so a session that will make one of
+them loads its skill in the same step instead of meeting the gate again.
 
 An act of the same kind sent in the stopped call's message is stopped too, its
 brief or message written before the skill was read. And a stop counts only once
@@ -58,6 +60,8 @@ COPY = re.compile(r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|n
                   r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
 MARK = "gate stands aside for the rest of the conversation"
 STOPS = 3
+AHEAD = "The gate also stops these"
+SHOWN_ERROR = re.compile(r'"is_error"\s*:\s*true')
 
 ACTS = {
     "commit": ("writing-commit-messages", "this commit"),
@@ -227,17 +231,27 @@ def own_transcript(payload):
     return path
 
 
-def skill_loaded(transcript, skill):
-    call = re.compile(r'"skill"\s*:\s*"(?:[\w-]+:)?%s"' % re.escape(skill))
-    slash = re.compile(r"<command-name>/?(?:[\w-]+:)?%s</command-name>" % re.escape(skill))
+def transcript_reads(transcript, skills):
+    """In one pass over the transcript: which of `skills` it records loaded, by a Skill call or a
+    slash command, and whether a stop's result already carries the gate's list of acts ahead."""
+    names = "|".join(re.escape(s) for s in skills)
+    call = re.compile(r'"skill"\s*:\s*"(?:[\w-]+:)?(%s)"' % names)
+    slash = re.compile(r"<command-name>/?(?:[\w-]+:)?(%s)</command-name>" % names)
+    loaded, shown = set(), False
     try:
         with open(transcript, encoding="utf-8", errors="replace") as fh:
             for line in fh:
-                if skill in line and (call.search(line) or slash.search(line)):
-                    return True
+                if '"skill"' in line or "<command-name>" in line:
+                    loaded.update(call.findall(line) + slash.findall(line))
+                if AHEAD in line and "hook error" in line and SHOWN_ERROR.search(line):
+                    shown = True
     except OSError:
-        return False
-    return False
+        pass
+    return loaded, shown
+
+
+def skill_loaded(transcript, skill):
+    return skill in transcript_reads(transcript, [skill])[0]
 
 
 def stopped_call(flag):
@@ -281,6 +295,35 @@ def verdict(payload, act, transcript):
     if skill_loaded(transcript, ACTS[act][0]):
         return "pass", "done"
     return "stop", "stopped %s 1" % call if call else "done"
+
+
+def ahead(payload, transcript, stopped):
+    """The sentence a conversation's first shown stop carries: the other acts the gate stops here,
+    grouped by the skill that owns them, leaving out a skill this stop names, one loaded, and an
+    act the gate has already stopped or passed. "" where none is left, or where a stop carrying it
+    is already in the transcript; a stop whose result another hook's reason replaced carries it
+    again, since the session never read it."""
+    acts = ["commit", "pr", "memory", "dispatch"]
+    if os.environ.get("DELIVERY_SKILLS_PILOT_ACTS"):
+        import pilot_acts
+        acts += [a for a in ACTS if a not in acts and a in pilot_acts.enabled(os.environ)]
+    named = {ACTS[a][0] for a in stopped}
+    owners = {}
+    for act in acts:
+        skill, what = ACTS[act]
+        if skill not in named and not os.path.exists(stand_aside_file(payload, act)):
+            noun = what.replace("this ", "an " if what[5] in "aeiou" else "a ", 1)
+            owners.setdefault(skill, []).append(noun)
+    if not owners:
+        return ""
+    loaded, shown = transcript_reads(transcript, owners)
+    owners = {s: nouns for s, nouns in owners.items() if s not in loaded}
+    if shown or not owners:
+        return ""
+    listed = ["%s (`delivery-skills:%s`)" % (" or ".join(nouns), s) for s, nouns in owners.items()]
+    return (" %s, once each until its skill loads: %s. Load now, beside what this stop names, those "
+            "that own an act you will make yourself in this conversation, so that act is not stopped "
+            "later; leave the rest." % (AHEAD, "; ".join(listed)))
 
 
 def stops_dispatch(payload):
@@ -367,7 +410,7 @@ def main():
             "permissionDecisionReason": (
                 "Not an error: delivery-skills stops %s From its retry on the gate stands "
                 "aside for the rest of the conversation; where no Skill tool is available, run the act again as it "
-                "was." % why
+                "was.%s" % (why, ahead(payload, transcript, stops) if stops != siblings else "")
             ),
         }
     }))

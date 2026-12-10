@@ -384,7 +384,10 @@ instructions alone cannot:
     conversation, and so is every act of the same kind sent in the message that
     carried it, since its brief or message was also written before the skill
     was read; a session that declines the skill loses one turn, and a
-    subagent's acts are keyed apart from its parent's. Where another hook stops
+    subagent's acts are keyed apart from its parent's. A conversation's first stop
+    also names the other acts the gate stops whose skills are not loaded, so a
+    session that will make one of them loads its skill in the same step instead of
+    being stopped again. Where another hook stops
     the same call the session is shown one reason only, so a stop counts once the
     stopped call's result carries the gate's words, and until it does the next act
     of its kind is stopped again, up to three stops in all. Claude Code shows every

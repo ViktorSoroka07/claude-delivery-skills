@@ -4062,9 +4062,28 @@ mkdir -p "$GSTATE"
 
 # The hook reads the memory directory from its environment and the settings
 # files it can reach, so each run starts from none of the operator's.
-gate_hook() { # $@ = NAME=value pairs added to the hook's environment
+gate_hook_raw() { # $@ = NAME=value pairs added to the hook's environment
   env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE_MEMORY_DIR -u CLAUDE_COWORK_MEMORY_PATH_OVERRIDE \
     -u CLAUDE_PROJECT_DIR HOME="$WORK/home" USERPROFILE="$WORK/home" TMPDIR="$GSTATE" "$@" "$PY" "$GATE_HOOK"
+}
+
+# The first stop's list of acts ahead names every gated skill, so a check that a
+# skill is named reads the stop without it; the rows that test the list read
+# gate_hook_raw.
+gate_hook() {
+  gate_out=$(gate_hook_raw "$@")
+  gate_status=$?
+  printf '%s' "$gate_out" | "$PY" -c 'import json, sys
+out = sys.stdin.read()
+try:
+    shown = json.loads(out)
+    deny = shown["hookSpecificOutput"]
+    deny["permissionDecisionReason"] = deny["permissionDecisionReason"].split(" The gate also stops these", 1)[0]
+    out = json.dumps(shown)
+except (ValueError, KeyError, TypeError):
+    pass
+sys.stdout.write(out)'
+  return $gate_status
 }
 
 gate_payload() { # $1 = tool, $2 = session, $3 = agent id ('' = main thread), $4 = transcript, $5 = command or path, $6 = tool use id (optional)
@@ -4124,6 +4143,41 @@ contains "skill gate's reason opens by saying it is no error" "$out" "Not an err
 contains "skill gate tells the person watching that its stop is a pause" "$out" "\"systemMessage\": \"delivery-skills paused this commit so the session can load \`writing-commit-messages\` first"
 out=$(gate Bash g1 '' "$WORK/t-none.jsonl" 'git commit -m x')
 empty "skill gate stands aside on the retry of a stopped act" "$out"
+
+# A conversation's first shown stop names the other acts the gate stops, so the
+# session can load their skills in the same step instead of meeting the gate again.
+out=$(gate_payload Agent g1a '' "$WORK/t-none.jsonl" 'review the diff' toolu_g1a1 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate's first stop names the other acts with their skills" "$(reason_of "$out")" "The gate also stops these, once each until its skill loads: a commit (\`delivery-skills:writing-commit-messages\`); a pull request (\`delivery-skills:writing-pr-descriptions\`); a memory write (\`delivery-skills:maintaining-project-memory\`). Load now"
+lacks "skill gate's first stop leaves the stopped act out of the list" "$(reason_of "$out")" "a subagent dispatch ("
+lacks "skill gate lists no pilot act the switch leaves off" "$(reason_of "$out")" "writing-plan-docs"
+{ cat "$WORK/t-none.jsonl"; call_line msg_g1a1 toolu_g1a1; stop_result toolu_g1a1 "$(reason_of "$out")"; request_line; } > "$WORK/t-g1a-shown.jsonl"
+{ cat "$WORK/t-none.jsonl"; call_line msg_g1a1 toolu_g1a1; stop_result toolu_g1a1 "[another-hook]: refused"; request_line; } > "$WORK/t-g1a-hidden.jsonl"
+out=$(gate_payload Bash g1a '' "$WORK/t-g1a-shown.jsonl" 'git commit -m x' toolu_g1a2 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate still stops an act the first stop listed" "$out" "$DENY"
+lacks "skill gate names the other acts on the first stop the session was shown only" "$(reason_of "$out")" "The gate also stops these"
+rm "$GSTATE/delivery-skills-gate/g1a-main-commit"
+out=$(gate_payload Bash g1a '' "$WORK/t-g1a-hidden.jsonl" 'git commit -m x' toolu_g1a3 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate names the other acts again where another hook's reason replaced the stop that carried them" "$(reason_of "$out")" "The gate also stops these, once each until its skill loads: a pull request ("
+lacks "skill gate leaves out an act it has already stopped" "$(reason_of "$out")" "a subagent dispatch ("
+printf '{"type":"assistant","message":{"content":[{"type":"text","text":"The gate also stops these, said in prose"}]}}\n' > "$WORK/t-g1e.jsonl"
+out=$(gate_payload Agent g1e '' "$WORK/t-g1e.jsonl" 'review the diff' toolu_g1e1 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate counts the list as shown only from a stop's result" "$(reason_of "$out")" "The gate also stops these"
+{ printf '{"type":"user","message":{"content":"dispatch two reviewers"}}\n'; request_line; } > "$WORK/t-g1f.jsonl"
+out=$(gate_payload Agent g1f '' "$WORK/t-g1f.jsonl" 'review a' toolu_g1f1 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate's first stop of a batch carries the list" "$(reason_of "$out")" "The gate also stops these"
+out=$(gate_payload Agent g1f '' "$WORK/t-g1f.jsonl" 'review b' toolu_g1f2 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+contains "skill gate stops the batch's sibling" "$out" "same message"
+lacks "skill gate leaves the list off a stop made only of siblings" "$(reason_of "$out")" "The gate also stops these"
+out=$(gate_payload Bash g1b '' "$WORK/t-commit.jsonl" 'gh pr create --title t --body b' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
+lacks "skill gate leaves a loaded skill out of the list" "$(reason_of "$out")" "a commit ("
+contains "skill gate lists the acts whose skills are not loaded" "$(reason_of "$out")" "a memory write ("
+out=$(gate_payload Agent g1c '' "$WORK/t-none.jsonl" 'review the diff' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS="plan prbody")
+contains "skill gate lists a pilot act the switch names" "$(reason_of "$out")" "a plan, spec or findings document (\`delivery-skills:writing-plan-docs\`)"
+contains "skill gate lists two acts of one skill as one entry" "$(reason_of "$out")" "a pull request or an edit of a pull request's description (\`delivery-skills:writing-pr-descriptions\`)"
+lacks "skill gate lists only the pilot acts the switch names" "$(reason_of "$out")" "landing-merged-work"
+out=$(gate_payload Bash g1d '' "$WORK/t-none.jsonl" 'git commit -m x && gh pr create --title t --body b' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=prbody)
+lacks "skill gate leaves out an act whose skill the stop already names" "$(reason_of "$out")" "an edit of a pull request's description ("
+contains "skill gate's list says it is for the acts the session makes itself" "$(reason_of "$out")" "Load now, beside what this stop names, those that own an act you will make yourself in this conversation"
 
 out=$(gate Bash g2 '' "$WORK/t-commit.jsonl" 'git commit -m x')
 empty "skill gate passes a commit once its skill is loaded" "$out"
