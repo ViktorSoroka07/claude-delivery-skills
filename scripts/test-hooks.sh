@@ -36,7 +36,7 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
   DELIVERY_SKILLS_CONTEXT_WINDOW CLAUDE_CODE_AUTO_COMPACT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
-  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS
+  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS DELIVERY_SKILLS_WAIT_PATTERN
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
@@ -8356,6 +8356,344 @@ for matcher in json.load(open(sys.argv[1]))["hooks"]["Stop"]:
         sys.exit(0)
 sys.exit(1)' "$ROOT/hooks/hooks.json"
 check "registration runs the unwatched hook at the stop" 0 $?
+
+echo
+WAIT_HOOK="$ROOT/hooks/wait-pattern.py"
+
+wait_run() { # $1 = tool, $2 = command, $3 = extra tool_input as a JSON object, $4 = session id, $5 = agent id
+  "$PY" -c 'import json, sys
+tool, command, extra, sid, agent = sys.argv[1:6]
+payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": sid,
+           "tool_input": {"command": command, "description": "d", **json.loads(extra)}}
+if agent:
+    payload["agent_id"] = agent
+print(json.dumps(payload))' "$1" "$2" "$3" "$4" "$5" | "$PY" "$WAIT_HOOK"
+}
+
+wait_call() { # $1 = bash (foreground) | bg | mon | mon-timed | mon-persistent, $2 = command; the session id is the pair's checksum, so no two rows share one
+  sid="w$(printf '%s %s' "$1" "$2" | cksum | cut -d' ' -f1)"
+  case "$1" in
+    bash) wait_run Bash "$2" '{}' "$sid" "" ;;
+    bg) wait_run Bash "$2" '{"run_in_background": true}' "$sid" "" ;;
+    mon) wait_run Monitor "$2" '{"persistent": false}' "$sid" "" ;;
+    mon-timed) wait_run Monitor "$2" '{"timeout_ms": 60000, "persistent": false}' "$sid" "" ;;
+    mon-persistent) wait_run Monitor "$2" '{"persistent": true}' "$sid" "" ;;
+  esac
+}
+
+# shellcheck disable=SC2016  # the strings hold backticks and the loop's own $n for the hook to emit, never for this shell to expand
+wait_expect() { # $1 = hook output, $2 = kind (rewrite | deny | advise | rewrite-advise), $3 = the call's tool_input as JSON, $4 = rewritten command, $5 = the rewritten patterns as the line lists them
+  "$PY" -c 'import json, sys
+out, kind, given, new, items = sys.argv[1:6]
+REWRITE = "delivery-skills wait pattern: rewrote this call'"'"'s pgrep/pkill pattern (%s). A plain pattern also matches the command line of the wait that carries it, and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets."
+DENY = "delivery-skills wait pattern: this monitor'"'"'s pgrep/pkill pattern (%s) also matches the command line of the monitor itself and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets. Run it again as: %s"
+ADVISE = "delivery-skills wait loop: this background loop has no deadline, so if what it waits for never happens it runs until the session ends, and the notice that finally ends it re-reads your whole context. Count in its condition, which works where `timeout` is missing: `n=0; until <check> || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done` ends after ten minutes."
+spec = {"hookEventName": "PreToolUse"}
+if kind in ("rewrite", "rewrite-advise"):
+    spec["updatedInput"] = {**json.loads(given), "command": new}
+    spec["additionalContext"] = REWRITE % items
+if kind == "rewrite-advise":
+    spec["additionalContext"] += "\n" + ADVISE
+if kind == "deny":
+    spec["permissionDecision"] = "deny"
+    spec["permissionDecisionReason"] = DENY % (items, new)
+if kind == "advise":
+    spec["additionalContext"] = ADVISE
+try:
+    sys.exit(0 if json.loads(out) == {"hookSpecificOutput": spec} else 1)
+except Exception:
+    sys.exit(1)' "$1" "$2" "$3" "$4" "$5"
+}
+
+# shellcheck disable=SC2016  # as above
+item() { printf '`%s` to `%s`' "$1" "$2"; }
+
+wait_rewrites() { # $1 = description, $2 = bash | bg, $3 = command, $4 = rewritten command, $5 = the rewritten patterns as listed
+  out=$(wait_call "$2" "$3")
+  given=$("$PY" -c 'import json, sys; print(json.dumps({"command": sys.argv[2], "description": "d", **json.loads(sys.argv[1])}))' \
+    "$([ "$2" = bg ] && echo '{"run_in_background": true}' || echo '{}')" "$3")
+  wait_expect "$out" rewrite "$given" "$4" "$5"
+  check "$1" 0 $?
+}
+
+wait_denies() { # $1 = description, $2 = mon | mon-timed, $3 = command, $4 = the command to run again, $5 = the rewritten patterns as listed
+  out=$(wait_call "$2" "$3")
+  wait_expect "$out" deny '{}' "$4" "$5"
+  check "$1" 0 $?
+}
+
+wait_advises() { # $1 = description, $2 = bg | mon, $3 = command
+  out=$(wait_call "$2" "$3")
+  wait_expect "$out" advise '{}' "" ""
+  check "$1" 0 $?
+}
+
+wait_quiet() { # $1 = description, $2 = bash | bg | mon | mon-timed, $3 = command
+  out=$(wait_call "$2" "$3")
+  empty "$1" "$out"
+}
+
+# shellcheck disable=SC2016  # the commands under test hold variables, substitutions and backticks for the hook to read, never for this shell to expand
+wait_pattern_rows() {
+# A. A plain pattern the command carries
+wait_rewrites "wait pattern brackets a bare pattern in a one-shot check" bash \
+  'pgrep -f scripts/run-suite.sh | head -3' "pgrep -f '[s]cripts/run-suite.sh' | head -3" "$(item scripts/run-suite.sh "'[s]cripts/run-suite.sh'")"
+wait_rewrites "wait pattern keeps a double-quoted pattern's quotes" bash \
+  'pgrep -f "scripts/run-suite.sh" | head -3' 'pgrep -f "[s]cripts/run-suite.sh" | head -3' "$(item '"scripts/run-suite.sh"' '"[s]cripts/run-suite.sh"')"
+wait_rewrites "wait pattern keeps a single-quoted pattern's quotes" bash \
+  "pgrep -f 'scripts/run-suite.sh' >/dev/null" "pgrep -f '[s]cripts/run-suite.sh' >/dev/null" "$(item "'scripts/run-suite.sh'" "'[s]cripts/run-suite.sh'")"
+wait_rewrites "wait pattern reads a bundled -fl" bash \
+  'pgrep -fl ember-worker' "pgrep -fl '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a bundled -lf" bash \
+  'pgrep -lf ember-worker' "pgrep -lf '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a bundled -af" bash \
+  'pgrep -af ember-worker' "pgrep -af '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a separate -f among other flags" bash \
+  'pgrep -l -f ember-worker' "pgrep -l -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of a flag that takes one" bash \
+  'pgrep -f -u 501 ember-worker' "pgrep -f -u 501 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument glued to a bundle's last flag" bash \
+  'pgrep -fu501 ember-worker' "pgrep -fu501 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument a bundle's last flag takes from the next word" bash \
+  'pgrep -fu 501 ember-worker' "pgrep -fu 501 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of -O" bash \
+  'pgrep -f -O 60 ember-worker' "pgrep -f -O 60 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of --older" bash \
+  'pgrep -f --older 60 ember-worker' "pgrep -f --older 60 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of --env" bash \
+  'pgrep -f --env X=1 ember-worker' "pgrep -f --env X=1 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of --cgroup" bash \
+  'pgrep -f --cgroup ember ember-worker' "pgrep -f --cgroup ember '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --signal" bash \
+  'pkill -e -f --sig TERM other-target' "pkill -e -f --sig TERM '[o]ther-target'" "$(item other-target "'[o]ther-target'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --signal given as a number" bash \
+  'pgrep -f --sig 0 ember-worker' "pgrep -f --sig 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --session" bash \
+  'pgrep -f --sess 0 ember-worker' "pgrep -f --sess 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --parent" bash \
+  'pgrep -f --par 1 ember-worker' "pgrep -f --par 1 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --pgroup" bash \
+  'pgrep -f --pg 0 ember-worker' "pgrep -f --pg 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --uid" bash \
+  'pgrep -f --ui 0 ember-worker' "pgrep -f --ui 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --euid" bash \
+  'pgrep -f --eu 0 ember-worker' "pgrep -f --eu 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --group" bash \
+  'pgrep -f --gr 0 ember-worker' "pgrep -f --gr 0 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --nslist" bash \
+  'pgrep -f --nsl pid ember-worker' "pgrep -f --nsl pid '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips an abbreviated option's argument beside a full name" bash \
+  'pkill -e -f --sig TERM --uid 501 --par 1 ember-worker' "pkill -e -f --sig TERM --uid 501 --par 1 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips an abbreviated option's argument after a bundle" bash \
+  'pkill -ef --sig 9 ember-worker' "pkill -ef --sig 9 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern leaves an abbreviated option after the pattern alone" bash \
+  'pkill -f ember-worker --sig TERM' "pkill -f '[e]mber-worker' --sig TERM" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a long option that is no prefix of one taking an argument as a flag" bash \
+  'pgrep -f --oldest ember-worker' "pgrep -f --oldest '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads --list-name as a flag" bash \
+  'pgrep -f --list-name ember-worker' "pgrep -f --list-name '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads an option joined to its argument by = as one word" bash \
+  'pkill -f --sig=TERM ember-worker' "pkill -f --sig=TERM '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of pkill's -q" bash \
+  'pkill -f -q 5 ember-worker' "pkill -f -q 5 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument a bundle's last -q takes from the next word" bash \
+  'pkill -0 -e -fq 5 ember-worker' "pkill -0 -e -fq 5 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of pkill's --queue" bash \
+  'pkill -f --queue 5 ember-worker' "pkill -f --queue 5 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of an abbreviated --queue" bash \
+  'pkill -f --qu 5 ember-worker' "pkill -f --qu 5 '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads pgrep's -q as a flag" bash \
+  'pgrep -f -q ember-worker' "pgrep -f -q '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads --queue as a flag of pgrep, which has none" bash \
+  'pgrep -f --queue ember-worker' "pgrep -f --queue '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads the long --full" bash \
+  'pgrep --full ember-worker' "pgrep --full '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a pattern after --" bash \
+  'pgrep -f -- ember-worker' "pgrep -f -- '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads pkill -f" bash \
+  'pkill -f ember-worker' "pkill -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a numeric signal before pkill's -f" bash \
+  'pkill -9 -f ember-worker' "pkill -9 -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a named signal before pkill's -f" bash \
+  'pkill -TERM -f ember-worker' "pkill -TERM -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a tool given by its path" bash \
+  '/usr/bin/pgrep -f ember-worker' "/usr/bin/pgrep -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern brackets a leading digit" bash \
+  'pgrep -f 3d-viewer' "pgrep -f '[3]d-viewer'" "$(item 3d-viewer "'[3]d-viewer'")"
+wait_rewrites "wait pattern brackets the first letter after an anchor" bash \
+  'pgrep -f "^node"' 'pgrep -f "^[n]ode"' "$(item '"^node"' '"^[n]ode"')"
+wait_rewrites "wait pattern brackets the first letter after an escaped dot" bash \
+  'pgrep -f "\.sh$"' 'pgrep -f "\.[s]h$"' "$(item '"\.sh$"' '"\.[s]h$"')"
+wait_rewrites "wait pattern leaves an escaped class letter alone" bash \
+  'pgrep -f "\bnode"' 'pgrep -f "\b[n]ode"' "$(item '"\bnode"' '"\b[n]ode"')"
+wait_rewrites "wait pattern brackets the first ASCII letter, never half a multibyte one" bash \
+  'pgrep -lf "é-worker"' 'pgrep -lf "é-[w]orker"' "$(item '"é-worker"' '"é-[w]orker"')"
+wait_rewrites "wait pattern brackets each alternative" bash \
+  'pgrep -fl "dev-runner|trial-bed"' 'pgrep -fl "[d]ev-runner|[t]rial-bed"' "$(item '"dev-runner|trial-bed"' '"[d]ev-runner|[t]rial-bed"')"
+wait_rewrites "wait pattern brackets an alternative inside a group" bash \
+  'pgrep -f "(dev-runner|trial-bed)"' 'pgrep -f "([d]ev-runner|[t]rial-bed)"' "$(item '"(dev-runner|trial-bed)"' '"([d]ev-runner|[t]rial-bed)"')"
+wait_rewrites "wait pattern leaves a repeat count alone" bash \
+  'pgrep -f ".{3}node"' 'pgrep -f ".{3}[n]ode"' "$(item '".{3}node"' '".{3}[n]ode"')"
+wait_rewrites "wait pattern brackets the alternatives of a group after an optional prefix" bash \
+  'pgrep -f "v?(runner|worker)"' 'pgrep -f "[v]?([r]unner|[w]orker)"' "$(item '"v?(runner|worker)"' '"[v]?([r]unner|[w]orker)"')"
+wait_rewrites "wait pattern reads a signal that ends in a letter taking an argument" bash \
+  'pkill -ABRT -f ember-worker' "pkill -ABRT -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a pattern that starts with a dash after --" bash \
+  'pgrep -f -- -ember' "pgrep -f -- '-[e]mber'" "$(item -ember "'-[e]mber'")"
+wait_rewrites "wait pattern reads a call after a pgrep that names no pattern" bash \
+  'pgrep -f; pgrep -f ember-worker' "pgrep -f; pgrep -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call in backticks" bash \
+  'echo `pgrep -f ember-worker`' "echo \`pgrep -f '[e]mber-worker'\`" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern skips the argument of a long option" bash \
+  'pkill --signal TERM --full ember-worker' "pkill --signal TERM --full '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call in backticks inside double quotes" bash \
+  'echo "`pgrep -f ember-worker`"' "echo \"\`pgrep -f '[e]mber-worker'\`\"" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads the call behind a cd" bash \
+  'cd /tmp/ember && pgrep -f ember-worker' "cd /tmp/ember && pgrep -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call on a later line" bash \
+  "$(printf 'echo start\npgrep -f ember-worker\n')" "$(printf "echo start\npgrep -f '[e]mber-worker'\n")" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call inside a command substitution" bash \
+  'for p in $(pgrep -f "ember-worker"); do kill $p; done' 'for p in $(pgrep -f "[e]mber-worker"); do kill $p; done' "$(item '"ember-worker"' '"[e]mber-worker"')"
+wait_rewrites "wait pattern reads a call inside a substitution in double quotes" bash \
+  '[ -z "$(pgrep -f ember-worker | head -1)" ] && echo idle' "[ -z \"\$(pgrep -f '[e]mber-worker' | head -1)\" ] && echo idle" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call after a negation and a loop keyword" bash \
+  "n=0; until ! pgrep -f ember-worker >/dev/null || [ \$n -ge 60 ]; do sleep 5; n=\$((n+1)); done" \
+  "n=0; until ! pgrep -f '[e]mber-worker' >/dev/null || [ \$n -ge 60 ]; do sleep 5; n=\$((n+1)); done" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern reads a call behind a wrapper and an assignment" bash \
+  'LC_ALL=C timeout 10 pgrep -f ember-worker' "LC_ALL=C timeout 10 pgrep -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+wait_rewrites "wait pattern rewrites every call of a command" bash \
+  'pgrep -f ember-worker; pkill -f "lint-daemon"' "pgrep -f '[e]mber-worker'; pkill -f \"[l]int-daemon\"" "$(item ember-worker "'[e]mber-worker'"), $(item '"lint-daemon"' '"[l]int-daemon"')"
+wait_rewrites "wait pattern rewrites a background call and keeps its flag" bg \
+  "n=0; until ! pgrep -f ember-worker >/dev/null || [ \$n -ge 60 ]; do sleep 5; n=\$((n+1)); done" \
+  "n=0; until ! pgrep -f '[e]mber-worker' >/dev/null || [ \$n -ge 60 ]; do sleep 5; n=\$((n+1)); done" "$(item ember-worker "'[e]mber-worker'")"
+wait_denies "wait pattern refuses a monitor and gives the bracketed command to run again" mon-timed \
+  "while pgrep -f 'ember-worker' >/dev/null; do sleep 5; done; echo ended" \
+  "while pgrep -f '[e]mber-worker' >/dev/null; do sleep 5; done; echo ended" "$(item "'ember-worker'" "'[e]mber-worker'")"
+wait_denies "wait pattern refuses a monitor with no timeout the same way" mon \
+  "pgrep -f ember-worker" "pgrep -f '[e]mber-worker'" "$(item ember-worker "'[e]mber-worker'")"
+
+# A: what it leaves alone
+wait_quiet "wait pattern leaves a pattern held in a variable" bash 'pgrep -f "$PATTERN"'
+wait_quiet "wait pattern leaves a bare variable pattern" bash 'pgrep -f $PATTERN'
+wait_quiet "wait pattern leaves a pattern built from a variable" bash 'pgrep -f "$WORKDIR/run-suite.sh"'
+wait_quiet "wait pattern leaves a pattern built from a braced variable" bash 'pgrep -f "${WORKDIR}/run-suite.sh"'
+wait_quiet "wait pattern leaves a pattern built from a substitution" bash 'pgrep -f "$(basename "$PWD")-worker"'
+wait_quiet "wait pattern leaves a pattern built from a backtick substitution" bash 'pgrep -f "`hostname`-worker"'
+wait_quiet "wait pattern leaves a pgrep that names no pattern" bash 'pgrep -f'
+wait_quiet "wait pattern leaves a call whose redirect comes before its flags" bash 'pgrep 2>/dev/null -f ember-worker'
+wait_quiet "wait pattern leaves a pattern that already holds a bracket" bash "pgrep -f '[s]cripts/run-suite.sh'"
+wait_quiet "wait pattern leaves a pattern holding a bracket class further in" bash 'pgrep -f "tests/[a-z]+\.sh"'
+wait_quiet "wait pattern leaves pgrep without -f" bash 'pgrep ember-worker | head -3'
+wait_quiet "wait pattern leaves a bundle with no f" bash 'pgrep -lx ember-worker'
+wait_quiet "wait pattern leaves a pattern with no letter or digit" bash "pgrep -f '/'"
+wait_quiet "wait pattern leaves a call written in a commit message" bash 'git commit -m "avoid pgrep -f ember-worker in a wait"'
+wait_quiet "wait pattern leaves a call a double-quoted message ends with a separator" bash 'echo "use pgrep -f ember-worker; done"'
+wait_quiet "wait pattern leaves a substitution written in single quotes" bash "echo '\$(pgrep -f ember-worker)'"
+wait_quiet "wait pattern leaves a quoted dash word, which pgrep reads as an option" bash 'pgrep -f "-x"'
+wait_quiet "wait pattern leaves a call in a heredoc body" bash "$(printf "cat <<'EOF'\npgrep -f ember-worker\nEOF\n")"
+wait_quiet "wait pattern leaves a call in a comment" bash "$(printf '# pgrep -f ember-worker\nls\n')"
+wait_quiet "wait pattern leaves a call an echo prints" bash 'echo pgrep -f ember-worker'
+wait_quiet "wait pattern leaves a call a man page is asked about" bash 'man pgrep -f ember-worker'
+wait_quiet "wait pattern leaves a double-quoted pattern holding a doubled backslash before a letter" bash 'pgrep -f "\\dfoo"'
+wait_quiet "wait pattern leaves a doubled backslash in a later alternative" bash 'pgrep -f "a|\\sb"'
+wait_quiet "wait pattern leaves a call in single quotes" bash "echo 'run pgrep -f ember-worker later'"
+wait_quiet "wait pattern leaves a pattern with an unquotable glob" bash 'pgrep -f ember-*'
+wait_quiet "wait pattern leaves a pattern with mixed quoting" bash 'pgrep -f ember"-worker"'
+wait_quiet "wait pattern leaves a command with no pgrep" bash 'git status --short'
+wait_quiet "wait pattern leaves an empty command" bash ''
+out=$(wait_run Bash 'pgrep -f ember-worker' '{}' wn1 "")
+contains "wait pattern rewrites the foreground call it is asked about" "$out" "updatedInput"
+out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Bash 'pgrep -f ember-worker' '{}' wn3 "")
+empty "wait pattern rewrites nothing while its switch is 0" "$out"
+out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Monitor 'pgrep -f ember-worker' '{"persistent": false}' wn4 "")
+empty "wait pattern refuses no monitor while its switch is 0" "$out"
+out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wn5 "")
+empty "wait pattern advises no deadline while its switch is 0" "$out"
+out=$(export DELIVERY_SKILLS_WAIT_PATTERN=1; wait_run Bash 'pgrep -f ember-worker' '{}' wn6 "")
+contains "wait pattern stays on while its switch is anything but 0" "$out" "updatedInput"
+out=$(wait_run Read 'pgrep -f ember-worker' '{}' wn2 "")
+empty "wait pattern leaves a tool it is not registered for" "$out"
+out=$(printf '' | "$PY" "$WAIT_HOOK")
+check "wait pattern fails open on empty stdin" 0 $?
+out=$(printf 'not json' | "$PY" "$WAIT_HOOK")
+check "wait pattern fails open on stdin that is not json" 0 $?
+empty "wait pattern says nothing on stdin that is not json" "$out"
+out=$(printf '{"tool_name":"Bash","tool_input":{"command":7}}' | "$PY" "$WAIT_HOOK")
+empty "wait pattern says nothing on a command that is not a string" "$out"
+out=$(printf '{"tool_name":"Bash","tool_input":"pgrep -f x"}' | "$PY" "$WAIT_HOOK")
+empty "wait pattern says nothing on a tool input that is not an object" "$out"
+
+# B. A background loop with no deadline
+wait_advises "wait pattern advises a deadline on a background until loop" bg 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
+wait_advises "wait pattern advises a deadline on a background while-true loop" bg 'while true; do tail -1 /tmp/ember/log; sleep 30; done'
+wait_advises "wait pattern advises a deadline on a loop that already brackets its pattern" bg "until ! pgrep -f '[e]mber-worker' >/dev/null; do sleep 5; done"
+wait_quiet "wait pattern leaves a monitor with no timeout, which ends at the tool's own default" mon 'until [ -f /tmp/ember/done.flag ]; do sleep 2; done'
+wait_advises "wait pattern advises a deadline on a loop after other commands" bg 'cd /tmp/ember; until grep -q ok log; do sleep 1; done; echo ended'
+wait_advises "wait pattern advises a deadline where timeout is only an argument" bg 'echo timeout 5; until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
+wait_advises "wait pattern advises a deadline on a loop nothing closes" bg 'until [ -f /tmp/ember/done.flag ]; do sleep 5'
+wait_advises "wait pattern advises a deadline where the counter is advanced after a nested loop but never compared" bg 'n=0; until [ -f /tmp/ember/done.flag ]; do for i in 1 2; do sleep 1; done; n=$((n+1)); done'
+wait_advises "wait pattern advises a deadline where a loop compares a count of results, not a counter" bg 'until [ $(ls /tmp/ember | wc -l) -ge 2 ]; do sleep 3; done'
+wait_advises "wait pattern advises a deadline where the counter is advanced but another count is compared" bg 'n=0; until [ $(ls /tmp/ember | wc -l) -ge 2 ]; do sleep 3; n=$((n+1)); done'
+wait_advises "wait pattern advises a deadline where the counter is never advanced" bg 'n=0; until [ -f /tmp/ember/done.flag ] || [ $n -ge 60 ]; do sleep 5; done'
+wait_advises "wait pattern advises a deadline where the loop only compares inside its body" bg 'while true; do n=$(wc -l < /tmp/ember/log); if [ "$n" -gt 3 ]; then break; fi; sleep 2; done'
+wait_quiet "wait pattern leaves a foreground loop" bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
+wait_quiet "wait pattern leaves a monitor with a timeout" mon-timed 'until [ -f /tmp/ember/done.flag ]; do sleep 2; done'
+wait_quiet "wait pattern leaves a persistent monitor, which is meant to run for the session" mon-persistent 'while true; do tail -1 /tmp/ember/log; sleep 30; done'
+wait_quiet "wait pattern leaves a loop whose only until is an argument" bg 'echo until later; for i in 1 2; do sleep 1; done'
+wait_quiet "wait pattern leaves a loop that advances its counter after a nested loop" bg 'n=0; while [ $n -lt 5 ]; do for i in 1 2; do sleep 1; done; n=$((n+1)); done'
+wait_quiet "wait pattern leaves a loop that compares a counter written in quotes" bg 'i=0; while [ "$i" -lt 60 ]; do sleep 5; i=$((i+1)); done'
+wait_quiet "wait pattern leaves a loop that compares a counter on the right of the test" bg 'i=0; while [ 60 -gt $i ]; do sleep 5; i=$((i+1)); done'
+wait_quiet "wait pattern leaves a loop that advances a counter with a pre-increment" bg 'n=0; while (( n < 60 )); do sleep 5; ((++n)); done'
+wait_quiet "wait pattern leaves a loop that advances a counter with let" bg 'n=0; while [ $n -lt 60 ]; do sleep 5; let n++; done'
+wait_quiet "wait pattern leaves a background command with no loop" bg 'sh scripts/run-suite.sh'
+wait_quiet "wait pattern leaves a loop with no sleep" bg 'while read line; do echo "$line"; done < /tmp/ember/log'
+wait_quiet "wait pattern leaves a for loop" bg 'for i in 1 2 3; do sleep 1; done'
+wait_quiet "wait pattern leaves a loop under a timeout" bg 'timeout 600 sh scripts/wait.sh; until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
+wait_quiet "wait pattern leaves a loop under gtimeout" bg 'gtimeout 600 sh scripts/wait.sh; until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
+wait_quiet "wait pattern leaves a loop whose condition compares an advanced counter" bg 'n=0; until [ -f /tmp/ember/done.flag ] || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done'
+wait_quiet "wait pattern leaves a while loop bounded by a counter" bg 'i=0; while [ $i -lt 60 ]; do sleep 5; i=$((i+1)); done'
+wait_quiet "wait pattern leaves an arithmetic condition on an advanced counter" bg 'n=0; while (( n < 60 )); do sleep 5; ((n++)); done'
+wait_quiet "wait pattern leaves a condition that reads SECONDS" bg 'while [ $SECONDS -lt 600 ]; do sleep 5; done'
+wait_quiet "wait pattern leaves a condition that reads the date against a limit" bg 'end=$(( $(date +%s) + 600 )); while [ $(date +%s) -lt $end ]; do sleep 5; done'
+wait_quiet "wait pattern leaves a loop that breaks on a count" bg 'i=0; while true; do sleep 5; i=$((i+1)); [ $i -ge 60 ] && break; done'
+wait_quiet "wait pattern leaves a loop whose heredoc names an until loop" bg "$(printf "cat <<'EOF'\nuntil [ -f x ]; do sleep 5; done\nEOF\n")"
+wait_quiet "wait pattern leaves a loop written in a quoted message" bg 'echo "until [ -f x ]; do sleep 5; done"'
+
+echo
+out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wo1 "")
+contains "wait pattern advises on a conversation's first deadline-less loop" "$out" "no deadline"
+out=$(wait_run Bash 'until [ -f /tmp/ember/other.flag ]; do sleep 5; done' '{"run_in_background": true}' wo1 "")
+empty "wait pattern advises a conversation once" "$out"
+out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wo2 "")
+contains "wait pattern advises another conversation again" "$out" "no deadline"
+out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wo1 sub1)
+contains "wait pattern advises a subagent apart from its parent's conversation" "$out" "no deadline"
+out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wo1 sub1)
+empty "wait pattern advises a subagent once" "$out"
+out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' "" "")
+contains "wait pattern advises where the call names no session" "$out" "no deadline"
+
+# A and B on one call
+cmd='until ! pgrep -f ember-worker >/dev/null; do sleep 5; done'
+out=$(wait_run Bash "$cmd" '{"run_in_background": true}' wc1 "")
+wait_expect "$out" rewrite-advise "$("$PY" -c 'import json, sys; print(json.dumps({"command": sys.argv[1], "description": "d", "run_in_background": True}))' "$cmd")" \
+  "until ! pgrep -f '[e]mber-worker' >/dev/null; do sleep 5; done" "$(item ember-worker "'[e]mber-worker'")"
+check "wait pattern rewrites a plain pattern and advises the deadline in one answer" 0 $?
+out=$(wait_run Monitor "$cmd" '{"persistent": false}' wc2 "")
+wait_expect "$out" deny '{}' "until ! pgrep -f '[e]mber-worker' >/dev/null; do sleep 5; done" "$(item ember-worker "'[e]mber-worker'")"
+check "wait pattern refuses a monitor on its pattern and leaves the deadline to the retry" 0 $?
+
+"$PY" -c 'import json, re, sys
+found = set()
+for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
+    if any("wait-pattern.py" in hook["command"] for hook in matcher["hooks"]):
+        for tool in ("Bash", "Monitor"):
+            if re.fullmatch(matcher["matcher"], tool):
+                found.add(tool)
+sys.exit(0 if found == {"Bash", "Monitor"} else 1)' "$ROOT/hooks/hooks.json"
+check "registration runs wait pattern before a Bash call and a Monitor" 0 $?
+}
+wait_pattern_rows
 
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
