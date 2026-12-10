@@ -5121,6 +5121,100 @@ empty "pilot lookup: a checkout whose default repository gh resolved has no know
 git -C "$WORK/pilot-home" config --unset remote.origin.gh-resolved
 out=$(pa_home_call pe29 "$PA_BARE")
 contains "pilot lookup: and with those undone the checkout's repository is known again" "$out" "$DENY"
+pa_home_from() { # $1 = folder the call runs from, $2 = session, $3 = command, then NAME=value pairs for the hook's environment
+  _from=$1 _id=$2 _cmd=$3
+  shift 3
+  gate_payload Bash "$_id" '' "$WORK/t-none.jsonl" "$_cmd" "toolu_$_id" | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$_from" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH" "$@"
+}
+pa_clone() { mkdir -p "$1" && git -C "$1" init -q 2>/dev/null && git -C "$1" remote add origin https://github.com/octo/widgets.git 2>/dev/null; }
+PH="$WORK/pilot-home"
+pa_clone "$WORK/pilot home"
+pa_clone "$WORK/pilot-hm/widgets"
+pa_clone "$WORK/pilot-dollar\$x"
+pa_clone "$WORK/pilot-glob[1]"
+pa_clone "$WORK/pilot-bt\`id\`"
+pa_clone "$WORK"'/pilot-bs\x'
+pa_clone "$WORK/pilot-br{a,b}"
+mkdir -p "$WORK/pilot-sub"
+out=$(pa_home_from "$WORK" pg1 "cd $PH && $PA_BARE")
+contains "pilot lookup: one leading cd into the checkout by its absolute path names the checkout's repository, from another folder" "$out" "$DENY"
+out=$(pa_home_from "$WORK" pg2 "cd $PH; $PA_BARE")
+contains "pilot lookup: the same joined by a semicolon" "$out" "$DENY"
+out=$(pa_home_from "$WORK" pg3 "cd \"$WORK/pilot home\" && $PA_BARE")
+contains "pilot lookup: a quoted path with a space in it is read through the shell reader" "$out" "$DENY"
+out=$(pa_home_from "$WORK" pg4 "cd ~/widgets && $PA_BARE" HOME="$WORK/pilot-hm")
+contains "pilot lookup: a ~/ path is expanded from the hook environment's HOME" "$out" "$DENY"
+out=$(pa_home_from "$WORK" pg5 "cd ~ && $PA_BARE" HOME="$PH")
+contains "pilot lookup: a bare ~ is that HOME" "$out" "$DENY"
+out=$(pa_home_from "$PH" pg6 "cd $PH && $PA_BARE")
+contains "pilot lookup: a leading cd from inside the checkout names it too" "$out" "$DENY"
+out=$(pa_home_from "$WORK" pg7 "cd $WORK/pilot-sub/../pilot-home && $PA_BARE")
+empty "pilot lookup: a path with a .. in it is not read, the shell may follow a link there" "$out"
+out=$(pa_home_from "$WORK/pilot-sub" pg8 "cd ../pilot-home && $PA_BARE")
+empty "pilot lookup: a relative path has no known repository" "$out"
+out=$(cd "$WORK" && pa_home_from "$WORK/pilot-sub" pg8b "cd pilot-home && $PA_BARE")
+empty "pilot lookup: nor is a relative path that resolves from the hook's own folder" "$out"
+out=$(pa_home_from "$WORK" pg9 "cd && $PA_BARE" HOME="$PH")
+empty "pilot lookup: a cd with no path has no known repository, even where HOME is a checkout" "$out"
+out=$(pa_home_from "$PH" pg10 "cd - && $PA_BARE")
+empty "pilot lookup: cd - has no known repository, even run from the checkout" "$out"
+out=$(pa_home_from "$WORK" pg11 "cd -P $PH && $PA_BARE")
+empty "pilot lookup: a cd with an option has no known repository" "$out"
+out=$(pa_home_from "$WORK" pg12 "cd $WORK/pilot-dollar\$x && $PA_BARE")
+empty "pilot lookup: a path holding a \$ is not read, a directory by that literal name exists" "$out"
+out=$(pa_home_from "$WORK" pg13 "cd $WORK/pilot-glob[1] && $PA_BARE")
+empty "pilot lookup: a path holding a glob is not read, a directory by that literal name exists" "$out"
+out=$(pa_home_from "$WORK" pg14 "cd $PH && cd /elsewhere && $PA_BARE")
+empty "pilot lookup: a second cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg15 "cd $PH && pushd /elsewhere >/dev/null && $PA_BARE")
+empty "pilot lookup: a pushd after the cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg16 "cd $PH && env --chdir=/elsewhere $PA_BARE")
+empty "pilot lookup: a --chdir after the cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg17 "cd $PH && GIT_DIR=/elsewhere/.git $PA_BARE")
+empty "pilot lookup: a GIT_DIR after the cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg18 "cd $PH && export GIT_WORK_TREE=/elsewhere; $PA_BARE")
+empty "pilot lookup: a GIT_WORK_TREE after the cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg19 "cd $PH && git -C /elsewhere status; $PA_BARE")
+empty "pilot lookup: a -C after the cd leaves no known repository" "$out"
+out=$(pa_home_from "$WORK" pg20 "(cd $PH && $PA_BARE)")
+empty "pilot lookup: a cd in a subshell is not a leading cd" "$out"
+out=$(pa_home_from "$WORK" pg21 "if true; then cd $PH; $PA_BARE; fi")
+empty "pilot lookup: a cd behind a condition is not a leading cd" "$out"
+out=$(pa_home_from "$WORK" pg22 "cd $PH || exit 1; $PA_BARE")
+empty "pilot lookup: a cd followed by || is not read" "$out"
+out=$(pa_home_from "$WORK" pg23 "true && cd $PH && $PA_BARE")
+empty "pilot lookup: a cd that is not the first command is not read" "$out"
+out=$(pa_home_from "$WORK" pg24 "false || cd $PH && $PA_BARE")
+empty "pilot lookup: a cd after || is not read" "$out"
+out=$(pa_home_from "$WORK" pg25 "cd $PH && export GH_REPO=elsewhere/gadgets; $PA_BARE")
+empty "pilot lookup: a repository the line names for gh beats the leading cd" "$out"
+out=$(pa_home_from "$WORK" pg26 "cd $PH && $PA_BARE" GH_REPO=elsewhere/gadgets)
+empty "pilot lookup: a repository in the hook's environment beats the leading cd" "$out"
+out=$(pa_home_from "$WORK" pg27 "cd $WORK/pilot-nowhere && $PA_BARE")
+empty "pilot lookup: a path that is not a directory has no known repository" "$out"
+out=$(pa_home_from "$WORK" pg28 "cd \"~/widgets\" && $PA_BARE" HOME="$WORK/pilot-hm")
+empty "pilot lookup: a quoted ~ is not expanded by the shell, so it is not read" "$out"
+out=$(pa_home_from "$WORK" pg29 "cd ~home && $PA_BARE" HOME="$WORK/pilot-")
+empty "pilot lookup: ~name is another user's home, not HOME with a suffix" "$out"
+out=$(pa_home_from "$WORK" pg30 "cd $PH & $PA_BARE")
+empty "pilot lookup: a cd sent to the background changes no folder for the next command" "$out"
+out=$(pa_home_from "$WORK" pg31 "cd $PH extra && $PA_BARE")
+empty "pilot lookup: a cd with a second word is not read" "$out"
+out=$(pa_home_from "$WORK" pg32 "cd $WORK && $PA_BARE")
+empty "pilot lookup: a leading cd into a folder with no origin has no known repository" "$out"
+NL='
+'
+out=$(pa_home_from "$WORK" pg33 "cd$NL$PH && $PA_BARE" HOME="$PH")
+empty "pilot lookup: a line break after cd ends the cd, which has no path and no known repository" "$out"
+out=$(pa_home_from "$WORK" pg37 "cd $NL$PH && $PA_BARE" HOME="$PH")
+empty "pilot lookup: a line break between cd and its path ends the cd, the path is a command of its own" "$out"
+out=$(pa_home_from "$WORK" pg34 "cd \"$WORK/pilot-bt\`id\`\" && $PA_BARE")
+empty "pilot lookup: a path holding a backtick is not read, a directory by that literal name exists" "$out"
+out=$(pa_home_from "$WORK" pg35 "cd \"$WORK"'/pilot-bs\x'"\" && $PA_BARE")
+empty "pilot lookup: a path holding a backslash is not read, a directory by that literal name exists" "$out"
+out=$(pa_home_from "$WORK" pg36 "cd $WORK/pilot-br{a,b} && $PA_BARE")
+empty "pilot lookup: a path holding braces is not read, a directory by that literal name exists" "$out"
 out=$(gate_payload Bash pe3 '' "$WORK/t-none.jsonl" "$PA_BARE" toolu_pe3 | "$PY" -c 'import json, sys
 p = json.load(sys.stdin); p["cwd"] = sys.argv[1]; print(json.dumps(p))' "$WORK" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment PATH="$PA/shim:$PATH")
 empty "pilot lookup: a working folder with no origin has no known repository, so it passes" "$out"

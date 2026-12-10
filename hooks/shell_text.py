@@ -433,3 +433,29 @@ def moves_folder(command):
     `--chdir` option, or a `GIT_DIR=` or `GIT_WORK_TREE=` assignment, outside quotes and heredoc
     bodies."""
     return bool(FOLDER_MOVE.search(blank(command)[1]))
+
+
+LEADING_CD = re.compile(r"\s*cd(?=[ \t])")
+SPACES = re.compile(r"[ \t]+")
+JOINED = re.compile(r"[ \t]*(?:&&|;)")
+UNREADABLE = re.compile(r"[$`\\*?\[\]{}]")
+
+
+def leading_cd(command, home=None):
+    """The absolute directory a line enters where its one folder move is a `cd` that comes first and
+    is joined to the rest by `&&` or `;`, else None. The path is absolute, or `~` or `~/...` expanded
+    from `home`; one with an option, a `..`, a variable, a glob, a backslash or a quoted `~` is not
+    read, since the shell may land elsewhere than the text says."""
+    unfenced, stripped = blank(command)
+    lead = LEADING_CD.match(stripped)
+    gap = SPACES.match(unfenced, lead.end()) if lead else None
+    word = ARG.match(unfenced, gap.end()) if gap and unfenced[gap.end():gap.end() + 1].strip() else None
+    joined = JOINED.match(unfenced, word.end()) if word else None
+    if not joined or moves_folder(unfenced[joined.end():]):
+        return None
+    path = next(g for g in word.groups() if g is not None)
+    if path.startswith("~") and word.group(3) is not None and path[:2] in ("~", "~/") and home:
+        path = home + path[1:]
+    if not path.startswith("/") or UNREADABLE.search(path) or ".." in path.split("/"):
+        return None
+    return path

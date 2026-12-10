@@ -25,7 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pilot_acts import HOST, Transcript, as_bot  # noqa: E402
-from shell_text import moves_folder  # noqa: E402
+from shell_text import leading_cd, moves_folder  # noqa: E402
 
 LIMIT = 3.0
 LOGINS_KEPT = 600
@@ -118,13 +118,22 @@ def ssh_host(alias, deadline, env):
     return found.group(1).lower() if found else None
 
 
+def folder_of(cwd, command, env):
+    """The folder the line's gh call runs in: the working folder where the line moves none, the one
+    folder a leading `cd` to an absolute or `~` path enters, else None."""
+    if not moves_folder(command):
+        return cwd
+    return leading_cd(command, (env or os.environ).get("HOME"))
+
+
 def home_of(cwd, command, deadline, env):
     """OWNER/REPO the working folder's origin names where gh's own choice of repository cannot differ,
-    else None: the command moves no folder, nothing names a repository for gh (GH_REPO in the line or the
-    hook's environment), origin is the only remote with no default gh resolved, and it is on the default host,
-    or reaches it through an ssh alias."""
-    if (not cwd or not os.path.isdir(cwd) or moves_folder(command) or "GH_REPO" in command
-            or (env or os.environ).get("GH_REPO")):
+    else None: the line's folder is known (it moves none, or one leading `cd` enters an existing
+    directory by an absolute or `~` path), nothing names a repository for gh (GH_REPO in the line or the
+    hook's environment), origin is the only remote with no default gh resolved, and it is on the default
+    host, or reaches it through an ssh alias."""
+    cwd = folder_of(cwd, command, env)
+    if not cwd or not os.path.isdir(cwd) or "GH_REPO" in command or (env or os.environ).get("GH_REPO"):
         return None
     config = run(["git", "-C", cwd, "config", "--list"], deadline, env)
     remotes = {m.group(1): m.group(2) for m in REMOTE_URL.finditer(config or "")}
