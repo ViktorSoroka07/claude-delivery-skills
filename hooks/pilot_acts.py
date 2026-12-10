@@ -1,21 +1,22 @@
-"""The pilot's two acts, read from one tool call: a comment posted on an item
-someone else opened, and the first edit of a test, fixture, probe or grader
-file.
+"""The pilot's three acts, read from one tool call: a comment posted on an item
+someone else opened, the first edit of a test, fixture, probe or grader file,
+and a write to a plan, spec or findings document.
 
 One definition for the gate, the reach script and the replay, so what is
 stopped, what is counted and what a reader grades cannot drift apart. Nothing
 here runs a program or opens a network connection: who opened an item comes
 from a forge object the caller passes, which the gate backs with what the
 conversation's own transcript shows and then the forge's tool (`forge_lookup`),
-the replay with a table, and the suite with invented rows. `acts_of` reads both
-acts behind the switch; the readers under it are the criterion alone and run
-whatever the environment says.
+the replay with a table, and the suite with invented rows. `acts_of` reads each
+act behind the switch; the readers under it are the criterion alone and run
+whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
+its `plan_doc_write` act by, and the suite fails where the two differ.
 
 A forge has `home` (the repository the session works in, or None),
 `accounts` (lowercase logins the poster is signed in as) and
 `opener(host, repo, number)`, which answers (login, rule) or None. A posting
 whose item the forge cannot answer for is not decided, and a call not decided
-is let through. The gate stops the comment act only; the first-test-edit act is
+is let through. The gate stops the comment and plan acts; the first-test-edit act is
 read by the reach script and by the suite, and never stops a call.
 """
 import json
@@ -29,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import HEREDOC, blank, erased, expanded, moves_folder, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
-KNOWN = ("comment", "check")
+KNOWN = ("comment", "check", "plan")
 HOST = "github.com"
 OWN = "@created-here"
 
@@ -551,6 +552,28 @@ def check_paths(tool, given):
     return [p for p in paths if p and is_check_path(p)]
 
 
+# ---- a plan, spec or findings document ---------------------------------------------------------------
+
+PLAN_DOC = re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$|/(?:plans?|specs?)/(?:[^/]+/)*[^/]+\.md$", re.I)
+
+
+def is_plan_path(path):
+    return bool(PLAN_DOC.search(path.replace("\\", "/")))
+
+
+def plan_paths(tool, given):
+    """The plan documents a Write, an Edit or a shell command writes."""
+    if not isinstance(given, dict):
+        return []
+    if tool in ("Write", "Edit"):
+        paths = [str(given.get("file_path") or "")]
+    elif tool == "Bash":
+        paths = written_paths(str(given.get("command") or ""))
+    else:
+        return []
+    return [p for p in paths if p and is_plan_path(p)]
+
+
 # ---- the one entry the gate calls --------------------------------------------------------------------
 
 def acts_of(payload, environ, forge):
@@ -565,4 +588,6 @@ def acts_of(payload, environ, forge):
         found.append("comment")
     if "check" in named and check_paths(tool, given):
         found.append("check")
+    if "plan" in named and plan_paths(tool, given):
+        found.append("plan")
     return found

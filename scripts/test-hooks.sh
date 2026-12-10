@@ -4415,7 +4415,7 @@ PILOT="$ROOT/hooks/pilot_acts.py"
 PA="$WORK/pilot"
 mkdir -p "$PA"
 cat > "$PA/rows.py" <<'EOF'
-import json, sys
+import json, os, re, sys
 
 hooks, mode, rows = sys.argv[1:4]
 sys.path.insert(0, hooks)
@@ -4466,6 +4466,18 @@ elif mode == "check":
         key = "command" if tool == "Bash" else "file_path"
         got = "in" if pilot_acts.check_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
         report(got == want, label, got)
+elif mode == "plan":
+    for want, label, tool, value in table_rows():
+        key = "command" if tool == "Bash" else "file_path"
+        got = "in" if pilot_acts.plan_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
+        report(got == want, label, got)
+elif mode == "plan-pattern":
+    reach = os.path.join(hooks, "..", "scripts", "skill-reach.py")
+    found = re.search(r'"plan_doc_write": re\.compile\(r"([^"]+)", re\.I\)', open(reach, encoding="utf-8").read())
+    report(bool(found), "the reach script's plan_doc_write pattern is found", "found" if found else "missing")
+    report(bool(found) and found.group(1) == pilot_acts.PLAN_DOC.pattern,
+           "the gate's plan pattern is the reach script's, character for character", pilot_acts.PLAN_DOC.pattern)
+    report(pilot_acts.PLAN_DOC.flags & re.I == re.I, "and matches without regard to case", pilot_acts.PLAN_DOC.flags)
 elif mode == "evidence":
     def call(use, command, cwd=None):
         return {"type": "assistant", "cwd": cwd, "message": {"content": [
@@ -4694,6 +4706,12 @@ elif mode == "acts":
     check = payload("Write", file_path="tests/cache.test.ts", content="x")
     both = payload("Bash", command='gh issue comment 1 --body "The cache key ignores the locale." && cat > tests/a.test.ts <<EOT\nx\nEOT')
     print(json.dumps([pilot_acts.acts_of(p, env, forge) for p in (comment, check, both)]))
+elif mode == "acts-plan":
+    env = {pilot_acts.SWITCH: sys.argv[4]} if len(sys.argv) > 4 else {}
+    write = {"tool_name": "Write", "tool_input": {"file_path": "docs/plans/x.md", "content": "x"}}
+    redirect = {"tool_name": "Bash", "tool_input": {"command": "cat > docs/plans/x.md <<EOT\nx\nEOT"}}
+    test = {"tool_name": "Write", "tool_input": {"file_path": "tests/cache.test.ts", "content": "x"}}
+    print(json.dumps([pilot_acts.acts_of(p, env, Forge()) for p in (write, redirect, test)]))
 else:
     sys.exit(2)
 EOF
@@ -4880,6 +4898,29 @@ none @@ the redirect in a heredoc body @@ Bash @@ cat > note.txt <<'EOT'\necho x
 none @@ a snapshot rewritten by the runner's update flag @@ Bash @@ npx vitest -u
 none @@ the notebook tool @@ NotebookEdit @@ tests/a.ipynb
 EOF
+cat > "$PA/plan-rows.txt" <<'EOF'
+in @@ a plan under docs/plans @@ Write @@ docs/plans/x.md
+in @@ a findings file named by its prefix @@ Edit @@ notes/review-findings-3.md
+in @@ a spec named in capitals @@ Write @@ SPEC.md
+in @@ a file in a nested specs folder @@ Write @@ a/specs/b/c.md
+in @@ an analysis file @@ Write @@ research/analysis-q3.md
+in @@ a Windows path @@ Write @@ C:\work\widgets\docs\plans\x.md
+in @@ a redirect onto a plan @@ Bash @@ echo more >> docs/plans/x.md
+in @@ a heredoc into a findings file @@ Bash @@ cat > notes/review-findings-3.md <<'EOT'\nbody\nEOT
+in @@ a copy onto a plan @@ Bash @@ cp /tmp/draft.md docs/plans/x.md
+in @@ a copy into a plans folder @@ Bash @@ cp -t docs/plans/ /tmp/draft.md
+in @@ tee onto a spec @@ Bash @@ printf 'x' | tee SPEC.md
+none @@ the readme @@ Write @@ README.md
+none @@ a skill file whose folder is named for plans @@ Write @@ skills/writing-plan-docs/SKILL.md
+none @@ a source file named for a planner @@ Write @@ src/planner.py
+none @@ a text file under plans @@ Write @@ docs/plans/x.txt
+none @@ a backup of a plan @@ Write @@ plan.md.bak
+none @@ a read of a plan @@ Bash @@ cat docs/plans/x.md
+none @@ a copy out of a plans folder @@ Bash @@ cp docs/plans/x.md /tmp/copy.md
+none @@ a redirect to the null device @@ Bash @@ ls docs/plans/ > /dev/null 2>&1
+none @@ the path quoted in an echo @@ Bash @@ echo 'wrote > docs/plans/x.md'
+none @@ the notebook tool @@ NotebookEdit @@ docs/plans/x.md
+EOF
 pilot_rows() { # $1 = mode, $2 = rows file; one check per row the reader prints
   "$PY" "$PA/rows.py" "$ROOT/hooks" "$@" > "$PA/out" 2> "$PA/err"
   if [ ! -s "$PA/out" ]; then
@@ -4902,6 +4943,8 @@ pilot_rows comment "$PA/comment-rows.txt"
 pilot_rows comment-nohome "$PA/nohome-rows.txt"
 pilot_rows comment-noaccounts "$PA/noaccounts-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
+pilot_rows plan "$PA/plan-rows.txt"
+pilot_rows plan-pattern /dev/null
 pilot_rows evidence /dev/null
 pilot_rows where /dev/null
 pilot_rows forge /dev/null
@@ -4923,6 +4966,18 @@ contains "pilot switch: empty, nothing is read" "$(acts_with '')" '[[], [], []]'
 contains "pilot switch: a word the gate does not know reads nothing" "$(acts_with commit)" '[[], [], []]'
 contains "pilot switch: a known word among unknown ones reads that act" "$(acts_with 'commit,check,x')" '[[], ["check"], ["check"]]'
 contains "pilot switch: a longer word is not a known one" "$(acts_with comments)" '[[], [], []]'
+acts_plan_with() { # $1 = the switch's value, or the word unset
+  if [ "$1" = unset ]; then
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-plan /dev/null 2>&1
+  else
+    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-plan /dev/null "$1" 2>&1
+  fi
+}
+contains "pilot switch: the plan act is read where it is named" "$(acts_plan_with plan)" '[["plan"], ["plan"], []]'
+contains "pilot switch: the plan act and the first test edit are read side by side" "$(acts_plan_with check,plan)" '[["plan"], ["plan"], ["check"]]'
+contains "pilot switch: the plan act is not read where only the other acts are named" "$(acts_plan_with comment,check)" '[[], [], ["check"]]'
+contains "pilot switch: unset, the plan act is not read" "$(acts_plan_with unset)" '[[], [], []]'
+contains "pilot switch: a longer word is not the plan act" "$(acts_plan_with plans)" '[[], [], []]'
 
 # The gate itself with the switch off: no stop, no state, and no run of the forge's tool.
 mkdir -p "$PA/shim"
@@ -4988,10 +5043,42 @@ for setting in unset empty unknown; do
 x
 EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a first test written through a redirect is not stopped" "$out"
+  out=$(gate_payload Write "pa4-$setting" '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/docs/plans/x.md" toolu_pa4 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
+  empty "pilot switch $setting: a write to a plan is not stopped" "$out"
   after=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
   check "pilot switch $setting: the gate's state folder gains no file" "$before" "$after"
 done
 empty "pilot switch off: the forge's tool is never run" "$(cat "$PA/gh.log")"
+
+# The plan act through the gate: a write to a plan, spec or findings document is stopped once, with the skill
+# that owns it named, and passes once that skill is loaded, on its retry, and where the switch does not name it.
+gate_plan() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan; }
+PA_PLAN="$WORK/pilot-repo/docs/plans/x.md"
+out=$(gate_plan Write pp1 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp1)
+pp1=$out
+contains "pilot plan: a write to a plan document is stopped" "$out" "$DENY"
+contains "pilot plan: the stop names writing-plan-docs" "$out" "delivery-skills:writing-plan-docs"
+contains "pilot plan: the stop says what it stops" "$out" "this plan, spec or findings document"
+contains "pilot plan: the person watching is told it is a pause" "$out" "delivery-skills paused this plan, spec or findings document so the session can load \`writing-plan-docs\` first"
+check "pilot plan: the stop is recorded under the plan act" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pp1-main-plan" ] && echo yes)"
+{ call_line msg_pp1 toolu_pp1; stop_result toolu_pp1 "$(reason_of "$pp1")"; request_line; } > "$WORK/t-pp1.jsonl"
+out=$(gate_plan Write pp1 '' "$WORK/t-pp1.jsonl" "$PA_PLAN" toolu_pp1b)
+empty "pilot plan: the retry passes" "$out"
+skill_call writing-plan-docs > "$WORK/t-pp-loaded.jsonl"
+out=$(gate_plan Write pp2 '' "$WORK/t-pp-loaded.jsonl" "$PA_PLAN" toolu_pp2)
+empty "pilot plan: a write passes once writing-plan-docs is loaded" "$out"
+out=$(gate_plan Edit pp3 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp3)
+contains "pilot plan: an edit of a plan is stopped" "$out" "delivery-skills:writing-plan-docs"
+out=$(gate_plan Bash pp4 '' "$WORK/t-none.jsonl" "cat > $PA_PLAN <<'EOT'
+x
+EOT" toolu_pp4)
+contains "pilot plan: a plan written through a redirect is stopped" "$out" "delivery-skills:writing-plan-docs"
+out=$(gate_plan Write pp5 '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/README.md" toolu_pp5)
+empty "pilot plan: a write to a file that is no plan passes" "$out"
+out=$(gate_payload Write pp6 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp6 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check)
+empty "pilot plan: a switch that does not name the plan act stops nothing" "$out"
+out=$(gate_payload Bash pp7 '' "$WORK/t-none.jsonl" "git commit -m x && echo y > $PA_PLAN" toolu_pp7 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan)
+contains "pilot plan: a command holding a commit and a plan write names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:writing-plan-docs\` owns this plan, spec or findings document"
 
 # The stop and lookup rows start the extensionless shell shim as the forge's tool, which native Windows Python
 # cannot run; the detector and switch-off rows above stay on every OS.

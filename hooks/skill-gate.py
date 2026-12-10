@@ -64,6 +64,7 @@ ACTS = {
     "memory": ("maintaining-project-memory", "this memory write"),
     "dispatch": ("delegating-to-subagents", "this subagent dispatch"),
     "comment": ("verifying-before-sending", "this comment on an item someone else opened"),
+    "plan": ("writing-plan-docs", "this plan, spec or findings document"),
 }
 
 
@@ -190,6 +191,18 @@ def pilot_comment(payload, transcript):
     return ["comment"] if any(r.verdict == "in" for _, r in pilot_acts.comment_firings(command, forge)) else []
 
 
+def pilot_plan(payload):
+    """["plan"] where the call writes a plan, spec or findings document, and only where
+    DELIVERY_SKILLS_PILOT_ACTS names the act. The path alone decides: no lookup, and the act's
+    state and the skill's load are read by `verdict`."""
+    if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS"):
+        return []
+    import pilot_acts
+    if "plan" not in pilot_acts.enabled(os.environ):
+        return []
+    return ["plan"] if pilot_acts.plan_paths(payload.get("tool_name"), payload.get("tool_input")) else []
+
+
 def own_transcript(payload):
     path = payload.get("transcript_path") or ""
     agent = payload.get("agent_id")
@@ -289,7 +302,7 @@ def main():
         return 0
     transcript = own_transcript(payload)
     stops, siblings = [], []
-    for act in acts_of(payload) + pilot_comment(payload, transcript):
+    for act in acts_of(payload) + pilot_comment(payload, transcript) + pilot_plan(payload):
         action, state = verdict(payload, act, transcript)
         if action == "sibling":
             stops.append(act)
