@@ -137,23 +137,11 @@ ACTS = {
 SHELL_ACTS = {
     "commit": git_verb("commit"),
     "pr_create": PR_CREATE,
-    "pr_body_edit": re.compile(r"\bgh\s+pr\s+edit\b[^\n;|&]*--(?:body|title)"),
-    "branch_cleanup": re.compile(git_verb("worktree").pattern + r"\s+remove\b|"
-                                 + git_verb("branch").pattern + r"\s+-[dD]\b"),
     "outward_comment": re.compile(
         r"\bgh\s+(?:pr|issue)\s+comment\b|\bgh\s+issue\s+create\b|\bgh\s+pr\s+review\b"
         r"|\baz\s+boards\s+work-item\s+(?:update|create)\b[^\n;|&]*--discussion"),
     "session_start": re.compile(r"\bcmux\s+new-workspace\b"),
 }
-LANDING = re.compile(r"\bgh\s+pr\s+merge\b|\baz\s+repos\s+pr\s+(?:complete\b|update\b[^\n;|&]*--(?:status\s+completed|auto-complete\b))")
-GIT_MERGE = git_verb("merge")
-# a merge that brings a target's own line in, or leaves the merge unfinished, updates a working copy
-NOT_A_LANDING = re.compile(r"^(?:(?:origin|upstream|remotes/[\w.-]+)/\S+|FETCH_HEAD|ORIG_HEAD|HEAD\S*|main|master|develop|dev|trunk)$")
-UNFINISHED = {"--abort", "--continue", "--quit", "--no-commit"}
-API_POST = re.compile(r"\bgh\s+api\b(?=[^\n;|&]*/(?:comments|reviews|replies)\b)"
-                      r"(?=[^\n;|&]*\s(?:(?:-f|-F|--field|--raw-field)\s+body=|--input\b))")
-FEEDBACK_READ = re.compile(
-    r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments|reviewThreads")
 PATH_ACTS = {
     "memory_write": re.compile(r"/projects/[^/]+/memory/"),
     "plan_doc_write": re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$|/(?:plans?|specs?)/(?:[^/]+/)*[^/]+\.md$", re.I),
@@ -376,40 +364,19 @@ def has_plugin(record):
     return attachment.get("type") == "hook_additional_context" and BRIEF in json.dumps(attachment.get("content"))
 
 
-def lands(segment):
-    """Whether a shell segment lands work: gh pr merge, an az repos pr completion, or a git merge
-    whose branches are none of a target's own line (origin/main, main, FETCH_HEAD) and which is not
-    left unfinished. Where the branch checked out is the target cannot be read from the command."""
-    if LANDING.search(segment):
-        return True
-    found = GIT_MERGE.search(segment)
-    if not found:
-        return False
-    refs = []
-    for word in segment[found.end():].split():
-        if word in UNFINISHED:
-            return False
-        elif not word.startswith("-") and not re.search(r"[<>]", word):
-            refs.append(word)
-    return bool(refs) and not any(NOT_A_LANDING.match(r) for r in refs)
-
-
 def shell_acts(command):
-    """The acts a shell command performs, split and skipped as the gate does it."""
+    """The acts a shell command performs, split and skipped as the gate does it; the pull
+    request acts are read by `pilot_acts.reach_acts`, the one definition the gate shares."""
     unfenced, stripped = blank(command)
-    found, start = set(), 0
+    found, start = pilot_acts.reach_acts(command), 0
     for end in [m.start() for m in skill_gate.SEPARATOR.finditer(stripped)] + [len(stripped)]:
-        segment, quoted = stripped[start:end], unfenced[start:end]
+        segment = stripped[start:end]
         start = end + 1
         if skill_gate.INERT.search(segment):
             continue
         found.update(act for act, pattern in SHELL_ACTS.items() if pattern.search(segment))
-        if lands(segment):
-            found.add("merge")
-        if API_POST.search(segment):
+        if pilot_acts.API_POST.search(segment):
             found.add("outward_comment")
-        elif FEEDBACK_READ.search(quoted):
-            found.add("feedback_read")
     return found
 
 
