@@ -1449,6 +1449,24 @@ lacks "context meter gives no cost line inside the wind-down band" "$ctx" "$cost
 ctx=$(context_of "$(meter_payload "$WORK/seam.jsonl" | meter 2>/dev/null)")
 lacks "context meter gives no cost line past a window it assumed too small" "$ctx" "$cost_mark"
 
+# 21e0. Context meter's off switch: the hook's own variable at 0 silences the
+#      window lines and the cost line, for a runner whose sessions have no
+#      person to receive a hand-over. Only that variable does it: a zero
+#      compact window falls to the default, above. The start-up line has its
+#      own switch and is not this one's.
+usage_line 2000 148000 > "$WORK/off-150.jsonl"
+out=$(meter_payload "$WORK/off-150.jsonl" | meter 0 2>/dev/null)
+empty "context meter is silent at 150k with its own variable at 0" "$out"
+out=$(meter_payload "$WORK/loud.jsonl" | meter 200000 2>/dev/null)
+contains "context meter still speaks at 150k with its own variable at 200000" "$out" "76%"
+usage_line 2000 248000 > "$WORK/off-250.jsonl"
+out=$(meter_payload "$WORK/off-250.jsonl" | meter 0 2>/dev/null)
+empty "context meter is silent at 250k with its own variable at 0, past the size the miscalibrated line speaks at" "$out"
+out=$(meter_payload "$WORK/seam.jsonl" | meter 0 2>/dev/null)
+empty "context meter gives no cost line with its own variable at 0" "$out"
+out=$(meter_payload "$WORK/compact-300.jsonl" | meter_bare DELIVERY_SKILLS_CONTEXT_WINDOW=0 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 2>/dev/null)
+empty "context meter's own variable at 0 beats the compact window" "$out"
+
 # 21e. Context meter's start-up line: at the prompt after the first turn that
 #      made a call - nothing of the start-up load is in the transcript before
 #      it - when what the setup loads on top of Claude Code's own is over a
@@ -1533,6 +1551,10 @@ check "context meter's start-up line keeps its record in the plugin's data folde
 
 out=$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)
 empty "context meter gives the start-up line once" "$out"
+
+fresh_record
+ctx=$(context_of "$(meter_payload "$WORK/start.jsonl" | meter 0 2>/dev/null)")
+contains "context meter's own variable at 0 leaves the start-up line, which has its own switch" "$ctx" "$start_mark"
 
 printf '{"tokens": 24000, "at": %s}' "$(date +%s)" > "$WORK/meter-data/startup-load.json"
 out=$(meter_payload "$WORK/start.jsonl" | meter 2>/dev/null)

@@ -24,6 +24,10 @@ handed a push over or opened a request is told once per phase what each turn
 now costs: every turn re-reads the whole context, and that turn is the point
 where the work is durable enough to write a brief and compact.
 
+`DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the window lines and the cost line,
+for sessions no person reads a hand-over from; the start-up line has its own
+switch.
+
 At the prompt after the first turn that made a call, the hook also says how
 much the setup loaded before that turn, when it is over a budget
 (`startup_load` has the measure and the rule for when it comes back).
@@ -145,7 +149,9 @@ def main():
         return
     limit = window()
     tokens = context_tokens(path)
-    if tokens > limit:
+    if limit == 0:
+        context = None
+    elif tokens > limit:
         context = MISCALIBRATED % (thousands(tokens), thousands(limit))
     elif tokens >= limit * THRESHOLD:
         context = LINE % (

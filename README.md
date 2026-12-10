@@ -540,7 +540,9 @@ instructions alone cannot:
     window and the same model id runs with both. Where that is unset it takes the
     size the CLI compacts at, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when that is a
     positive number: a runner that loads no user settings still passes it to its
-    sessions. Left unset there too, it warns from 70%
+    sessions. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the window lines and the
+    cost line below, for sessions with no person to receive a hand-over; a compact
+    window of `0` does not. Left unset there too, it warns from 70%
     of the window it assumes, which is a session with most of its own window still
     to run; once the session passes that window - the one fact that disproves the
     assumption - it reports the window as bigger than it assumes rather than
