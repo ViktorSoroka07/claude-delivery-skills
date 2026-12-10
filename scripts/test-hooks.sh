@@ -1381,6 +1381,64 @@ with open(sys.argv[1], "w") as fh:
 out=$(meter_payload "$WORK/compacted-big.jsonl" | meter 2>/dev/null)
 empty "context meter stops at a compaction above the tail it reads first" "$out"
 
+# 20b. Context meter in a turn that consulted an advisor: one record carries
+#      every call of the turn, its top-level counters sum the main model's calls
+#      and its `iterations` list holds them one by one, the advisor's among them
+#      typed apart. The window is the last main-model call's input, so the
+#      session is told how full it is, not up to double.
+msg_item() { # $1 = input, $2 = cache-read, $3 = cache-creation tokens
+  printf '{"type":"message","input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":%s}' "$1" "$2" "$3"
+}
+advisor_item() { # $1 = input tokens, the advisor's own and counted by nobody's window
+  printf '{"type":"advisor_message","model":"advisor-model","input_tokens":%s,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}' "$1"
+}
+turn_line() { # $1 = input, $2 = cache-read, $3 = cache-creation tokens, $4 = the iterations value
+  printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":%s,"iterations":%s}}}\n' "$1" "$2" "$3" "$4"
+}
+consult="[$(msg_item 4 187012 1588),$(advisor_item 191839),$(msg_item 2 188600 1705)]"
+
+turn_line 6 375612 3293 "$consult" > "$WORK/consult.jsonl"
+out=$(meter_payload "$WORK/consult.jsonl" | meter 400000 2>/dev/null)
+empty "context meter stays silent on an advisor turn whose two main calls sum past 70% of a window each fills half of" "$out"
+ctx=$(context_of "$(meter_payload "$WORK/consult.jsonl" | meter 2>/dev/null)")
+contains "context meter reads an advisor turn's last main call, not the first or the sum" "$ctx" "at 95% of its context window (190k of 200k tokens)"
+lacks "context meter does not call an advisor turn's summed totals a window it has passed" "$ctx" "bigger than the meter assumes"
+
+turn_line 2000 148000 0 "[$(msg_item 2000 148000 0),$(advisor_item 190000)]" > "$WORK/advisor-last.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/advisor-last.jsonl" | meter 2>/dev/null)")
+contains "context meter reads the last main call where the advisor's iteration comes after it" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+
+turn_line 2000 148000 0 "[$(advisor_item 190000)]" > "$WORK/advisor-only.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/advisor-only.jsonl" | meter 2>/dev/null)")
+contains "context meter takes the record's own counters where no iteration is a main call" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+
+turn_line 2000 148000 0 "[$(msg_item 2000 148000 0)]" > "$WORK/one-call.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/one-call.jsonl" | meter 2>/dev/null)")
+contains "context meter reads a turn of one main call as before" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+
+printf '{"type":"assistant","message":{"usage":{"input_tokens":2000,"cache_read_input_tokens":100000,"cache_creation_input_tokens":48000}}}\n' > "$WORK/no-iterations.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/no-iterations.jsonl" | meter 2>/dev/null)")
+contains "context meter reads a record with no iterations list from its own counters" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+
+for odd in 'null' '5' '"message"' '{"type":"message","input_tokens":1}' '[]'; do
+  turn_line 2000 148000 0 "$odd" > "$WORK/odd-iterations.jsonl"
+  ctx=$(context_of "$(meter_payload "$WORK/odd-iterations.jsonl" | meter 2>/dev/null)")
+  contains "context meter reads the record's own counters where iterations is $odd" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+done
+
+turn_line 2000 148000 0 "[$(msg_item 2000 148000 0),\"stray\",null,7]" > "$WORK/stray-items.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/stray-items.jsonl" | meter 2>/dev/null)")
+contains "context meter steps over iterations that are not records" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+
+for odd in '{"type":"message"}' \
+           '{"type":"message","input_tokens":"150000","cache_read_input_tokens":1}' \
+           '{"type":"message","input_tokens":-5000,"cache_read_input_tokens":160000}' \
+           '{"type":"message","input_tokens":true,"cache_read_input_tokens":190000}'; do
+  turn_line 2000 148000 0 "[$odd]" > "$WORK/odd-counters.jsonl"
+  ctx=$(context_of "$(meter_payload "$WORK/odd-counters.jsonl" | meter 2>/dev/null)")
+  contains "context meter takes the record's own counters where the last main call's are $odd" "$ctx" "at 75% of its context window (150k of 200k tokens)"
+done
+
 # 21. Context meter's cost line: below the wind-down band and past a fixed
 #     size, once per phase, on the prompt after a turn that pushed, handed a
 #     push over or opened a request - the point where the work is durable.

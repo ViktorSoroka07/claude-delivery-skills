@@ -89,12 +89,29 @@ def window():
     return compact if compact > 0 else DEFAULT_WINDOW
 
 
+INPUT_COUNTERS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def call_tokens(call):
+    counted = [call.get(k) for k in INPUT_COUNTERS if call.get(k) is not None]
+    if not counted or any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in counted):
+        return None
+    return sum(counted)
+
+
+def window_tokens(usage):
+    # The record's totals sum the main model's calls before and after an advisor consult: they read about double.
+    calls = usage.get("iterations")
+    mains = [c for c in calls if isinstance(c, dict) and c.get("type") == "message"] if isinstance(calls, list) else []
+    tokens = call_tokens(mains[-1]) if mains else None
+    return sum(usage.get(k) or 0 for k in INPUT_COUNTERS) if tokens is None else tokens
+
+
 def context_tokens(path):
     for event in phase(path):
         usage = (event.get("message") or {}).get("usage")
         if isinstance(usage, dict):
-            return sum(usage.get(k) or 0 for k in (
-                "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            return window_tokens(usage)
     return 0
 
 

@@ -534,10 +534,12 @@ instructions alone cannot:
     line naming how far into the window the session has run, so it reaches a seam and
     hands over rather than starting another task. A session has no view of its own
     meter, which is why the rule that asked it to name a seam had to become a
-    measurement. The size comes from the transcript's own usage numbers, against a
-    200k window unless `DELIVERY_SKILLS_CONTEXT_WINDOW` sets another - set it where
-    sessions run a larger window, since the transcript names the model but not the
-    window and the same model id runs with both. Where that is unset it takes the
+    measurement. The size comes from the transcript's own usage numbers - the input of
+    the turn's last main-model call, since a turn that consults an advisor records the main
+    model's call before the consult and the one after, and their sum reads about double -
+    against a 200k window unless `DELIVERY_SKILLS_CONTEXT_WINDOW` sets
+    another - set it where sessions run a larger window, since the transcript names
+    the model but not the window and the same model id runs with both. Where that is unset it takes the
     size the CLI compacts at, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when that is a
     positive number: a runner that loads no user settings still passes it to its
     sessions. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the window lines and the
