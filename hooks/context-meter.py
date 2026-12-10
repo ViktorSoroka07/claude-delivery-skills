@@ -10,12 +10,14 @@ estimate of the file's length.
 Fails open: any error emits nothing and the prompt goes through unannotated.
 
 The window itself cannot be read from the transcript - the same model id runs
-with different windows - so it is assumed, and the assumption is checked: a
-session that has passed the configured window is running in a larger one,
-because the call that carried it would have been refused otherwise. Past that
-point the percentage is meaningless, and saying so is the only honest thing
-the hook can do; telling such a session to wind down is a false alarm on every
-prompt it sends.
+with different windows - so it is assumed: the hook's own variable, else the
+size the CLI compacts at (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which a runner
+that loads no user settings still sets for its sessions), else 200k. The
+assumption is checked: a session that has passed the size is not running
+inside it, whether the window is larger or the compaction has not come. Past
+that point the percentage is meaningless, and saying so is the only honest
+thing the hook can do; telling such a session to wind down is a false alarm on
+every prompt it sends.
 
 Below the wind-down band, a session past a fixed size whose last turn pushed,
 handed a push over or opened a request is told once per phase what each turn
@@ -75,7 +77,12 @@ def window():
     try:
         return int(os.environ["DELIVERY_SKILLS_CONTEXT_WINDOW"])
     except Exception:
+        pass
+    try:
+        compact = int(os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+    except Exception:
         return DEFAULT_WINDOW
+    return compact if compact > 0 else DEFAULT_WINDOW
 
 
 def context_tokens(path):

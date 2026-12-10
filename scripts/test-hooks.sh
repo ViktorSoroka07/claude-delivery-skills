@@ -35,7 +35,7 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 # what it tests. Git's global and system config are shut out for the same reason.
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
-  DELIVERY_SKILLS_CONTEXT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
+  DELIVERY_SKILLS_CONTEXT_WINDOW CLAUDE_CODE_AUTO_COMPACT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
   DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
@@ -1262,6 +1262,13 @@ meter() {
     CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK"
 }
 
+# The hook's own window variable left unset, the one the runner sets in its
+# place named on the call: `meter_bare NAME=value ...`.
+meter_bare() {
+  env -u DELIVERY_SKILLS_STARTUP_BUDGET -u DELIVERY_SKILLS_CONTEXT_WINDOW "$@" \
+    CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK"
+}
+
 usage_line() { # $1 = input tokens, $2 = cache-read tokens
   printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s}}}\n' "$1" "$2"
 }
@@ -1323,6 +1330,25 @@ empty "context meter stays silent on a transcript with no usage" "$out"
 
 out=$(meter_payload "$WORK/quiet.jsonl" | DELIVERY_SKILLS_CONTEXT_WINDOW=50000 "$PY" "$METER_HOOK" 2>/dev/null)
 contains "context meter follows the window override" "$out" "82%"
+
+# Where the hook's own variable is unset, the window is the one the CLI
+# compacts at, which a runner sets for sessions that load no user settings.
+usage_line 3000 175000 > "$WORK/compact-178.jsonl"
+out=$(meter_payload "$WORK/compact-178.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 2>/dev/null)
+empty "context meter reads the compact window when its own variable is unset" "$out"
+usage_line 2000 298000 > "$WORK/compact-300.jsonl"
+out=$(meter_payload "$WORK/compact-300.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 2>/dev/null)
+contains "context meter names the compact window's share" "$out" "75% of its context window"
+contains "context meter names the compact window as the size" "$out" "of 400k tokens"
+out=$(meter_payload "$WORK/quiet.jsonl" | meter_bare DELIVERY_SKILLS_CONTEXT_WINDOW=50000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 2>/dev/null)
+contains "context meter takes its own variable over the compact window" "$out" "82%"
+out=$(meter_payload "$WORK/loud.jsonl" | meter_bare 2>/dev/null)
+contains "context meter assumes 200k with neither variable set" "$out" "76% of its context window"
+contains "context meter names the default window as the size" "$out" "of 200k tokens"
+for bad in 0 -5 abc; do
+  out=$(meter_payload "$WORK/loud.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=$bad 2>/dev/null)
+  contains "context meter falls to 200k on a compact window of $bad" "$out" "of 200k tokens"
+done
 
 summary_line() {
   printf '{"type":"user","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"role":"user","content":"This session is being continued from a previous conversation."}}\n'

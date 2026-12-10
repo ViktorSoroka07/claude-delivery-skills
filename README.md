@@ -537,7 +537,10 @@ instructions alone cannot:
     measurement. The size comes from the transcript's own usage numbers, against a
     200k window unless `DELIVERY_SKILLS_CONTEXT_WINDOW` sets another - set it where
     sessions run a larger window, since the transcript names the model but not the
-    window and the same model id runs with both. Left unset there, it warns from 70%
+    window and the same model id runs with both. Where that is unset it takes the
+    size the CLI compacts at, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when that is a
+    positive number: a runner that loads no user settings still passes it to its
+    sessions. Left unset there too, it warns from 70%
     of the window it assumes, which is a session with most of its own window still
     to run; once the session passes that window - the one fact that disproves the
     assumption - it reports the window as bigger than it assumes rather than
