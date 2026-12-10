@@ -110,8 +110,10 @@ def window_tokens(usage):
 def context_tokens(path):
     for event in phase(path):
         usage = (event.get("message") or {}).get("usage")
-        if isinstance(usage, dict):
-            return window_tokens(usage)
+        # The placeholder an API error leaves reads zero: reporting it silences the meter at the prompt after the error.
+        tokens = window_tokens(usage) if isinstance(usage, dict) else 0
+        if tokens:
+            return tokens
     return 0
 
 

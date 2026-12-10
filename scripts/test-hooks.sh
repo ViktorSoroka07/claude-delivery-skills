@@ -1439,6 +1439,54 @@ for odd in '{"type":"message"}' \
   contains "context meter takes the record's own counters where the last main call's are $odd" "$ctx" "at 75% of its context window (150k of 200k tokens)"
 done
 
+# 20c. Context meter after an API error: the harness writes a placeholder
+#      assistant record (synthetic model, every counter zero, no iterations),
+#      and the window is the newest record that holds counters, not that one.
+placeholder_line() {
+  printf '{"type":"assistant","isApiErrorMessage":true,"error":"server_error","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: Can'"'"'t reach the API server"}],"usage":{"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"iterations":null}}}\n'
+}
+seventy_five="this session is at 75% of its context window (150k of 200k tokens)"
+
+{ usage_line 2000 148000; placeholder_line; } > "$WORK/placeholder-last.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-last.jsonl" | meter 2>/dev/null)")
+contains "context meter reads the record before a placeholder that follows it" "$ctx" "$seventy_five"
+
+{ usage_line 2000 148000; placeholder_line; placeholder_line; } > "$WORK/placeholder-twice.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-twice.jsonl" | meter 2>/dev/null)")
+contains "context meter reads past two placeholders in a row" "$ctx" "$seventy_five"
+
+placeholder_line > "$WORK/placeholder-only.jsonl"
+out=$(meter_payload "$WORK/placeholder-only.jsonl" | meter 2>/dev/null)
+empty "context meter stays silent where the only record is a placeholder" "$out"
+
+{ placeholder_line; usage_line 2000 148000; } > "$WORK/placeholder-first.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-first.jsonl" | meter 2>/dev/null)")
+contains "context meter reads a real record a placeholder precedes" "$ctx" "$seventy_five"
+
+{ usage_line 2000 188000; usage_line 2000 148000; placeholder_line; } > "$WORK/placeholder-newest-real.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-newest-real.jsonl" | meter 2>/dev/null)")
+contains "context meter reads the newest record with counters past a placeholder, not the largest or the oldest" "$ctx" "$seventy_five"
+
+{ usage_line 2000 148000; placeholder_line; usage_line 2000 188000; } > "$WORK/placeholder-between.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-between.jsonl" | meter 2>/dev/null)")
+contains "context meter does not let an earlier placeholder alter a later real record's figure" "$ctx" "at 95% of its context window (190k of 200k tokens)"
+
+{ turn_line 6 375612 3293 "$consult"; placeholder_line; } > "$WORK/placeholder-after-consult.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/placeholder-after-consult.jsonl" | meter 2>/dev/null)")
+contains "context meter reads an advisor turn's last main call past a placeholder, not its totals" "$ctx" "at 95% of its context window (190k of 200k tokens)"
+
+{ usage_line 2000 148000; placeholder_line; summary_line; placeholder_line; } > "$WORK/placeholder-compacted.jsonl"
+out=$(meter_payload "$WORK/placeholder-compacted.jsonl" | meter 2>/dev/null)
+empty "context meter does not read past a compaction to find a record behind a placeholder" "$out"
+
+{ usage_line 2000 188000; usage_line -5000 0; placeholder_line; } > "$WORK/placeholder-negative.jsonl"
+out=$(meter_payload "$WORK/placeholder-negative.jsonl" | meter 2>/dev/null)
+empty "context meter reads a record with a negative counter as it did and does not skip it" "$out"
+
+{ usage_line 2000 188000; printf '{"type":"assistant","message":{"usage":{"input_tokens":"150000","cache_read_input_tokens":1}}}\n'; placeholder_line; } > "$WORK/placeholder-string.jsonl"
+out=$(meter_payload "$WORK/placeholder-string.jsonl" | meter 2>/dev/null)
+empty "context meter stays silent on a record whose counters are not numbers, as it did" "$out"
+
 # 21. Context meter's cost line: below the wind-down band and past a fixed
 #     size, once per phase, on the prompt after a turn that pushed, handed a
 #     push over or opened a request - the point where the work is durable.
