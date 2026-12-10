@@ -33,7 +33,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import ARG, CD_ANCHOR, ENDS_COMMAND, blank, expanded, git_verb, target_dir  # noqa: E402
+from shell_text import ARG, CD_ANCHOR, ENDS_COMMAND, FORGE_ARMS, blank, expanded, git_verb, target_dir  # noqa: E402
 from transcript import LOOK, events_last_first  # noqa: E402
 
 # Matched against the command with quoted spans and heredoc bodies blanked:
@@ -48,11 +48,9 @@ FORGE_MERGE = re.compile(
 # A commit is read too: a merge stopped by a conflict, or run with
 # --no-commit, lands when the commit that finishes it runs.
 LOCAL_ACT = git_verb("(?P<verb>merge|commit)")
-# A forge merge's own flags: help prints, and arming auto-merge lands nothing
-# until checks pass, which the CLI reports in its output when it merges at once.
-# A repository with a merge queue only queues even a plain merge.
+# A forge merge's own flags: help prints, and a repository with a merge queue
+# only queues even a plain merge.
 FORGE_INERT = re.compile(r"--help\b|\s-h\b")
-FORGE_ARMS = re.compile(r"--(?:auto|disable-auto|auto-merge|when-pipeline-succeeds)\b")
 FORGE_MERGED = re.compile(r"\bMerged\b|\band merged\b")
 FORGE_QUEUED = re.compile(r"\bmerge queue\b")
 SIMPLE_END = re.compile(r"[;&|\n)]")

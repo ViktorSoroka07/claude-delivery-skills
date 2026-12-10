@@ -4992,7 +4992,15 @@ in @@ the review comments piped to a filter @@ Bash @@ gh api repos/o/r/pulls/5/
 in @@ the comments of a pull request in its view @@ Bash @@ gh pr view 5 --comments
 in @@ the comments of a pull request among other flags @@ Bash @@ gh pr view 5 --repo o/r --json comments --comments
 in @@ a GraphQL query for the review threads, in quotes @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }'
-in @@ the word reviewThreads in quotes is read as a read, as the reach script counts it @@ Bash @@ echo "reviewThreads"
+in @@ a query held in a variable, run by gh in the same command @@ Bash @@ Q='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }'; gh api graphql -f query="$Q"
+in @@ a query piped to gh @@ Bash @@ echo '{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }' | gh api graphql -F query=@-
+in @@ a query run by gh in a substitution inside quotes @@ Bash @@ echo "open: $(gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ isResolved } } } } }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)]|length')"
+none @@ the word reviewThreads echoed, no gh in the command @@ Bash @@ echo "reviewThreads"
+none @@ a search of a source tree for reviewThreads @@ Bash @@ grep -rn reviewThreads src/
+none @@ a search of a file for reviewThreads, behind a pipe @@ Bash @@ sed -n 1,200p notes.md | grep -nE 'reviewThreads|replies'
+none @@ a commit message naming reviewThreads @@ Bash @@ git commit -m "Count reviewThreads"
+none @@ a saved thread file read with jq @@ Bash @@ jq -r '.data.repository.pullRequest.reviewThreads.nodes[].id' threads.json
+none @@ a script given reviewThreads as an argument @@ Bash @@ python3 gen.py feedback_read 'reviewThreads|pulls/\d+/comments'
 in @@ a read after a commit in one command @@ Bash @@ git commit -m x && gh pr view 5 --comments
 none @@ a comment posted to the comments endpoint @@ Bash @@ gh api repos/o/r/pulls/5/comments -f body=thanks
 none @@ a reply posted to a thread @@ Bash @@ gh api repos/o/r/pulls/5/comments -F in_reply_to=1 -f body=done
@@ -5023,14 +5031,19 @@ none @@ the notebook tool @@ NotebookEdit @@ gh pr edit 5 --body x
 EOF
 cat > "$PA/landing-rows.txt" <<'EOF'
 in @@ a squash merge of a pull request @@ Bash @@ gh pr merge 5 --squash
-in @@ a merge of a pull request on auto @@ Bash @@ gh pr merge 5 --auto --merge
+none @@ a merge of a pull request on auto @@ Bash @@ gh pr merge 5 --auto --squash
+none @@ a merge of a pull request on auto, the flag first @@ Bash @@ gh pr merge --auto --merge 5
+none @@ auto-merge switched off @@ Bash @@ gh pr merge 5 --disable-auto
+none @@ a merge of a merge request on a pipeline @@ Bash @@ glab mr merge 5 --when-pipeline-succeeds
+in @@ a plain merge of a pull request with its branch deleted @@ Bash @@ gh pr merge 5 --squash --delete-branch
 in @@ an Azure DevOps completion by status @@ Bash @@ az repos pr update --id 3 --status completed
-in @@ an Azure DevOps completion by auto-complete @@ Bash @@ az repos pr update --id 3 --auto-complete true
+none @@ an Azure DevOps completion armed by auto-complete @@ Bash @@ az repos pr update --id 3 --auto-complete true
 in @@ an Azure DevOps completion @@ Bash @@ az repos pr complete --id 3
 in @@ a git merge of a branch @@ Bash @@ git merge feature
 in @@ a git merge with a flag first @@ Bash @@ git merge --no-ff feature
 in @@ a git merge behind a global option @@ Bash @@ git -C repo merge feature
-in @@ a worktree removed @@ Bash @@ git worktree remove ../wt
+none @@ a worktree removed @@ Bash @@ git worktree remove ../wt
+none @@ a worktree removed by force behind -C @@ Bash @@ git -C repo worktree remove --force ../wt
 in @@ a branch deleted with the capital flag @@ Bash @@ git branch -D old
 in @@ a branch deleted behind -C @@ Bash @@ git -C repo branch -d old
 in @@ a merge and a clean-up in one command @@ Bash @@ git merge feature && git branch -d feature
@@ -5042,6 +5055,9 @@ none @@ a merge continued @@ Bash @@ git merge --continue
 none @@ a merge left uncommitted @@ Bash @@ git merge --no-commit feature
 none @@ a merge base looked up @@ Bash @@ git merge-base main feature
 none @@ a merge bringing the target's line after a fetch @@ Bash @@ git fetch && git merge origin/main
+none @@ a merge of the branch's upstream @@ Bash @@ git merge @{u}
+none @@ a merge of the branch's upstream, spelled out @@ Bash @@ git merge --ff-only main@{upstream}
+none @@ a merge of the branch's upstream behind -C @@ Bash @@ git -C repo merge origin/main@{u}
 none @@ branches listed @@ Bash @@ git branch -a
 none @@ a branch created @@ Bash @@ git branch topic
 none @@ a branch renamed @@ Bash @@ git branch -m old new
@@ -5064,6 +5080,10 @@ none @@ a commit then a merge @@ Bash @@ git commit -m x && git merge feature
 none @@ the acts on separate lines @@ Bash @@ gh pr edit 5 --title t\ngh pr merge 5\ngit worktree remove ../wt
 none @@ an act after a help run @@ Bash @@ gh pr merge 5 --help; gh pr view 5 --comments
 none @@ an act in a heredoc body and one after it @@ Bash @@ cat <<'EOT'\ngh pr merge 5\nEOT\ngit branch -D old
+none @@ an auto-merge armed, then a worktree removed @@ Bash @@ gh pr merge 5 --auto --squash && git worktree remove ../wt
+none @@ a thread query named in a search, then a pull request viewed @@ Bash @@ grep -rn reviewThreads src/ && gh pr view 5
+none @@ a thread query held in a variable, run in a later command @@ Bash @@ Q='{ pullRequest(number:5){ reviewThreads(first:9){ nodes{ id } } } }'\ngh api graphql -f query="$Q"
+none @@ the upstream merged, then a branch deleted @@ Bash @@ git merge @{u} && git branch -d old
 none @@ an act in a subshell @@ Bash @@ (cd repo && git merge feature)
 none @@ an act after a redirect @@ Bash @@ gh pr view 5 --comments > out.txt && git branch -D old
 none @@ an act in an if @@ Bash @@ if git merge feature; then git branch -d feature; fi

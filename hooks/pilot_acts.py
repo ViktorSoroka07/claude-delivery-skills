@@ -31,7 +31,7 @@ import sys
 from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import HEREDOC, blank, erased, expanded, git_verb, moves_folder, segments, spans  # noqa: E402
+from shell_text import FORGE_ARMS, HEREDOC, blank, erased, expanded, git_verb, moves_folder, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
 KNOWN = ("comment", "check", "plan", "feedback", "prbody", "landing")
@@ -582,17 +582,19 @@ def plan_paths(tool, given):
 # ---- a pull request's feedback, description and landing ----------------------------------------------
 
 PR_BODY_EDIT = re.compile(r"\bgh\s+pr\s+edit\b[^\n;|&]*--(?:body|title)")
-BRANCH_CLEANUP = re.compile(git_verb("worktree").pattern + r"\s+remove\b|"
-                            + git_verb("branch").pattern + r"\s+-[dD]\b")
-LANDING = re.compile(r"\bgh\s+pr\s+merge\b|\baz\s+repos\s+pr\s+(?:complete\b|update\b[^\n;|&]*--(?:status\s+completed|auto-complete\b))")
+BRANCH_CLEANUP = re.compile(git_verb("branch").pattern + r"\s+-[dD]\b")
+LANDING = re.compile(r"\bgh\s+pr\s+merge\b|\baz\s+repos\s+pr\s+(?:complete\b|update\b[^\n;|&]*--status\s+completed\b)")
 GIT_MERGE = git_verb("merge")
 # a merge that brings a target's own line in, or leaves the merge unfinished, updates a working copy
-NOT_A_LANDING = re.compile(r"^(?:(?:origin|upstream|remotes/[\w.-]+)/\S+|FETCH_HEAD|ORIG_HEAD|HEAD\S*|main|master|develop|dev|trunk)$")
+NOT_A_LANDING = re.compile(r"^(?:(?:origin|upstream|remotes/[\w.-]+)/\S+|FETCH_HEAD|ORIG_HEAD|HEAD\S*|main|master|develop|dev|trunk|\S*@\{u(?:pstream)?\})$")
 UNFINISHED = {"--abort", "--continue", "--quit", "--no-commit"}
 API_POST = re.compile(r"\bgh\s+api\b(?=[^\n;|&]*/(?:comments|reviews|replies)\b)"
                       r"(?=[^\n;|&]*\s(?:(?:-f|-F|--field|--raw-field)\s+body=|--input\b))")
 FEEDBACK_READ = re.compile(
-    r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments|reviewThreads")
+    r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments")
+THREADS_READ = re.compile(r"reviewThreads")
+GH_COMMAND = re.compile(r"(?<![\w./@:-])gh(?=\s)")
+GH_SUBSTITUTED = re.compile(r"(?:\$\(|`)\s*gh(?=\s)")
 SHELL_WORDS = {
     "feedback": frozenset({"feedback_read"}),
     "prbody": frozenset({"pr_body_edit"}),
@@ -602,10 +604,11 @@ SHELL_WORDS = {
 
 def lands(segment):
     """Whether a shell segment lands work: gh pr merge, an az repos pr completion, or a git merge
-    whose branches are none of a target's own line (origin/main, main, FETCH_HEAD) and which is not
-    left unfinished. Where the branch checked out is the target cannot be read from the command."""
+    whose branches are none of a target's own line (origin/main, main, FETCH_HEAD, a branch's
+    upstream) and which is not left unfinished; a forge merge that only arms or disarms auto-merge
+    lands nothing. Where the branch checked out is the target cannot be read from the command."""
     if LANDING.search(segment):
-        return True
+        return not FORGE_ARMS.search(segment)
     found = GIT_MERGE.search(segment)
     if not found:
         return False
@@ -621,8 +624,9 @@ def lands(segment):
 def reach_acts(command):
     """The reach script's names for the acts a shell command performs among a pull request's
     feedback reads, description edits, landings and branch clean-ups, one command at a time as
-    the gate splits it: its quotes blanked to find the act, kept to read feedback from."""
-    found = set()
+    the gate splits it: its quotes blanked to find the act, kept to read feedback from. A
+    `reviewThreads` counts only in a command that also runs gh, in a segment or a substitution."""
+    found, threads, runs_gh = set(), False, False
     for _, _, raw, stripped in segments(command):
         if PR_BODY_EDIT.search(stripped):
             found.add("pr_body_edit")
@@ -630,8 +634,13 @@ def reach_acts(command):
             found.add("branch_cleanup")
         if lands(stripped):
             found.add("merge")
-        if not API_POST.search(stripped) and FEEDBACK_READ.search(raw):
-            found.add("feedback_read")
+        if not API_POST.search(stripped):
+            if FEEDBACK_READ.search(raw):
+                found.add("feedback_read")
+            threads = threads or bool(THREADS_READ.search(raw))
+        runs_gh = runs_gh or bool(GH_COMMAND.search(stripped) or GH_SUBSTITUTED.search(raw))
+    if threads and runs_gh:
+        found.add("feedback_read")
     return found
 
 

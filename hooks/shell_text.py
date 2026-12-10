@@ -104,6 +104,9 @@ PR_CREATE = re.compile(
     r"\bgh\b.*\bpr\s+create(?![-\w])"
     r"|\baz\b.*\brepos\s+pr\s+create(?![-\w])"
 )
+# Arming auto-merge lands nothing until checks pass, which the CLI reports in
+# its output when it merges at once.
+FORGE_ARMS = re.compile(r"--(?:auto|disable-auto|auto-merge|when-pipeline-succeeds)\b")
 
 
 def git_verb(verb):

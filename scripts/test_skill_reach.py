@@ -445,7 +445,7 @@ def acts(store):
     store.add("queried", [bash("gh api graphql -f query='{ reviewThreads { id } }'")])
     store.add("posted", [bash("gh pr comment 7 --body hi")])
     store.add("pr", [bash("gh pr create --fill"), bash("gh pr edit 7 --title t")])
-    store.add("tidy", [bash("git -C /r worktree remove /r/w")])
+    store.add("tidy", [bash("git -C /r branch -d old")])
     store.add("commented", [write("/p/a.py", content="x = 1\n# why\n")])
     store.add("uncommented", [tool("Edit", file_path="/p/a.py", old_string="# why\nx = 1", new_string="# why\nx = 2")])
     done = run(store)
@@ -532,24 +532,25 @@ def code_edits(store):
 
 def landings(store):
     for name, command in {
-            "gh": "gh pr merge 7 --squash", "auto": "gh pr merge 7 --auto --squash",
-            "az": "az repos pr update --id 7 --status completed", "az-auto": "az repos pr update --id 7 --auto-complete true",
+            "gh": "gh pr merge 7 --squash", "az": "az repos pr update --id 7 --status completed",
             "branch": "git merge --no-ff feature/done", "fast": "git -C /r merge --ff-only done-branch",
             "message": "git merge -m 'land it' feature/done", "ref-then-chain": "git merge feature/done && git push"}.items():
         store.add("lands-" + name, [bash(command)])
     done = run(store)
     expect("a landing is gh pr merge, an az completion, or a merge of a finished branch",
-           done, first(reach(done, LANDINGS)), "8")
+           done, first(reach(done, LANDINGS)), "6")
     for name, command in {
             "sync": "git merge origin/main", "sync-ff": "git merge --ff-only origin/main", "fetched": "git merge FETCH_HEAD",
             "from-main": "git merge main", "upstream": "git -C /r merge upstream/develop", "unfinished": "git merge --abort",
             "test-merge": "git merge --no-commit feature/x", "base": "git merge-base HEAD main",
             "pr-update": "az repos pr update --id 7 --title t", "quoted": "echo 'gh pr merge 7'",
-            "ff-mixed": "git merge --ff-only feature/x origin/main"}.items():
+            "ff-mixed": "git merge --ff-only feature/x origin/main", "auto": "gh pr merge 7 --auto --squash",
+            "disarm": "gh pr merge 7 --disable-auto", "az-auto": "az repos pr update --id 7 --auto-complete true",
+            "tracking": "git merge @{u}", "tracking-main": "git merge --ff-only main@{upstream}"}.items():
         store.add("not-" + name, [bash(command)])
     done = run(store)
-    expect("a merge that brings a target's line in, or stops short of a commit, is no landing",
-           done, first(reach(done, LANDINGS)), "8")
+    expect("a merge that brings a target's line in, stops short of a commit or only arms auto-merge, is no landing",
+           done, first(reach(done, LANDINGS)), "6")
 
 
 ASKS = {

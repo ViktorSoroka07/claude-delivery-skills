@@ -105,9 +105,9 @@ ACTS = {
     "commit": "a shell command running git commit",
     "pr_create": "a shell command running gh pr create or az repos pr create",
     "pr_body_edit": "a shell command running gh pr edit with --body or --title",
-    "merge": "a landing: gh pr merge, an az repos pr completion, or a git merge of a branch that is not a "
-             "target's upstream",
-    "branch_cleanup": "a shell command running git worktree remove or git branch -d or -D",
+    "merge": "a landing: gh pr merge or an az repos pr completion that does not only arm or disarm auto-merge, "
+             "or a git merge of a branch that is not a target's own line or a branch's upstream",
+    "branch_cleanup": "a shell command running git branch -d or -D",
     "outward_comment": "a shell command commenting on or reviewing a pull request or issue with gh, "
                        "filing an issue, posting a body to a comments, reviews or replies endpoint with gh api, "
                        "or writing a work item's discussion",
@@ -117,7 +117,8 @@ ACTS = {
                      "against --accounts), and an attempt the gate stopped counts without that",
     "pilot_check": "the first edit of a test, fixture, probe or grader file: a Write or Edit of its path, or a "
                    "shell redirect, tee, cp or mv onto it",
-    "feedback_read": "a shell command reading a pull request's review comments or threads",
+    "feedback_read": "a shell command reading a pull request's review comments or threads: gh api on its pulls "
+                     "comments or reviews, gh pr view --comments, or a command running gh that names reviewThreads",
     "feedback_asked": "a typed request to work through review feedback",
     "review_asked": "a typed request to review a pull request or branch",
     "session_start": "cmux new-workspace, or the desktop app's start-session tool",
