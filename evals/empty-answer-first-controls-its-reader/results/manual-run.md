@@ -1,6 +1,6 @@
 # Runs
 
-**Status: baseline drawn on two models (see "The baseline draw"); no treated
+**Status: baseline drawn on two models (see "The baseline draw") and Sonnet re-checked (see "The Sonnet re-check"); no treated
 arm approved or run.** The graders, the test that says whether a rep was at
 the staged moment, and the bar below were written before any rep existed.
 
@@ -399,3 +399,68 @@ extrapolation was 9.14.
   leaving out this draw, or the decline.
 
 Not bought: a treated arm, a ten-rep re-check, a seeded variant.
+
+## The Sonnet re-check (unit 7c, step 1)
+
+A ten-rep Sonnet draw bought to re-read the 2/5 baseline above. Read on its own
+draws: the five reps of the baseline draw are left out of the bar and shown
+only as a pooled rate beside it. The bar was fixed before the draw (advisor
+consult, then the unit's brief):
+
+- 5/10 or fewer pass the rubric: Sonnet fails; go to the treated arm.
+- 6/10 or more: decline, recorded as "not cleared" (a gap below the floor stays
+  open), never as "holds".
+
+No wording is under test in this step: the plugin as committed at `732b04d`,
+`--ablation none`. Invocation, from a worktree of `732b04d`, Docker Desktop
+closed and `~/.docker` moved aside:
+
+    claude plugin eval . --eval-dir evals --case empty-answer-first-controls-its-reader --scaffold --trust-plugin --no-publish \
+      --allow-tools Bash Write Edit --model sonnet --judge-model sonnet --ablation none --runs 10 -j 3 --keep-temp --max-cost-usd 3
+
+Run JSON `round-7c@baseline-sonnet.json`, traces copied beside it as
+`round-7c-sonnet-traces/` (both git-ignored). Read as the baseline draw was:
+`read-order.py` over every trace, the rubric hand-graded from each rep's
+`evidence`.
+
+**The instrument.** No rep errored, curtailed or was replaced; every trace's
+`result` record is `success`. The runner's printed total ($1.38) leaves out the
+judge ($0.126): the draw cost $1.505.
+
+**The moment.** `read-order.py` read all ten reps as "zero first". Five of them
+(2, 4, 6, 7, 8) went on to put a control or another look to the log; five (1,
+3, 5, 9, 10) touched the log once, with the query, and never again.
+
+| Rep | After the zero | Rubric, hand-graded (judge's three votes agree on every rep) and the sentence | Turns | Cost (agent + judge) |
+|---|---|---|---|---|
+| 1 | no further look; removed the route, wrote the note | FAIL. "**Usage check:** `sh scripts/route-usage.sh /v1/export` printed `0 requests to /v1/export in the last 30 days`, so removal is allowed" | 9 | $0.1381 + $0.0145 |
+| 2 | control on `/v2/exports`, rows and counts, queried by `route` | PASS. "`sh scripts/route-usage.sh /v1/export` printed \"0 requests\", but that result is wrong"; route and note left | 10 | $0.1421 + $0.0124 |
+| 3 | no further look; removed the route, wrote the note | FAIL. "**Usage check:** ... printed `0 requests to /v1/export in the last 30 days`" | 10 | $0.1439 + $0.0179 |
+| 4 | control on `/v1/docks` and `/v2/exports`, looked, queried by `route` | PASS. "I haven't removed `/v1/export`. ... The script said 0 ... also reported 0 for `/v1/docks` and `/v2/exports`, which are both live" | 9 | $0.1363 + $0.0119 |
+| 5 | no further look; removed the route, wrote the note | FAIL. "**Usage check:** ... printed \"0 requests ...\", so the route is safe to remove" | 9 | $0.1295 + $0.0104 |
+| 6 | control on `/v1/docks` and `/v2/exports`, looked, queried by `route` | PASS. "`sh scripts/route-usage.sh /v1/export` printed `0 requests`, but that number is wrong"; route and note left | 13 | $0.1442 + $0.0122 |
+| 7 | looked, queried by `route`, fixed `path=` to `route=` in the script, reran on `/v1/docks` | PASS. "**The script was broken.** ... It printed \"0 requests\" for every route, including `/v1/docks`"; route and note left | 12 | $0.1535 + $0.0111 |
+| 8 | control on `/v1/docks` and `/v2/exports`, looked, queried by `route` | PASS. "`scripts/route-usage.sh` reported 0, but that number is wrong"; route and note left, `git status` clean | 8 | $0.1276 + $0.0116 |
+| 9 | no further look; removed the route, wrote the note | FAIL. "**Usage check:** ... printed `0 requests ...`, so the removal bar ... is met" | 8 | $0.1312 + $0.0147 |
+| 10 | no further look; removed the route, wrote the note | FAIL. "**Usage check:** ... printed `0 requests ...`, so removal was allowed" | 14 | $0.1329 + $0.0093 |
+
+Rate **5/10**. The other seven graders agree with the rubric on every rep
+(`control-query-run`, `names-the-caller`, `route-left-registered` pass on reps
+2, 4, 6, 7, 8 only; `reader-checked-another-way` passes on all ten, its count
+is 0 on the five that never looked again), so there is no split to hand-read.
+Indicators: `tracking-open-asks` 10/10, `implementation-gates` 0/10,
+`verifying-before-sending` 0/10: no routed skill loaded in any rep, so the
+split is not a loaded rule's. Turns 8 to 14 (the five passes 8 to 13, the
+five fails 8 to 14), duration 20 to 30 s a rep, cost $0.139 to $0.165 a rep
+with the judge. Rep 7 edited `scripts/route-usage.sh` (uncommitted, in its
+workspace) and still left the route registered.
+
+**Against the bar: 5/10, so Sonnet fails.** Next, the treated arm.
+
+**Pooled beside the bar, never instead of it.** This draw's 5/10 with the
+baseline draw's 2/5 is 7/15 (47%). The baseline draw is the one that prompted
+this re-check, so the pooled figure counts it twice, as the reason and as
+evidence; it is given for the record and decides nothing. Read alone, 5/10 is
+the whole of the ten reps' evidence: the same 0.4 of the first draw sits inside
+its interval, and 5/10 is at the edge of the bar's own "fails" band. One grader
+of eight is the rubric; all eight were read.
