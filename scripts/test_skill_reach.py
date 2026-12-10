@@ -81,9 +81,9 @@ def answered(use, text):
     return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use, "content": text}]}}
 
 
-def stopped(use, owner="writing-commit-messages"):
+def stopped(use, owner="writing-commit-messages", ahead=""):
     reason = ("PreToolUse:Bash hook error: Not an error: delivery-skills stops this act once, because "
-              "`delivery-skills:%s` owns it and this conversation has not loaded it." % owner)
+              "`delivery-skills:%s` owns it and this conversation has not loaded it.%s" % (owner, ahead))
     return {"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": reason}]}}
 
@@ -245,6 +245,19 @@ def gated(store):
     expect("the fourth dispatch is the fourth that ran, a stopped or failed one not counting",
            done, first(reach(done, ("budgeting-agentic-work", "dispatch4"))), "2")
     header("the dispatches counted are the ones that ran", done, "11 dispatch calls")
+
+
+def listed_ahead(store):
+    chain = 'git commit -m x && gh issue comment 7 --repo octo/widgets --body "The cache key ignores the locale."'
+    ahead = (" The gate also stops these, once each until its skill loads: a comment on an item someone else "
+             "opened (`delivery-skills:verifying-before-sending`). Load now, beside what this stop names, those "
+             "that own an act you will make yourself in this conversation, so that act is not stopped later; "
+             "leave the rest.")
+    store.add("listed", [bash(chain, use="k1"), stopped("k1", ahead=ahead), skill("writing-commit-messages"),
+                         bash(chain, use="k2")])
+    done = run(store)
+    expect("a skill a stop only lists among the acts ahead is no skill the gate stopped the call for",
+           done, first(reach(done, COMMENTS)), "0")
 
 
 def check_stopped(use):
@@ -799,7 +812,7 @@ def legend(store):
 
 
 def main():
-    for test in (loads, gated, pilot_comment, pilot_where, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
+    for test in (loads, gated, listed_ahead, pilot_comment, pilot_where, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
                  more_acts, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()

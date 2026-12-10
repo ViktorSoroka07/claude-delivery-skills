@@ -465,7 +465,7 @@ def attempt_at(index, use, results):
     if not failed:
         return Attempt(index, "ran", ())
     if GATE_STOP in text:
-        named = frozenset(GATE_SKILL.findall(text))
+        named = frozenset(GATE_SKILL.findall(text.split(skill_gate.AHEAD, 1)[0]))
         return Attempt(index, "stopped", named | {PILOT_GATED["pilot_check"]} if CHECK_STOP in text else named)
     return Attempt(index, "failed", ())
 
