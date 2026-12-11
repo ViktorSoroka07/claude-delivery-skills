@@ -9,8 +9,6 @@ license: MIT
 
 A page a requester can open at a meeting and retell from, without the session. The test is the retelling: someone who never saw the work reads the page once and can explain what was wrong, for whom, and what is true now. Pictures serve that test; they never replace the plain words.
 
-**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed. Treat its wording as a first draft until that run exists.
-
 `writing-for-audiences` owns the register; `verifying-before-sending` owns the claims. This skill owns the page's shape.
 
 ## Plain words first
