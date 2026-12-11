@@ -200,7 +200,7 @@ def pilot_comment(payload, transcript):
 
 
 def pilot_plan(payload):
-    """["plan"] where the call writes a plan, spec or findings document, and only where
+    """["plan"] where the call writes a file whose name holds plan, spec, findings or analysis, or one under a plans or specs folder, and only where
     DELIVERY_SKILLS_PILOT_ACTS names the act. The path alone decides: no lookup, and the act's
     state and the skill's load are read by `verdict`."""
     if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS"):

@@ -17,7 +17,10 @@ waiting. The tool's own wait is the blocking call the line recommends, never a
 check, though its output repeats the pending rows it printed while waiting.
 For a pull request on github.com the wait named is the bundled watcher, since
 `gh pr checks --watch` sleeps through a review comment that lands while checks
-run; another server keeps the tool's own wait, which the watcher refuses.
+run; another server keeps the tool's own wait, which the watcher refuses. The
+server is read from the command and the environment, never from the clone's
+remote, so a bare number in a clone of another server still gets the watcher's
+line, which the watcher refuses.
 
 Only this conversation's own line is read, anchored on the records the
 transcript keeps under the call's prompt id: a transcript holds every branch

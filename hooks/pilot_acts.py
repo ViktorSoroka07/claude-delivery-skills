@@ -1,16 +1,18 @@
 """The pilot's acts, read from one tool call: a comment posted on an item
 someone else opened, the first edit of a test, fixture, probe or grader file,
-a write to a plan, spec or findings document, and three shell acts on a pull
-request, its review feedback read, its description edited and its work landed.
+a write to a file whose name holds plan, spec, findings or analysis, and three
+shell acts on a pull request, its review feedback read, its description edited
+and its work landed.
 
-One definition for the gate, the reach script and the replay, so what is
-stopped, what is counted and what a reader grades cannot drift apart. Nothing
-here runs a program or opens a network connection: who opened an item comes
-from a forge object the caller passes, which the gate backs with what the
-conversation's own transcript shows and then the forge's tool (`forge_lookup`),
-the replay with a table, and the suite with invented rows. `acts_of` reads each
-act behind the switch; the readers under it are the criterion alone and run
-whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
+One definition for the gate, the reach script and the suite, so what is
+stopped and what is counted cannot drift apart. Nothing here runs a program or
+opens a network connection: who opened an item comes from a forge object the
+caller passes, which the gate backs with what the conversation's own transcript
+shows and then the forge's tool (`forge_lookup`), the reach script with the
+transcript's records alone, and the suite with invented rows; `Transcript` also
+takes a `table` of openers (rule c), which no tracked caller passes. `acts_of`
+reads each act behind the switch; the readers under it are the criterion alone
+and run whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
 its `plan_doc_write` act by, and the suite fails where the two differ. The pull request
 acts are defined here alone: `reach_acts` names them as the reach script does, which reads
 them from here, and the switch words `feedback`, `prbody` and `landing` stand for the
@@ -654,7 +656,7 @@ def shell_words(tool, given, named):
     return [word for word in wanted if SHELL_WORDS[word] & performed]
 
 
-# ---- the one entry the gate calls --------------------------------------------------------------------
+# ---- every act of one call, as the suite reads it; the gate calls the readers above ----
 
 def acts_of(payload, environ, forge):
     """The pilot acts in a PreToolUse payload: none unless the switch names them."""

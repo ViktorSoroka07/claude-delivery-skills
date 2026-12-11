@@ -2,15 +2,17 @@
 signed in as, who opened an item, and which repository the working folder is.
 
 The one place a hook of this plugin leaves the machine. It runs only after a
-posting command has matched, no transcript record has settled the item and the
-act is still to be decided, and every question shares one budget of LIMIT
-seconds. An argument list is run, never a shell line, and what the command
+posting command has matched and the act is still to be decided: the poster's
+logins are asked first, before any transcript record is read, and reused while
+a kept copy is under ten minutes old, each reuse renewing it; an item's opener
+is asked only where no transcript record has settled it and no kept answer holds
+it; and every question shares one budget of LIMIT seconds. An argument list is run, never a shell line, and what the command
 names (host, repository, number) must look like a host, a repository and a
 number before it reaches that list. Anything missing, slow or unreadable makes
 `build` or `opener` answer None, which the gate reads as not decided.
 
-Answers are kept in the gate's state folder: the logins for a few minutes, an
-item's opener for good, keyed by host, repository and number.
+Answers are kept in the gate's state folder: the logins until ten minutes pass
+with no use, an item's opener for good, keyed by host, repository and number.
 """
 import hashlib
 import json
