@@ -139,6 +139,30 @@ lock it.
 - **A CI run superseded by a newer one.** A runner that cancels the earlier
   run of a branch is read at push time, a different moment.
 
+## The state command
+
+`pr-state.py REQUEST [--repo OWNER/NAME]` prints the request's whole state as
+one JSON object: the signed-in login, state, head, queue, `mergeStateStatus`,
+the head's checks by name under `pending`, `failed` and `done`, and every
+review thread with its resolution, place, comment count and last comment's id
+and author. The last comment's id is what `reply-thread.py --seen` takes. It is
+a front over this script: it loads `watch-pr.py` beside it and reads through its
+`resolve_on_github`, `request_snapshot` and `state_object`, so the request
+forms, the host refusal, the retries, the client environment and the object's
+shape are this script's, and a change to any of them is a change to both. Its
+tests are in this suite (`the_state_command*`), and `mutate.py` copies it
+beside each mutant, so the reader's mutations are killed through it. Its own
+few lines, the arguments and the exit status, have no mutation of their own.
+
+The thread listing is one GraphQL connection paged by cursor, 100 threads a
+page, and each thread asks for `comments(last: 1)` with `totalCount`, so a long
+thread costs no second read. The reply script's notes record a draft reply
+that kept the time it was begun at once submitted, which is why that script
+sorts by `publishedAt`; this one takes the connection's own last comment, so
+where the connection orders by creation the "last" comment is the last begun,
+not always the last published. A draft is visible only to its own
+author, the viewer, so the difference shows only on the viewer's own threads.
+
 ## Portability
 
 The script runs on Python 3.9, macOS's stock interpreter: no `match`, no

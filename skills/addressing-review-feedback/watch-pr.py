@@ -50,6 +50,13 @@ QUERY = (
     "contexts(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { __typename "
     "... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }"
 )
+THREADS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $after: String) { viewer { login } "
+    "repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergeStateStatus "
+    "reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { "
+    "id isResolved isOutdated path line originalLine "
+    "comments(last: 1) { totalCount nodes { fullDatabaseId author { login } } } } } } } }"
+)
 
 
 class Stop(Exception):
@@ -191,6 +198,41 @@ class Gh:
                 return state + (checks,)
             after = contexts["pageInfo"]["endCursor"]
 
+    def review_state(self, owner, name, number):
+        """(viewer, merge state, threads) with each thread a dict: id, resolved, outdated, path, line,
+        its number of comments and its last comment's id and author."""
+        threads = []
+        after = None
+        while True:
+            argv = ["graphql", "-f", "query=" + THREADS_QUERY, "-f", "owner=" + owner, "-f", "name=" + name,
+                    "-F", "number=%d" % number]
+            if after:
+                argv += ["-f", "after=" + after]
+            data = self.api(argv)
+            try:
+                if after is None:
+                    viewer = data["data"]["viewer"]["login"]
+                    merge_state = data["data"]["repository"]["pullRequest"]["mergeStateStatus"]
+                page = data["data"]["repository"]["pullRequest"]["reviewThreads"]
+                threads += [thread_of(node) for node in page["nodes"]]
+                more = page["pageInfo"]["hasNextPage"]
+                after = page["pageInfo"]["endCursor"]
+            except (KeyError, IndexError, TypeError, ValueError) as e:
+                raise unreadable("the review threads of %s/%s#%d could not be read: %s" % (
+                    owner, name, number, json.dumps(data.get("errors", data))[:300] if isinstance(data, dict)
+                    else "not an object"), fatal=True) from e
+            if not more:
+                return viewer, merge_state, threads
+
+
+def thread_of(node):
+    comments = node["comments"]
+    last = comments["nodes"][-1] if comments["nodes"] else None
+    return {"id": node["id"], "resolved": bool(node["isResolved"]), "outdated": bool(node["isOutdated"]),
+            "path": node["path"], "line": node["line"] or node["originalLine"], "comments": comments["totalCount"],
+            "last_comment": last and {"id": int(last["fullDatabaseId"]),
+                                      "author": (last["author"] or {}).get("login")}}
+
 
 def classify(node):
     if node.get("__typename") == "CheckRun":
@@ -203,10 +245,27 @@ def classify(node):
     return node.get("context", "?"), "failed" if state in FAILED_STATUSES else "done"
 
 
-def snapshot(gh, owner, name, number):
+def request_snapshot(gh, owner, name, number, threads):
+    """The request's state and checks, and with `threads` the viewer, the merge state and the review threads."""
     state, head, in_queue, checks = gh.request_state(owner, name, number)
-    comments = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}
-    return {"state": state, "head": head, "in_queue": in_queue, "checks": checks, "comments": comments}
+    snap = {"state": state, "head": head, "in_queue": in_queue, "checks": checks}
+    if threads:
+        snap["viewer"], snap["merge_state"], snap["threads"] = gh.review_state(owner, name, number)
+    return snap
+
+
+def snapshot(gh, owner, name, number):
+    snap = request_snapshot(gh, owner, name, number, False)
+    snap["comments"] = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}
+    return snap
+
+
+def state_object(owner, name, number, snap):
+    """The object pr-state.py prints, from a snapshot read with its threads."""
+    return {"repo": "%s/%s" % (owner, name), "number": number, "viewer": snap["viewer"], "state": snap["state"],
+            "head": snap["head"], "in_merge_queue": snap["in_queue"], "merge_state": snap["merge_state"],
+            "checks": {kind: [n for n, k in snap["checks"] if k == kind] for kind in ("pending", "failed", "done")},
+            "threads": snap["threads"]}
 
 
 # --- what has been seen --------------------------------------------------------
@@ -385,12 +444,18 @@ def finish(events):
     return 0
 
 
-def watch(args):
+def resolve_on_github(args):
+    """resolve_request, refusing a number with --repo while GH_HOST names another server."""
     owner, name, number = resolve_request(args)
     host = os.environ.get("GH_HOST") or "github.com"
     if args.repo and args.request.strip().isdigit() and host.lower() != "github.com":
         raise Stop("UNSUPPORTED-FORGE", "GH_HOST sends gh to %r; only github.com is covered: if the request is on "
                    "github.com, unset GH_HOST or pass its URL" % host, 2)
+    return owner, name, number
+
+
+def watch(args):
+    owner, name, number = resolve_on_github(args)
     path = state_path(args, owner, name, number)
     deadline = time.monotonic() + args.timeout
     gh = Gh(args.retry_pause, deadline)

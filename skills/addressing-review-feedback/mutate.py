@@ -4,7 +4,7 @@
     python3 mutate.py            # every mutation
     python3 mutate.py NAME ...   # the named ones
 
-Each mutation is applied to a scratch copy of the script, never to the real file: it must
+Each mutation is applied to a scratch copy of the script, beside a copy of pr-state.py that loads it, never to the real file: it must
 find its text exactly once and change the copy, and the test holding the mutation's target
 assertion must then fail on that assertion. Only that test runs per mutation; which test
 holds each assertion is read off a baseline run of the whole suite, which must be green
@@ -22,6 +22,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "watch-pr.py")
 SUITE = os.path.join(HERE, "test_watch_pr.py")
+STATE_COMMAND = os.path.join(HERE, "pr-state.py")
 
 # (name, text to find, replacement, target assertion)
 MUTATIONS = [
@@ -350,6 +351,43 @@ MUTATIONS = [
      "                code = finish(events)\n                save_state(path, st)",
      "                save_state(path, st)\n                code = finish(events)",
      "an event whose report could not be written is reported again on the restart"),
+    # The state command's reading of the review threads and the merge state.
+    ("thread-listing-stops-at-the-first-page",
+     "            if not more:\n                return viewer, merge_state, threads",
+     "            if True:\n                return viewer, merge_state, threads",
+     "a thread on the second page of the listing is read"),
+    ("thread-last-comment-is-its-first",
+     "comments(last: 1) {",
+     "comments(first: 1) {",
+     "a thread carries its resolution, place, count and last comment"),
+    ("thread-resolution-dropped",
+     '"resolved": bool(node["isResolved"])',
+     '"resolved": False',
+     "resolution is read"),
+    ("outdated-thread-line-not-recovered",
+     'node["line"] or node["originalLine"]',
+     'node["line"]',
+     "an outdated thread's line falls back to where it was written"),
+    ("deleted-author-crashes",
+     '(last["author"] or {}).get("login")',
+     'last["author"]["login"]',
+     "a last comment by a deleted account has no author"),
+    ("viewer-not-read",
+     'viewer = data["data"]["viewer"]["login"]',
+     'viewer = None',
+     "the viewer's login is read"),
+    ("merge-state-not-read",
+     'merge_state = data["data"]["repository"]["pullRequest"]["mergeStateStatus"]',
+     'merge_state = None',
+     "the merge state is read"),
+    ("checks-not-sorted-by-kind",
+     '"checks": {kind: [n for n, k in snap["checks"] if k == kind]',
+     '"checks": {kind: [n for n, k in snap["checks"]]',
+     "the checks are sorted into pending, failed and done"),
+    ("state-command-host-unchecked",
+     '    owner, name, number = resolve_request(args)\n    host = os.environ.get("GH_HOST")',
+     '    owner, name, number = resolve_request(args)\n    return owner, name, number\n    host = os.environ.get("GH_HOST")',
+     "the state command refuses a number with --repo under another host"),
     ("forbidden-read-is-fatal",
      'HTTP 40[14]|gh auth login',
      'HTTP 40[134]|gh auth login',
@@ -431,6 +469,7 @@ def main(names):
         with open(SCRIPT, "rb") as f:
             original = f.read()
         shutil.copyfile(SCRIPT, copy)
+        shutil.copyfile(STATE_COMMAND, os.path.join(scratch, "pr-state.py"))
         rc, out = run_suite(env)
         if rc != 0:
             print("baseline: red - fix the suite before mutating")

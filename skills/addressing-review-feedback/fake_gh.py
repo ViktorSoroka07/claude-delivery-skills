@@ -14,10 +14,14 @@ outrun it. A timeline entry has `set` (top-level keys replaced) and `append`
 The stand-in interprets what it is sent and never echoes: it refuses flags and
 paths `gh api` refuses, honours `per_page` up to 100 as GitHub does, pages the
 check rollup by cursor, and answers a GraphQL query only if it names every field
-the answer carries. Faults: `fail_reads` (a list; each entry fails `count` calls, with an
+the answer carries. A query naming `reviewThreads` is the thread listing: it
+reads no tick, pages the model's `threads` by the query's own `first:`, gives
+each thread the first or last N of its comments as its `comments(...)` asks, and answers the
+model's `merge_state` and `login` as the merge state and the viewer. Faults: `fail_reads` (a list; each entry fails `count` calls, with an
 optional `message`, once `after` polls have finished), `stall` (a call that passes the host
 and argument checks, `other_default_host` and `unauthenticated` sleeps `seconds` first),
-`unauthenticated`, `no_user` and `other_default_host` (the client's configuration knows another
+`unauthenticated`, `no_user`, `threads_null` (the thread listing answers a null request)
+and `other_default_host` (the client's configuration knows another
 host only, so a call with no GH_HOST goes there and fails). A GH_HOST other than github.com fails every call, and a forced colour (CLICOLOR_FORCE, or
 GH_FORCE_TTY with NO_COLOR unset) colours the JSON.
 """
@@ -31,6 +35,9 @@ import time
 QUERY_FIELDS = ("state", "headRefOid", "isInMergeQueue", "statusCheckRollup", "contexts",
                 "pageInfo", "hasNextPage", "endCursor", "__typename", "CheckRun", "StatusContext",
                 "name", "status", "conclusion", "context", "$after")
+THREAD_FIELDS = ("viewer", "login", "mergeStateStatus", "reviewThreads", "pageInfo", "hasNextPage",
+                 "endCursor", "isResolved", "isOutdated", "path", "line", "originalLine", "comments",
+                 "totalCount", "fullDatabaseId", "author", "$after")
 ROLLUP_PAGE = 100
 REST = {"pulls/%d/comments": "review_comments", "pulls/%d/reviews": "reviews",
         "issues/%d/comments": "issue_comments"}
@@ -93,14 +100,51 @@ def check_node(check):
     return {"__typename": "StatusContext", "context": check["context"], "state": check["state"]}
 
 
-def graphql(model, fields):
-    query = fields.get("query", "")
-    for needed in QUERY_FIELDS:
+def thread_node(thread, end, size):
+    comments = thread["comments"][-size:] if end == "last" else thread["comments"][:size]
+    comments = comments if size else []
+    return {"id": thread["id"], "isResolved": thread["resolved"], "isOutdated": thread.get("outdated", False),
+            "path": thread["path"], "line": thread.get("line"), "originalLine": thread.get("original_line"),
+            "comments": {"totalCount": len(thread["comments"]), "nodes": [
+                {"fullDatabaseId": str(c["id"]), "author": {"login": c["login"]} if c["login"] else None}
+                for c in comments]}}
+
+
+def threads(model, query, fields):
+    """The viewer, the merge state and one page of review threads; the page size and the number of
+    comments per thread are read from the query, as GitHub reads them."""
+    for needed in THREAD_FIELDS:
         if needed not in query:
             return fail("Field '%s' doesn't exist on the query" % needed)
+    first = re.search(r"reviewThreads\(first: (\d+)", query)
+    some = re.search(r"comments\((first|last): (\d+)\)", query)
+    if not first or not some:
+        return fail("reviewThreads and comments each need first: or last: in this stand-in")
+    if model.get("faults", {}).get("threads_null"):
+        emit({"data": {"viewer": {"login": model["login"]}, "repository": {"pullRequest": None}}})
+        return 0
+    size = min(int(first.group(1)), 100)
+    after = int(fields["after"]) if fields.get("after") else 0
+    every = model.get("threads", [])
+    page = every[after:after + size]
+    more = after + size < len(every)
+    pull = {"mergeStateStatus": model["merge_state"], "reviewThreads": {
+        "pageInfo": {"hasNextPage": more, "endCursor": str(after + size) if page else None},
+        "nodes": [thread_node(t, some.group(1), int(some.group(2))) for t in page]}}
+    emit({"data": {"viewer": {"login": model["login"]}, "repository": {"pullRequest": pull}}})
+    return 0
+
+
+def graphql(model, fields):
+    query = fields.get("query", "")
     if not same_repo(model, fields.get("owner", ""), fields.get("name", "")) or \
             fields.get("number") != str(model["number"]):
         return fail("Could not resolve to a PullRequest with the number of %s." % fields.get("number"))
+    if "reviewThreads" in query:
+        return threads(model, query, fields)
+    for needed in QUERY_FIELDS:
+        if needed not in query:
+            return fail("Field '%s' doesn't exist on the query" % needed)
     after = int(fields["after"]) if fields.get("after") else 0
     if not fields.get("after"):
         tick(model)

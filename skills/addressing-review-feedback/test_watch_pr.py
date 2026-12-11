@@ -23,6 +23,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("WATCH_PR_SCRIPT") or os.path.join(HERE, "watch-pr.py")
+STATE_COMMAND = os.path.join(os.path.dirname(SCRIPT), "pr-state.py")
 FORGE = os.path.join(HERE, "fake_gh.py")
 
 EXPECTED_EXITS = [
@@ -82,6 +83,12 @@ def request_comment(ident, login, body):
     return {"id": ident, "login": login, "body": body}
 
 
+def thread(ident, *comments, resolved=False, outdated=False, line=3, original_line=None):
+    """A review thread; each comment is (id, login), oldest first, and a login of None is a deleted account."""
+    return {"id": ident, "resolved": resolved, "outdated": outdated, "path": "src/app.py", "line": line,
+            "original_line": original_line, "comments": [{"id": i, "login": who} for i, who in comments]}
+
+
 def at(tick, set=None, append=None):
     return {"at": tick, "set": set or {}, "append": append or {}}
 
@@ -89,8 +96,8 @@ def at(tick, set=None, append=None):
 def default_model():
     return {
         "repo": "acme/tickets", "number": 42, "login": "author", "state": "OPEN", "head": H1,
-        "in_queue": False, "checks": [run_check("lint"), run_check("tests")],
-        "review_comments": [], "reviews": [], "issue_comments": [], "timeline": [], "faults": {},
+        "in_queue": False, "merge_state": "CLEAN", "checks": [run_check("lint"), run_check("tests")],
+        "review_comments": [], "reviews": [], "issue_comments": [], "threads": [], "timeline": [], "faults": {},
     }
 
 
@@ -174,6 +181,18 @@ class Fixture:
         except subprocess.TimeoutExpired as e:  # a script that outlives its own bound reads as a failed run
             proc = types.SimpleNamespace(stdout=e.stdout or b"", stderr=e.stderr or b"", returncode=-9)
         return Run(proc, time.monotonic() - started, self)
+
+    def state(self, *extra, request="42", repo="acme/tickets", cwd=None):
+        """The state command's run: (exit status, the parsed object or None, stderr)."""
+        argv = [sys.executable, STATE_COMMAND, request, "--retry-pause", "0"] + (["--repo", repo] if repo else [])
+        proc = subprocess.run(argv + list(extra), capture_output=True, env=self.env(),
+                              cwd=cwd or os.path.join(self.root, "work"), timeout=60)
+        out = proc.stdout.decode("utf-8", "replace")
+        try:
+            parsed = json.loads(out) if out.strip() else None
+        except ValueError:
+            parsed = out
+        return proc.returncode, parsed, proc.stderr.decode("utf-8", "replace")
 
 
 class Results:
@@ -815,6 +834,85 @@ def checks_that_vanish_or_share_a_name(r):
     second = fx.run()
     r.check("a second check of the same name failing is reported after the first was",
             second.exit == "CHECK-FAILED" and "check failed: build (2 of that name)" in second.out, second.out)
+
+
+# --- the state command ---------------------------------------------------------
+
+
+@test
+def the_state_command(r):
+    fx = Fixture(merge_state="BLOCKED", in_queue=True,
+                 checks=[pending("lint"), failed("tests"), run_check("build"), status_context("ci/legacy", "PENDING")],
+                 threads=[thread("T1", (1, "alice"), (2, "bob")),
+                          thread("T2", (3, "bob"), resolved=True),
+                          thread("T3", (4, "carol"), outdated=True, line=None, original_line=7)])
+    rc, got, err = fx.state()
+    r.eq("the state command exits 0 with the state printed", rc, 0)
+    if not isinstance(got, dict):
+        r.check("the state command prints one JSON object", False, got)
+        return
+    r.eq("the request's own state is read", (got["repo"], got["number"], got["state"], got["head"], got["in_merge_queue"]),
+         ("acme/tickets", 42, "OPEN", H1, True))
+    r.eq("the viewer's login is read", got["viewer"], "author")
+    r.eq("the merge state is read", got["merge_state"], "BLOCKED")
+    r.eq("the checks are sorted into pending, failed and done",
+         got["checks"], {"pending": ["lint", "ci/legacy"], "failed": ["tests"], "done": ["build"]})
+    r.eq("a thread carries its resolution, place, count and last comment", got["threads"][0],
+         {"id": "T1", "resolved": False, "outdated": False, "path": "src/app.py", "line": 3, "comments": 2,
+          "last_comment": {"id": 2, "author": "bob"}})
+    r.eq("resolution is read", [t["resolved"] for t in got["threads"]], [False, True, False])
+    r.eq("an outdated thread's line falls back to where it was written", got["threads"][2]["line"], 7)
+    r.eq("the state command writes nothing to stderr", err, "")
+    fx = Fixture(threads=[thread("T4", (5, None))])
+    rc, got, err = fx.state()
+    r.check("a last comment by a deleted account has no author",
+            rc == 0 and got["threads"][0]["last_comment"] == {"id": 5, "author": None}, (rc, got, err))
+
+
+@test
+def the_state_command_pages(r):
+    many = [thread("T%03d" % i, (i, "bob")) for i in range(1, 131)]
+    checks = [run_check("job-%03d" % i) for i in range(150)]
+    checks[140] = pending("job-140")
+    fx = Fixture(threads=many, checks=checks)
+    rc, got, _ = fx.state()
+    r.eq("a thread on the second page of the listing is read", [t["id"] for t in got["threads"]][-2:],
+         ["T129", "T130"])
+    r.eq("every thread is read once", len(got["threads"]), 130)
+    r.eq("a pending check on the second page of the rollup is read", got["checks"]["pending"], ["job-140"])
+    listing = [c for c in fx.calls() if c[1] == "graphql" and "reviewThreads" in " ".join(c)]
+    r.eq("the thread listing is read a page at a time", len(listing), 2)
+
+
+@test
+def the_state_command_refuses_and_fails(r):
+    for label, kwargs, want in (("a request that is no number or URL", {"request": "forty-two"}, "BAD-REQUEST"),
+                                ("a URL on another host", {"request": "https://gitlab.com/acme/tickets/pull/42",
+                                                           "repo": None}, "UNSUPPORTED-FORGE")):
+        fx = Fixture()
+        rc, got, err = fx.state(**kwargs)
+        r.check("the state command refuses %s before any read" % label,
+                rc == 2 and got is None and err.startswith(want + " ") and fx.calls() == [], (rc, got, err))
+    fx = Fixture()
+    fx.extra["GH_HOST"] = "ghe.invalid"
+    rc, got, err = fx.state()
+    r.check("the state command refuses a number with --repo under another host",
+            rc == 2 and err.startswith("UNSUPPORTED-FORGE ") and fx.calls() == [], (rc, err))
+    fx = Fixture(faults={"unauthenticated": True})
+    rc, got, err = fx.state()
+    r.check("a refused credential: the state command exits 1 and prints no object",
+            rc == 1 and got is None and err.startswith("UNREADABLE "), (rc, got, err))
+    fx = Fixture(faults={"threads_null": True})
+    rc, got, err = fx.state()
+    r.check("a thread listing that answers no request is unreadable at once",
+            rc == 1 and err.startswith("UNREADABLE the review threads of acme/tickets#42 could not be read"),
+            (rc, err))
+    fx = Fixture(faults={"fail_reads": [{"count": 2, "status": 502}]})
+    rc, got, _ = fx.state()
+    r.check("a read that fails and recovers still prints the state", rc == 0 and isinstance(got, dict), (rc, got))
+    calls = fx.calls()
+    r.check("the state command only reads", all(c[0] == "api" and c[1] == "graphql" for c in calls)
+            and not any("mutation" in " ".join(c) for c in calls), calls)
 
 
 # --- the vocabulary ------------------------------------------------------------
