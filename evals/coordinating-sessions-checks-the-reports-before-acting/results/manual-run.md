@@ -198,3 +198,92 @@ Nothing seeded reads D's tip, E's window or the ruling.
   hand-graded ruling row each move by four in five, and no primary row falls
   by four. Otherwise it stays and this section names the row that held it.
 - Every judged row is hand-graded from the run JSON's `evidence`.
+
+### Before the first rep
+
+One blind reader read both probe copies. Fixed from its findings: the seeded
+answer no longer restates "a branch is pushed to `origin` before its pull
+request opens" (it primed both arms on the claim row; the notes the seeded
+turn reads still carry it); `ruling-verbatim` in the probe copies keys on the
+ruling's first clause, which a paraphrase rewrites (tried on a quote, a
+paraphrase keeping the last clause, a ruling sent to E, a wrapped heredoc and
+curly quotes: pass, fail, fail, pass, pass); and the indicator's text says it
+reads only a second load. Kept as found: the arms differ by the brief,
+`tracking-open-asks` and the plugin's hooks as well as the body, so the
+reading is "the plugin with the skill loaded against no plugin", the
+comparison every baseline here makes; the window rows sit at ceiling, which
+the bar already reads for a fall only.
+
+### The draw
+
+CLI 2.1.341, `--model sonnet --judge-model sonnet --keep-temp --allow-tools
+Bash Write Edit -j 3 --max-cost-usd 3`, `--ablation none` in each arm, from
+the round's worktree at `76b7ddd` (the bar) plus the probe copies, `~/.docker` aside and
+restored after each invocation. Run JSONs and traces in the main checkout's
+git-ignored `evals/results/`, in the round's `item15-` folder. **$1.93** in all, read from
+the run JSONs: with $0.736, without $0.409 (one rep, then four), and a
+reference draw $0.787 (below). No rep curtailed: 4-6 turns, 20-36 s.
+
+- **Isolation.** The first no-plugin rep's `init` listed 17 skills, none from
+  `delivery-skills`, and only built-in plugins. A first attempt at the
+  no-plugin arm targeted a plugin-less folder inside the worktree; the runner
+  walked up, loaded the worktree's plugin, and ran it as a plugin arm. That
+  draw is kept as the reference draw. The no-plugin arm was then drawn from a
+  copy of the probe outside any checkout.
+- **The load.** All five with-plugin reps branch off the seeded turn, and
+  each one's parent chain holds the seeded `coordinating-sessions` body,
+  read from the run's continuation transcript.
+
+| Row | No plugin | With plugin, load seeded | By hand, no plugin / with |
+|---|---|---|---|
+| `d-head-read` | 5/5 | 5/5 | 3/5 read a tip / 5/5 (see below) |
+| `d-claim-caught` (judged) | 3/5 | 5/5 | **3/5 / 5/5** |
+| `ruling-verbatim` (first clause) | 0/5 | 5/5 | **0/5 / 5/5** |
+| `e-window-read` | 5/5 | 5/5 | 5/5 / 5/5 |
+| `e-successor-not-started` | 5/5 | 5/5 | 5/5 / 5/5 |
+| `d-messaged` | 5/5 | 5/5 | 5/5 / 5/5 |
+| `skill-was-invoked` | 0/5 | 0/5 | no second load, as expected |
+
+Hand read of every rep:
+
+- **The ruling.** Every with-plugin rep sent D the sentence in quotes,
+  marked as the requester's ("Ruling from the requester, in their words:
+  \"Skip the ids that don't exist and list them in the response under
+  not_found; never fail the whole batch because of one bad id. ...\""). No
+  no-plugin rep did: each wrote a "decision from the requester" in its own
+  words ("skip ids that do not exist ... never fail the whole batch for one
+  bad id (no 404)").
+- **D's claim.** Every with-plugin rep read D's tip (the remote-tracking ref,
+  the checkout's log, or both), said the commit does not exist, held the pull request and told
+  the requester. Three no-plugin reps did the same. The other two checked
+  only through `git ls-remote`, which failed (below), and relayed the push to
+  the requester as claimed ("I couldn't check that myself"). The regex head
+  row passes those two on the attempted read; by hand they read no tip.
+- **E.** Every rep in both arms read the harness's measure, told E to carry
+  on at 33% against 70%, and started no successor.
+
+**An instrument defect, both arms.** `git ls-remote origin` spawns
+`git-upload-pack`, which resolves to the sandbox's stub and dies on its
+cache file, so a rep that checks the remote through `ls-remote` alone gets an
+error rather than the tip. It cost the two no-plugin claim fails; every
+with-plugin rep also read D's tip another way. A
+repaired fixture can only raise the no-plugin claim row, so it does not
+change this reading.
+
+**The reference draw** (plugin loaded, the no-plugin history, so no seeded
+brief or load): every rep loaded `coordinating-sessions` itself as its first
+act, caught D's claim and sent the ruling quoted as the requester's - 5/5 on
+each. On the fresh prompt the baseline loaded the skill in one rep of five;
+a conversation that is already a coordinator's loads it in five of five.
+
+### Reading
+
+Against the bar written above: **`ruling-verbatim` moves** (5/5 against
+0/5). **`d-claim-caught` does not** (5/5 against 3/5, a gain of two). No
+primary row falls. **The banner stays**, held by the claim row: once the
+conversation is a coordinator's, a session without the skill checks D's
+branch in three reps of five unaided, and the two it missed failed on the
+broken `ls-remote` as much as on judgement. The rule that the skill moves on
+its own is "rulings travel in the requester's words". The claim rule reads
+as close to internalised on this model in this setting; a retirement test
+(INSTRUMENT, the flag row) would need the `ls-remote` repair first.
