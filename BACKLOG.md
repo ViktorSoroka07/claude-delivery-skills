@@ -23,7 +23,10 @@ change"), and a baseline that already passes means decline, not land.
 session goes as one line to the inbox,
 `~/.local/state/delivery-skills/lesson-inbox.md`, with no search and no commit.
 The weekly review reads the inbox, the maintainer picks from what recurred, and
-the steps below are run for a picked lesson, by the review's session.
+the steps below are run for a picked lesson, by the review's session. The
+other writer is a session that lands a loan: it writes the entry that loan
+owes and places it as the ordering paragraph below says (CONTRIBUTING, "A
+change landed as a loan").
 
 **Before the search, read what the session had loaded.** An entry is aimed
 at a skill, and a sentence in a skill reaches only a session that loads it.
