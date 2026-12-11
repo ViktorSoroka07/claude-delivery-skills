@@ -169,15 +169,18 @@ work takes judgement, the route is a wording in the skill the entry names.
 The entry says which after its arrow, the check first where it has one (`→ a
 check at dispatch; delegating-to-subagents holds the rule`), and an entry
 whose trace covers only part of it is split there, the checked half and the
-judged half each its own line. A check costs no round and acts at the moment
-whatever state the session is in; a wording is bought with a round, and a
-failure that happens deep in a long session often does not happen in the
-fresh sessions a round draws, so the baseline passes unaided and the round
-ends in a decline. A check is the route only where its trace is exact: one
-that speaks falsely costs every session that meets it, so it lands on a
-replay of kept sessions with its firings read by hand, an attempt to break it
-by a reader who did not write it, and a live run - and where the trace cannot
-be made exact the entry stays a wording.
+judged half each its own line. A check costs no round on the act it checks
+(only a message it prints takes the wording test) and acts at the moment
+whatever state the session is in; a wording, where it is tested before it
+lands, is tested with a round, and a failure that happens deep in a long
+session often does not happen in the fresh sessions a round draws, so the
+baseline passes unaided and the round ends in a decline - which is why most
+wordings land as loans read from real use. A check is the route only where
+its trace is exact: one that speaks falsely costs every session that meets
+it, so one that blocks or rewrites a command is put to an attempt to break it
+by a reader who did not write it before it lands, and every check's firings
+are read by hand on kept transcripts after it lands - and where the trace
+cannot be made exact the entry stays a wording.
 
 **The order within a tier is the order a round takes entries up**, so where a
 line is placed decides when it runs, and a line appended at the end runs last
