@@ -546,8 +546,8 @@ instructions alone cannot:
     bracketed command to run again, since the documentation says a rewrite has no effect on
     one. A pattern held in a variable, already holding a bracket, or written in quoted
     text, a heredoc, a comment or a nested `sh -c` is left alone. A background shell
-    holding a loop that sleeps, with no `timeout` wrapper, no counter it compares and no
-    limit on the clock, is told once per conversation that it has no deadline, with a
+    holding a loop that sleeps, with no `timeout` command, no counter it advances and compares and no
+    clock in its condition, is told once per conversation that no deadline was found, with a
     counter to put in its condition, since `timeout` is missing on stock macOS. Any other
     background shell with no time bound is told once per conversation to bound it and look at its
     output when it is due, in half the conversations (those whose id hashes even; the rest are a

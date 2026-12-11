@@ -21,12 +21,17 @@ a line saying it was fixed. A pattern held in a variable or already holding a
 bracket is left, since the first is not read here and the second is already
 what the rewrite makes.
 
-Check B tells a conversation once that a background loop which sleeps has no
-deadline: no timeout wrapper, no counter the loop compares, no limit on the
-clock. A Monitor is never told, since one with no timeout_ms ends at the tool's
-default and a persistent one is meant to run for the session. It never blocks;
-the line gives a counter in the condition, since `timeout` is missing on stock
-macOS.
+Check B tells a conversation once that a background loop which sleeps shows no
+deadline the hook can read: no `timeout` or `gtimeout` command, by its bare name,
+anywhere in the call; no counter the loop's body advances and its condition or
+body compares; no clock in the loop's condition written as `$SECONDS`,
+`$EPOCHSECONDS` or `date`. A clock limit the body tests before a `break` is not
+read, nor is a bare `SECONDS` inside `(( ))`, so such a loop is told too, as is
+a `while read` loop that sleeps between items; a `timeout` on any one command of
+the call, a probe inside the loop included, silences the check. A Monitor is never told, since one with no timeout_ms ends
+at the tool's default and a persistent one is meant to run for the session. It
+never blocks; the line gives a counter in the condition, since `timeout` is
+missing on stock macOS.
 
 Check B also tells a conversation once, in the same marker, when any other
 background Bash command carries no time bound: no timeout or gtimeout prefix,
@@ -91,9 +96,10 @@ DENY = (
     "brackets. Run it again as: %s"
 )
 ADVISE = (
-    "delivery-skills wait loop: this background loop has no deadline, so if what it waits for never "
-    "happens it runs until the session ends, and the notice that finally ends it re-reads your whole "
-    "context. Count in its condition, which works where `timeout` is missing: "
+    "delivery-skills wait loop: no deadline was found for this background loop - no `timeout`, no "
+    "counter it advances and compares, no clock in its condition - so unless something else ends it, "
+    "it runs until the session ends if what it waits for never happens, and the notice that finally "
+    "ends it re-reads your whole context. Count in its condition, which works where `timeout` is missing: "
     "`n=0; until <check> || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done` ends after ten minutes."
 )
 BOUND_FLAG = re.compile(r"(?<![\w-])--?(?:timeout|max-time|time-limit|deadline|wait-timeout)(?![\w-])")
