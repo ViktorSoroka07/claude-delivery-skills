@@ -419,13 +419,17 @@ instructions alone cannot:
     redirect, copy, move, `tee` or in-place edit names the path in full, so a form it
     does not parse passes - an act inside `sh -c` or an interpreter's own code, or a
     write by a path relative to the working directory, among them.
-    `DELIVERY_SKILLS_PILOT_ACTS=comment` adds one more act to it, a `gh` comment, review or
-    new issue on an item someone else opened, stopped until `verifying-before-sending` is
+    `DELIVERY_SKILLS_PILOT_ACTS=comment` adds one more act to it, a `gh` comment or review on
+    an item someone else opened, or a new issue in a repository that is neither the working
+    one nor one under the poster's own login, stopped until `verifying-before-sending` is
     loaded, `plan` adds a write to a plan, spec or findings document, stopped until
     `writing-plan-docs` is loaded, `feedback` adds a shell read of a pull request's review
     comments or threads, stopped until `addressing-review-feedback` is loaded, `prbody` adds a
     `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded,
-    and `landing` adds a merge, other than one that only arms auto-merge, or a branch deletion, stopped until
+    and `landing` adds a `gh pr merge` or `az repos pr` completion, other than one that only arms
+    or disarms auto-merge, a `git merge` that is not left unfinished and names no trunk (`main`,
+    `master`, `develop`, `dev`, `trunk`), no ref under `origin/` or `upstream/`, no upstream and
+    no `HEAD`, `FETCH_HEAD` or `ORIG_HEAD`, or a `git branch -d` or `-D`, stopped until
     `landing-merged-work` is loaded; it is off unless the variable is set, and it switches on a pilot that is not yet judged.
   - **Unwritable report** — stops a subagent dispatch whose brief tells the agent to
     write a file the agent will not be able to write, and says to ask for the report
