@@ -68,10 +68,10 @@ ACTS = {
     "pr": ("writing-pr-descriptions", "this pull request"),
     "memory": ("maintaining-project-memory", "this memory write"),
     "dispatch": ("delegating-to-subagents", "this subagent dispatch"),
-    "comment": ("verifying-before-sending", "this comment on an item someone else opened"),
-    "plan": ("writing-plan-docs", "this plan, spec or findings document"),
-    "feedback": ("addressing-review-feedback", "this read of a pull request's review threads"),
-    "prbody": ("writing-pr-descriptions", "this edit of a pull request's description"),
+    "comment": ("verifying-before-sending", "this comment, review or new issue on an item or repository that is someone else's"),
+    "plan": ("writing-plan-docs", "this plan, spec, findings or analysis document"),
+    "feedback": ("addressing-review-feedback", "this read of a pull request's comments, reviews or review threads"),
+    "prbody": ("writing-pr-descriptions", "this edit of a pull request's title or description"),
     "landing": ("landing-merged-work", "this merge or branch clean-up"),
 }
 
@@ -384,19 +384,25 @@ def main():
                "loaded it. Call the Skill tool with `delivery-skills:%s`, follow it, then run the "
                "act again - rewritten where the skill changes it." % (what, skill, skill))
     else:
-        what = "this command"
-        owners = " and ".join("`delivery-skills:%s` owns %s" % ACTS[a] for a in stops)
+        written = payload.get("tool_name") in ("Write", "Edit")
+        what, again = ("this write", "make the write again") if written else ("this command", "run the command again")
+        grouped = {}
+        for a in stops:
+            grouped.setdefault(ACTS[a][0], []).append(ACTS[a][1])
+        owners = " and ".join("`delivery-skills:%s` owns %s" % (s, " and ".join(w)) for s, w in grouped.items())
         resent = [ACTS[a][1] for a in stops if a in siblings]
-        why = "this command%s, because %s, and this conversation has loaded none of them" % (
-            "" if resent else " once", owners)
+        many = len(grouped) > 1
+        why = "%s%s, because %s, and this conversation has %s" % (
+            what, "" if resent else " once", owners, "loaded none of them" if many else "not loaded it")
         if resent:
             why += ("; %s %s sent in the same message as a call already stopped, so %s written "
                     "before the skill was read" % (" and ".join(resent),
                                                    "were" if len(resent) > 1 else "was",
                                                    "they were" if len(resent) > 1 else "it was"))
-        why += (". Call the Skill tool with each, follow them, then run the command again - "
-                "rewritten where the skills change it.")
-    skills = " and ".join("`%s`" % ACTS[a][0] for a in stops)
+        why += (". Call the Skill tool with %s, follow %s, then %s - rewritten where the skill%s change%s it."
+                % ("each" if many else "it", "them" if many else "it", again,
+                   "s" if many else "", "" if many else "s"))
+    skills = " and ".join("`%s`" % skill for skill in dict.fromkeys(ACTS[a][0] for a in stops))
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused %s so the session can load %s first and run it again. "

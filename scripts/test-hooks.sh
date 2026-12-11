@@ -4271,11 +4271,11 @@ out=$(gate_payload Bash g1b '' "$WORK/t-commit.jsonl" 'gh pr create --title t --
 lacks "skill gate leaves a loaded skill out of the list" "$(reason_of "$out")" "a commit ("
 contains "skill gate lists the acts whose skills are not loaded" "$(reason_of "$out")" "a memory write ("
 out=$(gate_payload Agent g1c '' "$WORK/t-none.jsonl" 'review the diff' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS="plan prbody")
-contains "skill gate lists a pilot act the switch names" "$(reason_of "$out")" "a plan, spec or findings document (\`delivery-skills:writing-plan-docs\`)"
-contains "skill gate lists two acts of one skill as one entry" "$(reason_of "$out")" "a pull request or an edit of a pull request's description (\`delivery-skills:writing-pr-descriptions\`)"
+contains "skill gate lists a pilot act the switch names" "$(reason_of "$out")" "a plan, spec, findings or analysis document (\`delivery-skills:writing-plan-docs\`)"
+contains "skill gate lists two acts of one skill as one entry" "$(reason_of "$out")" "a pull request or an edit of a pull request's title or description (\`delivery-skills:writing-pr-descriptions\`)"
 lacks "skill gate lists only the pilot acts the switch names" "$(reason_of "$out")" "landing-merged-work"
 out=$(gate_payload Bash g1d '' "$WORK/t-none.jsonl" 'git commit -m x && gh pr create --title t --body b' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=prbody)
-lacks "skill gate leaves out an act whose skill the stop already names" "$(reason_of "$out")" "an edit of a pull request's description ("
+lacks "skill gate leaves out an act whose skill the stop already names" "$(reason_of "$out")" "an edit of a pull request's title or description ("
 contains "skill gate's list says it is for the acts the session makes itself" "$(reason_of "$out")" "Load now, beside what this stop names, those that own an act you will make yourself in this conversation"
 
 out=$(gate Bash g2 '' "$WORK/t-commit.jsonl" 'git commit -m x')
@@ -5391,7 +5391,7 @@ EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   out=$(gate_payload Bash "pa5-$setting" '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments" toolu_pa5 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a read of a pull request's review threads is not stopped" "$out"
   out=$(gate_payload Bash "pa6-$setting" '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x" toolu_pa6 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
-  empty "pilot switch $setting: an edit of a pull request's description is not stopped" "$out"
+  empty "pilot switch $setting: an edit of a pull request's title or description is not stopped" "$out"
   out=$(gate_payload Bash "pa7-$setting" '' "$WORK/t-none.jsonl" "gh pr merge 5 --squash && git branch -D old" toolu_pa7 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a merge and a branch clean-up are not stopped" "$out"
   after=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
@@ -5407,8 +5407,8 @@ out=$(gate_plan Write pp1 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp1)
 pp1=$out
 contains "pilot plan: a write to a plan document is stopped" "$out" "$DENY"
 contains "pilot plan: the stop names writing-plan-docs" "$out" "delivery-skills:writing-plan-docs"
-contains "pilot plan: the stop says what it stops" "$out" "this plan, spec or findings document"
-contains "pilot plan: the person watching is told it is a pause" "$out" "delivery-skills paused this plan, spec or findings document so the session can load \`writing-plan-docs\` first"
+contains "pilot plan: the stop says what it stops" "$out" "this plan, spec, findings or analysis document"
+contains "pilot plan: the person watching is told it is a pause" "$out" "delivery-skills paused this plan, spec, findings or analysis document so the session can load \`writing-plan-docs\` first"
 check "pilot plan: the stop is recorded under the plan act" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pp1-main-plan" ] && echo yes)"
 { call_line msg_pp1 toolu_pp1; stop_result toolu_pp1 "$(reason_of "$pp1")"; request_line; } > "$WORK/t-pp1.jsonl"
 out=$(gate_plan Write pp1 '' "$WORK/t-pp1.jsonl" "$PA_PLAN" toolu_pp1b)
@@ -5427,7 +5427,18 @@ empty "pilot plan: a write to a file that is no plan passes" "$out"
 out=$(gate_payload Write pp6 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp6 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check)
 empty "pilot plan: a switch that does not name the plan act stops nothing" "$out"
 out=$(gate_payload Bash pp7 '' "$WORK/t-none.jsonl" "git commit -m x && echo y > $PA_PLAN" toolu_pp7 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan)
-contains "pilot plan: a command holding a commit and a plan write names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:writing-plan-docs\` owns this plan, spec or findings document"
+contains "pilot plan: a command holding a commit and a plan write names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:writing-plan-docs\` owns this plan, spec, findings or analysis document"
+# A write that is two acts at once is a write to the session, not a command: it is called so, and told to be made again.
+out=$(gate_payload Write pp8 '' "$WORK/t-none.jsonl" "$CFG/projects/-w/memory/plan.md" toolu_pp8 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan CLAUDE_CONFIG_DIR="$CFG")
+contains "pilot plan: a write that is a memory write and a plan names both skills" "$out" "\`delivery-skills:maintaining-project-memory\` owns this memory write and \`delivery-skills:writing-plan-docs\` owns this plan, spec, findings or analysis document"
+contains "pilot plan: a write stopped for two acts is called a write" "$out" "delivery-skills stops this write once"
+contains "pilot plan: a write stopped for two acts is told to make the write again" "$out" "then make the write again"
+lacks "pilot plan: a write stopped for two acts is not called a command" "$out" "this command"
+lacks "pilot plan: a write stopped for two acts is not told to run a command again" "$out" "run the command again"
+# Two acts of one skill name it once: the stop does not say that skill owns each, nor that none of them is loaded.
+out=$(gate_payload Bash pp9 '' "$WORK/t-none.jsonl" "gh pr create --title x --body y && gh pr edit 5 --body z" toolu_pp9 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody)
+contains "pilot prbody: a pull request and its description edit name their one skill once" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this pull request and this edit of a pull request's title or description, and this conversation has not loaded it. Call the Skill tool with it, follow it, then run the command again"
+lacks "pilot prbody: one skill is not named twice in the stop" "$out" "\`writing-pr-descriptions\` and \`writing-pr-descriptions\`"
 
 # The pull request acts through the gate: each is stopped once, with the skill that owns it named, and passes once
 # that skill is loaded, on its retry, and where the switch does not name it.
@@ -5451,13 +5462,13 @@ pilot_shell_gate() { # $1 = switch word, $2 = its skill, $3 = what it stops, $4 
   out=$(gate_payload Bash "ps-$ps_word-4" '' "$WORK/t-none.jsonl" "$ps_do" "toolu_ps_${ps_word}_e" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check,plan)
   empty "pilot $ps_word: a switch that does not name the act stops nothing" "$out"
 }
-pilot_shell_gate feedback addressing-review-feedback "this read of a pull request's review threads" "gh api repos/o/r/pulls/5/comments" "gh pr view 5"
-pilot_shell_gate prbody writing-pr-descriptions "this edit of a pull request's description" "gh pr edit 5 --body x" "gh pr edit 5 --add-label x"
+pilot_shell_gate feedback addressing-review-feedback "this read of a pull request's comments, reviews or review threads" "gh api repos/o/r/pulls/5/comments" "gh pr view 5"
+pilot_shell_gate prbody writing-pr-descriptions "this edit of a pull request's title or description" "gh pr edit 5 --body x" "gh pr edit 5 --add-label x"
 pilot_shell_gate landing landing-merged-work "this merge or branch clean-up" "git merge feature && git branch -d feature" "git merge origin/main"
 out=$(gate_payload Bash ps-other '' "$WORK/t-none.jsonl" "git merge feature" toolu_ps_other | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback,prbody)
 empty "pilot landing: a switch naming the other pull request acts does not stop a merge" "$out"
 out=$(gate_payload Bash ps-two '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x && gh pr merge 5" toolu_ps_two | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody,landing)
-contains "pilot landing: a command holding a description edit and a merge names both skills" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this edit of a pull request's description and \`delivery-skills:landing-merged-work\` owns this merge or branch clean-up"
+contains "pilot landing: a command holding a description edit and a merge names both skills" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this edit of a pull request's title or description and \`delivery-skills:landing-merged-work\` owns this merge or branch clean-up"
 
 # The stop and lookup rows start the extensionless shell shim as the forge's tool, which native Windows Python
 # cannot run; the detector and switch-off rows above stay on every OS.
@@ -5495,9 +5506,9 @@ out=$(gate_on Bash pb1 '' "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb1)
 pb1=$out
 contains "pilot stop: a comment on an item a colleague opened is stopped" "$out" "$DENY"
 contains "pilot stop: the comment's stop names verifying-before-sending" "$out" "delivery-skills:verifying-before-sending"
-contains "pilot stop: the comment's stop says what it stops" "$out" "this comment on an item someone else opened"
-contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this comment on an item someone else opened so the session can load \`verifying-before-sending\` first"
-contains "pilot stop: the reason is the gate's own sentence" "$out" "Not an error: delivery-skills stops this comment on an item someone else opened once, because \`delivery-skills:verifying-before-sending\` owns it and this conversation has not loaded it."
+contains "pilot stop: the comment's stop says what it stops" "$out" "this comment, review or new issue on an item or repository that is someone else's"
+contains "pilot stop: the person watching is told it is a pause" "$out" "delivery-skills paused this comment, review or new issue on an item or repository that is someone else's so the session can load \`verifying-before-sending\` first"
+contains "pilot stop: the reason is the gate's own sentence" "$out" "Not an error: delivery-skills stops this comment, review or new issue on an item or repository that is someone else's once, because \`delivery-skills:verifying-before-sending\` owns it and this conversation has not loaded it."
 { cat "$WORK/t-pa-theirs.jsonl"; call_line msg_pb1 toolu_pb1; stop_result toolu_pb1 "$(reason_of "$pb1")"; request_line; } > "$WORK/t-pb1.jsonl"
 out=$(gate_on Bash pb1 '' "$WORK/t-pb1.jsonl" "$PA_COMMENT" toolu_pb1b)
 empty "pilot stop: the comment's retry passes" "$out"
@@ -5535,7 +5546,7 @@ out=$(gate_on Bash pb12 a1 "$WORK/t-pa-theirs.jsonl" "$PA_COMMENT" toolu_pb12b)
 contains "pilot stop: a subagent's comment is stopped on its own" "$out" "verifying-before-sending"
 check "pilot stop: a subagent's flag is its own" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pb12-a1-comment" ] && [ ! -f "$GSTATE/delivery-skills-gate/pb12-main-comment" ] && echo yes)"
 out=$(gate_on Bash pb13 '' "$WORK/t-pa-theirs.jsonl" "git commit -m x && $PA_COMMENT" toolu_pb13)
-contains "pilot stop: a command holding a commit and a comment names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:verifying-before-sending\` owns this comment on an item someone else opened"
+contains "pilot stop: a command holding a commit and a comment names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:verifying-before-sending\` owns this comment, review or new issue on an item or repository that is someone else's"
 { cat "$WORK/t-pa-theirs.jsonl"; } > "$WORK/t-pb14.jsonl"
 for call in a b c; do
   out=$(gate_on Bash pb14 '' "$WORK/t-pb14.jsonl" "$PA_COMMENT" "toolu_pb14$call")
