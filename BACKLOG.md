@@ -16,8 +16,8 @@ An entry leaves the queue in the commit that promotes it (re-derived per
 CONTRIBUTING, never pasted), parks it or declines it; a parked or declined one
 keeps its line in the file it moves to, so the same lesson is not queued twice,
 while a promoted one keeps none and lives in its skill. A review-pr or
-agent-contract change runs the wording test first, and a baseline that
-already passes means decline, not land.
+agent-contract change is tested first (CONTRIBUTING, "Testing a wording
+change"), and a baseline that already passes means decline, not land.
 
 **A session does not write a lesson into this file at its close.** A lesson met in a
 session goes as one line to the inbox,

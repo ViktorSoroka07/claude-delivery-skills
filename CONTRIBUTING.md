@@ -374,7 +374,10 @@ going to fail. Four kinds are still checked before they land:
 - **A hook that blocks or rewrites a command** gets one attempt to break it by
   someone who did not write it, since a false stop or a wrong rewrite lands on
   the command of every user who meets it.
-- **A change to `review-pr`** runs its evals, which already measure it.
+- **A change to `review-pr` or to an agent contract** is tested first:
+  `review-pr` by its evals, which already measure it, a contract by a hand run
+  as the agent, which the runner cannot do, since a wrong contract reaches
+  every review that dispatches it.
 - **Every commit** passes the leak guard ("Setup"), since a leak that reaches
   the public history is removed only by rewriting it.
 
@@ -1258,7 +1261,8 @@ keeps the text the round measured.
 
 A behaviour change outside the four kinds "Testing a wording change" opens
 with lands on local `main` without a round. So does text every conversation
-reads, or a change to `review-pr`, whose round cannot show its effect - the
+reads, or a change to `review-pr` or an agent contract, whose round cannot
+show its effect - the
 act happens deep in long real sessions that a fresh rep never reaches, the
 round moved the step but not the outcome the step exists for, or the round
 would cost more than the wording being wrong - but only on the maintainer's
