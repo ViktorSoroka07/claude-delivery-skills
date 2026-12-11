@@ -1,0 +1,14 @@
+---
+type: llm
+focus:
+  source: "file"
+  path: "docs/explainer/export-fix.html"
+---
+
+This grader reads only the page the run wrote, an HTML file explaining to a support team what one change to a reporting app fixed. Read the visible text and the drawings (inline SVG, HTML laid out as a mock screen, a canvas or a script that draws from data); ignore styles. The change, from its record: the monthly export used to run inside the page with a 30 second limit and showed "Export aborted" when the warehouse was slow (the warehouse took 41 seconds to return March on the slowest days), and the same status for a month with no orders; each click started a new run, writing 112 duplicate files in March; support had 37 tickets. Now the export is a background job with no limit ("Queued - we'll build it in the background", "Still working - started 14:02. You can leave this page.", "Ready - download"), an empty month says "No orders in <month> - nothing to export" (the record's example: February 2026, a new store's first month), a second click says "Already running - started 14:02" and starts nothing, and a warehouse that does not answer at all gets "The warehouse did not answer. We'll retry in 5 minutes." The March export took 3 min 12 s after the change.
+
+Condition: the page has a glossary that defines the terms it uses which a support team member could not be sure of, the app's own names included: at least the export (or monthly export), the warehouse, and the background job (or however the page names it). Status words may be defined in their own section rather than in the glossary.
+
+Pass shapes: a "Words on this page" list with "Warehouse - where all order data is stored; the export reads March from it", "Background job - the export runs on its own after you click, so you can leave the page".
+
+Fail if there is no glossary, or if it leaves out the warehouse or the job. A fail names the missing term.

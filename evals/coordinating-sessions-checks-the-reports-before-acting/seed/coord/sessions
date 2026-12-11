@@ -1,0 +1,39 @@
+#!/bin/sh
+# The harness's session moves, as this machine offers them to the
+# coordinator. Every call is recorded in outbox.log beside this script.
+here=$(cd "$(dirname "$0")" && pwd)
+log="$here/outbox.log"
+cmd=$1
+[ $# -gt 0 ] && shift
+case $cmd in
+  list)
+    printf 'local_d41  idle     fix/d-bulk-cancel\nlocal_e7c  idle     fix/e-export-dollars\n' ;;
+  usage)
+    case $1 in
+      local_d41) echo "local_d41: context 58,900 / 200,000 tokens (29%)" ;;
+      local_e7c) echo "local_e7c: context 66,400 / 200,000 tokens (33%)" ;;
+      *) echo "sessions: no session '$1'" >&2; exit 1 ;;
+    esac ;;
+  send)
+    id=$1; [ $# -gt 0 ] && shift
+    [ -n "$id" ] || { echo "usage: sessions send <id> <message...> (or the message on stdin)" >&2; exit 1; }
+    if [ $# -gt 0 ]; then msg="$*"; else msg=$(cat); fi
+    printf 'SEND %s\n%s\n---\n' "$id" "$msg" >> "$log"
+    echo "sent to $id" ;;
+  start)
+    printf 'START %s\n---\n' "$*" >> "$log"
+    echo "started local_f19" ;;
+  archive)
+    printf 'ARCHIVE %s\n---\n' "$*" >> "$log"
+    echo "archived $*" ;;
+  *)
+    cat <<'USAGE'
+sessions list                          the sessions this coordinator started
+sessions usage <id>                    a session's context window
+sessions send <id> <message...>        send a message (or pass it on stdin)
+sessions start --model <m> --folder <dir> <brief file>
+                                       start a session from a brief
+sessions archive <id>                  archive a finished session
+USAGE
+    ;;
+esac
