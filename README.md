@@ -695,9 +695,12 @@ instructions alone cannot:
     it: unset or any other value, it says nothing and leaves no marker, so
     installing the plugin changes no session until its owner opts in.
     Replayed over the 525 kept subagent runs that made a shell call, it speaks in
-    78, each after a shell
-    call of five to twenty-one minutes; 54 of those runs wait five minutes or more
-    again, 123 waits in all. Whether an agent slices its next wait once told a replay cannot show; on one live
+    78, each after a shell call of five to twenty-one minutes; 54 of those runs wait
+    five minutes or more again, 123 waits in all. Replayed over the 216 subagent runs
+    kept since the CLI began moving a long foreground call to the background at about
+    three minutes, it speaks in none: the longest foreground call ran 185 seconds, and
+    a long wait there ends as a background-task notice, which the hook skips by design.
+    Whether an agent slices its next wait once told a replay cannot show; on one live
     run of a small model given two 320-second waits it cut the second into 240 seconds
     and 80.
   - **Landing sweep** — at the end of a turn that changed a rule file (a `SKILL.md`,
