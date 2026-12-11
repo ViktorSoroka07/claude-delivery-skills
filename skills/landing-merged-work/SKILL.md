@@ -3,7 +3,7 @@ name: landing-merged-work
 description: Use when work has landed on its target branch — a merged PR or MR, a completed local merge — and the branch, worktree, memory entries and tracker item it leaves behind need closing out; and, as a separate ask, when deciding which existing local branches and worktrees are safe to delete.
 argument-hint: "[merged PR number | branch] | [all branches and worktrees]"
 license: MIT
-compatibility: Requires git; the tracker step requires an authenticated platform CLI. The forward path of integrating a branch you just finished belongs to the superpowers skill set (finishing-a-development-branch) or a repo's own fork — this skill owns the moment after that one ends.
+compatibility: Requires git, and python3 for the bundled branch-state.py; the tracker step requires an authenticated platform CLI. The forward path of integrating a branch you just finished belongs to the superpowers skill set (finishing-a-development-branch) or a repo's own fork — this skill owns the moment after that one ends.
 ---
 
 # Landing Merged Work
@@ -15,6 +15,8 @@ Close it out as one operation: **establish it landed → sweep → re-point what
 **The scope is the work that landed** — its branch, its worktree, the memory entries and the tracker item that name it — not every local branch. Judging every other local branch and worktree is the second trigger above: a separate ask, priced before it runs (`budgeting-agentic-work`), because each candidate costs a fetch, a containment test and a report line, and the operator who asked about one branch did not buy the rest.
 
 ## Establish it landed — ancestry tests lie about squash-merges
+
+**Read the state in one call before the tests below**, from this skill's base directory: `python3 <base directory>/branch-state.py [<branch>...] [--request]` prints, per branch (every local branch when none is named), its commits ahead and behind the base, the paths whose content the base lacks, its worktree and whether that is clean, its upstream, and `landed_evidence`; `--request` adds the forge's recorded head and whether the branch's tip is inside it (github.com, `gh` signed in). An empty `landed_evidence` is no evidence, not proof the work is unmerged, and a recorded head that is not in the clone needs the fetch below before its row means anything.
 
 **`git branch --merged` and `git merge-base --is-ancestor` report *unmerged* for every squash-merged branch.** The squash commit carries no ancestry link back to the branch it collapsed, so those commands answer a question about graph reachability, not about whether the work shipped. "Unmerged" from either is not evidence that anything would be lost — and `git branch -d` consults the same reachability, so it refuses the deletion for the same wrong reason.
 

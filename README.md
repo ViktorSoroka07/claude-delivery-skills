@@ -105,7 +105,10 @@ squash broke the link), a worktree nobody claims, memory describing finished wor
 tracker item closed in fact and open on the board. The skill pairs each leftover with
 the check that closes it, and keeps the one rule that matters most if the list is ever
 trimmed: never trust an empty result from a command whose exit status went unchecked,
-because a failed check prints the same nothing as a clean one.
+because a failed check prints the same nothing as a clean one. A bundled script reads
+each branch's state in one call - its counts against the base, the paths the base still
+lacks, its worktree and upstream and, on github.com, the request's recorded head - so
+those checks start from its output rather than from a run of commands by hand.
 
 ![What the merge leaves behind and the check that closes each: a branch ancestry commands call unmerged, closed by testing containment against the request's recorded head; an unclaimed worktree, removed with the restore SHA printed; memory entries describing finished work, pruned in the same pass; a tracker item open on the board, closed on figures asked for. No empty result is trusted from a command whose exit status went unchecked](assets/diagrams/merge-leftovers.svg)
 

@@ -1496,7 +1496,7 @@ this repository before any edit, since a machine can hold several.
 The checks below run once, at the head, before the maintainer's push, over
 everything landed since the last one - never per unit: a unit lands on local
 `main` with its own tests and the leak guard, and these read the sum. They are
-the twenty local gates (`CLAUDE.md`, "Gates"), of which three need a word
+the twenty-one local gates (`CLAUDE.md`, "Gates"), of which three need a word
 here, and then the prose pass, which runs when the maintainer asks for it. CI
 runs the gates and fails on any of them, but the first below is the one to run
 before the push rather than after: a leak that reaches the remote is fixed
