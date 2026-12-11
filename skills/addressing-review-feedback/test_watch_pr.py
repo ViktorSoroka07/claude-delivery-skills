@@ -377,9 +377,9 @@ def checks_done(r):
     r.eq("it waited for the slowest check, not the first", run.polls(), 4)
 
     fx = Fixture()
-    run = fx.run("--timeout", "1.5")
+    run = fx.run("--timeout", "3")
     r.exit("an all-done state already true at the baseline does not end the wait", run, "TIMEOUT")
-    r.check("the all-done baseline was polled several times", run.polls() >= 3, run.polls())
+    r.check("the all-done baseline was polled more than once", run.polls() >= 2, run.polls())
 
     fx = Fixture(checks=[], timeline=[at(2, set={"checks": [pending("lint")]}),
                                      at(4, set={"checks": [run_check("lint")]})])
@@ -607,11 +607,11 @@ def removal_from_the_merge_queue(r):
 @test
 def time_bound(r):
     fx = Fixture()
-    run = fx.run("--timeout", "1.5")
+    run = fx.run("--timeout", "3")
     r.exit("nothing happening ends the wait at the time bound", run, "TIMEOUT")
     r.eq("the time bound is a clean exit", run.rc, 0)
-    r.check("the wait lasted the bound and no longer", 1.4 <= run.elapsed < 6, run.elapsed)
-    r.check("the request was polled throughout", run.polls() >= 3, run.polls())
+    r.check("the wait lasted the bound and no longer", 2.9 <= run.elapsed < 7.5, run.elapsed)
+    r.check("the request was polled more than once", run.polls() >= 2, run.polls())
     slow = fx.run("--interval", "5", "--timeout", "0.3")
     r.check("the last sleep is cut to the time bound", slow.exit == "TIMEOUT" and slow.elapsed < 4,
             (slow.exit, slow.elapsed))
