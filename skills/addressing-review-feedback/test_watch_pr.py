@@ -27,7 +27,7 @@ STATE_COMMAND = os.path.join(os.path.dirname(SCRIPT), "pr-state.py")
 FORGE = os.path.join(HERE, "fake_gh.py")
 
 EXPECTED_EXITS = [
-    "CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE", "TIMEOUT",
+    "CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONABLE-AT-START", "CHECKS-DONE", "TIMEOUT",
     "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE",
 ]
 
@@ -406,6 +406,135 @@ def checks_done(r):
     fx.run()
     run = fx.run(*QUIET)
     r.exit("a restart does not report the finish it already reported", run, "TIMEOUT")
+
+
+# --- what already waits at the start ------------------------------------------
+
+
+def predating(*more, **overrides):
+    """A request whose thread T1 holds alice's comment 1 and bob's reply 2, both there before the wait."""
+    return Fixture(review_comments=[review_comment(1, "alice", "rename x"), review_comment(2, "bob", "and y", reply=1)],
+                   threads=[thread("T1", (1, "alice"), (2, "bob"))] + list(more), **overrides)
+
+
+def thread_listings(fx):
+    return [c for c in fx.calls() if c[1] == "graphql" and "reviewThreads" in " ".join(c)]
+
+
+@test
+def threads_that_predate_the_wait(r):
+    fx = predating()
+    run = fx.run()
+    r.exit("threads that predate the wait end it at once", run, "ACTIONABLE-AT-START")
+    r.eq("the thread is reported on the first poll", run.polls(), 1)
+    r.check("the exit names the thread's place, its last comment and that comment's author",
+            "unresolved review thread on src/app.py:3, last comment 2 by bob" in run.out, run.out)
+    r.eq("the start exit is exit status 0", run.rc, 0)
+    again = fx.run(*QUIET)
+    r.exit("a restart does not report a thread it already reported", again, "TIMEOUT")
+    r.eq("the threads are read on the first poll only", len(thread_listings(fx)), 2)
+    reset = fx.run("--reset")
+    r.exit("--reset reports the thread again", reset, "ACTIONABLE-AT-START")
+
+    fx = predating(timeline=[at(3, append={"issue_comments": request_comment(40, "carol", "and docs?")})])
+    fx.run()
+    fx.edit(lambda m: m["threads"][0]["comments"].append({"id": 7, "login": "author"}))
+    run = fx.run()
+    r.exit("a thread the session answered after it was reported stays quiet", run, "COMMENT")
+    r.eq("the answered thread did not end the wait before the comment came", run.polls(), 3)
+
+    fx = Fixture(timeline=[at(2, append={"review_comments": review_comment(5, "bob", "one more")})])
+    fx.edit(lambda m: m["timeline"].append(at(2, append={"threads": thread("T5", (5, "bob"))})))
+    first = fx.run()
+    r.exit("a comment arriving during the wait ends it as a comment", first, "COMMENT")
+    run = fx.run()
+    r.exit("a comment the last wait reported and nobody answered ends the next wait at once", run,
+           "ACTIONABLE-AT-START")
+    r.check("the next wait names that thread", "last comment 5 by bob" in run.out, run.out)
+
+    fx = predating()
+    fx.run()
+    fx.edit(lambda m: (m["review_comments"].append(review_comment(9, "bob", "between runs", reply=1)),
+                       m["threads"][0]["comments"].append({"id": 9, "login": "bob"})))
+    run = fx.run()
+    r.exit("a reply that arrived between runs ends the wait as a comment", run, "COMMENT")
+    r.check("a comment that arrived between runs is reported as a comment, not again as waiting",
+            "new ACTIONABLE-AT-START" not in run.out and "between runs" in run.out, run.out)
+
+
+@test
+def threads_that_do_not_wait_on_the_session(r):
+    cases = (
+        ("a resolved thread does not end the wait", thread("T2", (3, "bob"), resolved=True), "author"),
+        ("a thread the session answered last does not end the wait", thread("T2", (3, "bob"), (4, "author")),
+         "author"),
+        ("the session's last comment in another letter case does not end the wait",
+         thread("T2", (3, "bob"), (4, "Author")), "author"),
+        ("an app's own last comment, spelled without [bot], does not end the wait",
+         thread("T2", (3, "bob"), (4, "helper")), "helper[bot]"),
+    )
+    for label, item, me in cases:
+        fx = Fixture(review_comments=[review_comment(3, "bob", "x"), review_comment(4, "someone", "y", reply=3)],
+                     threads=[item])
+        r.exit(label, fx.run(*QUIET, me=me), "TIMEOUT")
+    fx = Fixture(review_comments=[review_comment(3, "bob", "x"), review_comment(4, "author", "y", reply=3)],
+                 threads=[thread("T2", (3, "bob"), (4, "author"))])
+    r.exit("with no --self, the signed-in user's last comment does not end the wait", fx.run(*QUIET, me=None),
+           "TIMEOUT")
+    fx = predating(state="MERGED")
+    run = fx.run()
+    r.exit("a request closed at the start ends the wait as closed though a thread waits", run, "CLOSED")
+    r.check("the waiting thread is printed beside the close", "new ACTIONABLE-AT-START" in run.out, run.out)
+    fx = predating(faults={"threads_null": True})
+    run = fx.run()
+    r.exit("a thread listing that answers no request stops the watch", run, "UNREADABLE")
+    r.eq("a thread listing that answers no request stops the watch at the first poll", len(thread_listings(fx)), 1)
+
+
+@test
+def a_blocked_merge_with_nothing_running(r):
+    fx = Fixture(merge_state="BLOCKED")
+    run = fx.run()
+    r.exit("a blocked merge with every check finished ends the wait at once", run, "ACTIONABLE-AT-START")
+    r.check("the exit says the merge is blocked at the head and nothing runs",
+            "the merge is BLOCKED at %s with every check finished" % H1[:12] in run.out, run.out)
+    again = fx.run(*QUIET)
+    r.exit("a restart on the same head does not report the blocked merge again", again, "TIMEOUT")
+    fx.edit(lambda m: m.update(head=H2))
+    pushed = fx.run()
+    r.exit("a blocked merge on a new head is reported once more", pushed, "ACTIONABLE-AT-START")
+    for label, overrides in (
+            ("a blocked merge with a check pending does not end the wait",
+             dict(merge_state="BLOCKED", checks=[pending("lint"), run_check("tests")])),
+            ("a blocked merge before any check registered does not end the wait",
+             dict(merge_state="BLOCKED", checks=[])),
+            ("a clean merge with every check finished does not end the wait", dict(merge_state="CLEAN"))):
+        r.exit(label, Fixture(**overrides).run(*QUIET), "TIMEOUT")
+
+
+@test
+def state_files_from_before_the_start_exit(r):
+    old = {"schema": 1, "repo": "acme/tickets", "request": 42, "head": H1, "queued_seen": False, "armed": False,
+           "failed": [], "seen": {"review_comments": [1, 2], "reviews": [], "issue_comments": []}}
+    fx = predating()
+    write(fx.state_file, json.dumps(old))
+    run = fx.run()
+    r.exit("a state file written before the start exit resumes and reports what waits", run,
+           "ACTIONABLE-AT-START")
+    r.check("it resumed rather than starting over", run.out.startswith("RESUMED"), run.out)
+    fx = predating(issue_comments=[request_comment(50, "carol", "between runs")])
+    write(fx.state_file, json.dumps(old))
+    run = fx.run()
+    r.exit("a new comment and a waiting thread in one poll end the wait as the comment", run, "COMMENT")
+    r.check("the waiting thread is printed beside the comment", "new ACTIONABLE-AT-START" in run.out, run.out)
+    fx = Fixture()
+    write(fx.state_file, json.dumps(dict(old, blocked_head=7)))
+    r.exit("a state file holding a number where the blocked head belongs is refused", fx.run(),
+           "STATE-UNREADABLE")
+    fx = Fixture()
+    write(fx.state_file, json.dumps(dict(old, start_reported=[3])))
+    r.exit("a state file holding a number where a reported thread belongs is refused", fx.run(),
+           "STATE-UNREADABLE")
 
 
 # --- the request exits ---------------------------------------------------------

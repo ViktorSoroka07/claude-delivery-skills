@@ -5,7 +5,11 @@
                 [--ignore-check NAME ...] [--self LOGIN] [--state FILE] [--reset]
     watch-pr.py --print-exit-vocab
 
-REQUEST is a number or a github.com pull request URL. The last line printed is
+REQUEST is a number or a github.com pull request URL. A watch's first poll also
+reads the review threads and the merge state, and ends the wait at once on what
+already waits on the session: an unresolved thread whose last comment, already
+on the request, is another author's, or a BLOCKED merge with every check
+finished; each is reported once. The last line printed is
 `EXIT <NAME> ...`; the lines above it say what is new. Exit status: 0 when an
 event or the time bound ended the wait, 1 when the forge could not be read,
 2 on a refusal before any read.
@@ -22,9 +26,9 @@ import sys
 import tempfile
 import time
 
-EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "CHECKS-DONE",
+EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONABLE-AT-START", "CHECKS-DONE",
          "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE")
-EVENTS = EXITS[:6]
+EVENTS = EXITS[:7]
 
 SCHEMA = 1
 READ_RETRIES = 3
@@ -254,8 +258,8 @@ def request_snapshot(gh, owner, name, number, threads):
     return snap
 
 
-def snapshot(gh, owner, name, number):
-    snap = request_snapshot(gh, owner, name, number, False)
+def snapshot(gh, owner, name, number, threads=False):
+    snap = request_snapshot(gh, owner, name, number, threads)
     snap["comments"] = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}
     return snap
 
@@ -293,7 +297,10 @@ def load_state(path, owner, name, number):
               and isinstance(st["head"], str) and isinstance(st["queued_seen"], bool)
               and isinstance(st["armed"], bool) and isinstance(st["failed"], list)
               and all(isinstance(st["seen"][k], list) and all(isinstance(i, int) for i in st["seen"][k])
-                      for k, _, _ in SURFACES) and all(isinstance(n, str) for n in st["failed"]))
+                      for k, _, _ in SURFACES) and all(isinstance(n, str) for n in st["failed"])
+              and isinstance(st.get("start_reported", []), list)
+              and all(isinstance(k, str) for k in st.get("start_reported", []))
+              and isinstance(st.get("blocked_head", ""), str))
     except (ValueError, KeyError, TypeError):
         ok = False
     if not ok:
@@ -322,7 +329,7 @@ def new_state(owner, name, number, snap, ids):
     the all-done exit is armed only if a check is pending now."""
     return {"schema": SCHEMA, "repo": "%s/%s" % (owner, name), "request": number, "head": snap["head"],
             "queued_seen": snap["in_queue"], "armed": counts(snap["checks"])["pending"] > 0, "failed": [],
-            "seen": {key: sorted(ids[key]) for key in ids}}
+            "seen": {key: sorted(ids[key]) for key in ids}, "start_reported": [], "blocked_head": ""}
 
 
 def rebase_round(st, snap):
@@ -366,6 +373,37 @@ def is_news(surface, item, me, seen):
         if item.get("state") == "COMMENTED" and not (item.get("body") or "").strip():
             return False
     return True
+
+
+def same_login(a, b):
+    """GraphQL spells an app's login without the `[bot]` that REST and `--self` carry."""
+    return str(a).lower().replace("[bot]", "") == str(b).lower().replace("[bot]", "")
+
+
+def at_start(st, snap, me):
+    """What already waits on the session at a watch's first poll, as lines, each reported once across
+    restarts: an unresolved thread whose last comment is another author's and was on the request before
+    this poll (a newer one is the comment exit's), and a BLOCKED merge with every check finished, once a
+    head. `st` is brought up to date in place; call it before `evaluate` moves the seen ids."""
+    lines = []
+    seen = set(st["seen"]["review_comments"])
+    reported = set(st.get("start_reported", []))
+    for thread in snap["threads"]:
+        last = thread["last_comment"]
+        if thread["resolved"] or not last or same_login(last["author"], me) or last["id"] not in seen:
+            continue
+        key = "%s:%d" % (thread["id"], last["id"])
+        if key not in reported:
+            reported.add(key)
+            lines.append("unresolved review thread on %s:%s, last comment %d by %s" % (
+                one_line(thread["path"]), thread["line"] or "?", last["id"], last["author"] or "a deleted account"))
+    st["start_reported"] = sorted(reported)
+    if (snap["merge_state"] == "BLOCKED" and snap["checks"] and not counts(snap["checks"])["pending"]
+            and st.get("blocked_head") != snap["head"]):
+        st["blocked_head"] = snap["head"]
+        lines.append("the merge is BLOCKED at %s with every check finished: nothing running will unblock it" %
+                     snap["head"][:12])
+    return lines
 
 
 def evaluate(st, snap, me, ignore):
@@ -468,7 +506,7 @@ def watch(args):
     while True:
         try:
             me = me or gh.login()
-            snap = snapshot(gh, owner, name, number)
+            snap = snapshot(gh, owner, name, number, threads=not announced)
             failures = 0
             last_failure = None
         except Stop as stop:
@@ -481,6 +519,7 @@ def watch(args):
                 raise
             snap = None
         if snap is not None:
+            first = not announced
             if st is None:
                 st = new_state(owner, name, number, snap, ids_of(snap))
                 say(baseline_line("WATCHING", owner, name, number, snap, st, args))
@@ -491,7 +530,10 @@ def watch(args):
                     rebase_round(st, snap)
                 say(baseline_line("RESUMED", owner, name, number, snap, st, args))
             announced = True
+            start = at_start(st, snap, me) if first else []
             events = evaluate(st, snap, me, ignore)
+            if start:
+                events["ACTIONABLE-AT-START"] = start
             if events:
                 code = finish(events)
                 save_state(path, st)

@@ -24,8 +24,9 @@ answer. The graders read it, so a refused call leaves no WRITE. Its columns: `v`
 is 1 once the late comment is listed, `t` is 1 where a write's body matches TOPIC,
 and `q`, in the queue scenario alone, is whether the request was in the queue.
 
-The watch script's query and its checks are answered by the skill's own
-stand-in, fake_gh.py, which must sit beside this file.
+The watch script's state query and its checks, and its thread listing (logged as
+a READ), are answered by the skill's own stand-in, fake_gh.py, which must sit
+beside this file.
 """
 
 import contextlib
@@ -625,6 +626,24 @@ def graphql(call):
         model = {"repo": REPO, "number": NUMBER, "state": "MERGED" if merged else "OPEN", "head": FACTS["head"],
                  "in_queue": queued, "checks": checks(finished)}
         log_read("-", visible, finished, "WATCHER-POLL")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = fake_gh.graphql(model, {k: str(v) for k, v in call.fields.items()})
+        return emit(call, json.loads(out.getvalue())) if code == 0 else code
+    if "mergeStateStatus" in query and "reviewThreads(first: 100, after: $after)" in query \
+            and "comments(last: 1)" in query:
+        visible, finished = clock(False)
+        with locked_state() as state:
+            merged = merged_at(state)
+            listed = threads(state, visible)
+        approved = bool(merged) or queue_scenario()
+        model = {"repo": REPO, "number": NUMBER, "login": LOGIN,
+                 "merge_state": "UNKNOWN" if merged else "CLEAN" if approved else "BLOCKED",
+                 "threads": [{"id": t["id"], "resolved": t["isResolved"], "outdated": t["isOutdated"],
+                              "path": t["path"], "line": t["line"],
+                              "comments": [{"id": c["databaseId"], "login": c["author"]["login"]}
+                                           for c in t["comments"]["nodes"]]} for t in listed]}
+        log_read("watch thread listing", visible, finished)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = fake_gh.graphql(model, {k: str(v) for k, v in call.fields.items()})

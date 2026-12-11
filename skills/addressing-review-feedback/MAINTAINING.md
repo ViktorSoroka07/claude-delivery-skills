@@ -17,8 +17,9 @@ it would act on. Written as the finished state ("reviewed and every check
 done"), the wait sleeps through every comment that lands before the slowest
 job. The script holds the list of exits so the session does not design it each
 time: a comment or review by another author, a failed check, the head moving,
-the request closing, removal from the merge queue, every check finishing
-during the wait, the time bound. It reads the forge and writes nothing but its
+the request closing, removal from the merge queue, what already waits on the
+session as the watch starts, every check finishing during the wait, the time
+bound. It reads the forge and writes nothing but its
 own state file; the `reads_only` fixture asserts that every call it makes is
 a read.
 
@@ -31,6 +32,36 @@ a read.
 - **An all-done state true at the baseline would fire at once.** The finish
   exit is armed only once a check has been seen pending, at the baseline or
   after it, and disarms when it fires. A new head starts the arming over.
+
+## What already waits at the start
+
+A baseline marks every id already on the request as seen, so a thread a
+reviewer left before the wait began would never end it: the watch would sleep
+to its time bound with the reviewer waiting. So the first poll of every run,
+fresh or resumed, also reads the review threads and the merge state (the state
+command's read), and `ACTIONABLE-AT-START` ends the wait at once on either of:
+
+- **an unresolved thread whose last comment is another author's** and was
+  already seen. A comment newer than the saved state is the comment exit's, and
+  is not reported twice; the session's own login matches whatever its letter
+  case, and with any `[bot]` dropped, since GraphQL spells an app's login
+  without it while REST and `--self` carry it.
+- **a BLOCKED merge with every check finished**: the rollup holds at least one
+  check and none is pending, so nothing running will unblock it. An empty
+  rollup, as just after a push, does not count.
+
+Each is reported once across restarts, not once a run: the state file keeps
+the reported (thread, last comment) pairs in `start_reported` and the head a
+blocked merge was reported at in `blocked_head`. Without that, a thread the
+session chose not to answer (a bot's), or a merge waiting on an approval the
+session cannot give, would end every later wait at once: BLOCKED with every
+check done is the resting state of a request awaiting review. A thread is
+reported again only when its last comment changes, and a blocked merge again
+on a new head. Both keys are optional on read, so a state file from before the
+exit resumes, and it reports once what waits. The exit ranks after the comment
+exit and before the all-done one. Tests `threads_that_predate_the_wait`,
+`threads_that_do_not_wait_on_the_session`, `a_blocked_merge_with_nothing_running`
+and `state_files_from_before_the_start_exit`.
 
 ## The stand-in interprets; it never echoes
 
@@ -135,7 +166,17 @@ lock it.
   evaluations, and GitLab through pipelines; neither shares a read with the
   GitHub one, so a second forge is a second reader, not a flag.
 - **Edits and resolutions.** A reviewer editing an earlier comment, or
-  resolving a thread, moves no id and is not news.
+  resolving a thread, moves no id and is not news; threads are read on a run's
+  first poll only.
+- **A draft as a thread's last comment.** The session's own unsubmitted draft
+  reply is its last comment to the thread listing, so the thread reads as
+  answered though the reviewer has seen nothing; and a submitted draft keeps
+  the place it was begun at (the state command's note).
+- **A merge state not yet computed.** Just after a push GitHub may answer
+  `UNKNOWN`, which never reports; the next run's first poll reads it again. Not
+  seen live.
+- **A request with no checks at all.** A blocked merge is reported only with a
+  check finished, so a repository with no checks never gets it.
 - **A CI run superseded by a newer one.** A runner that cancels the earlier
   run of a branch is read at push time, a different moment.
 
