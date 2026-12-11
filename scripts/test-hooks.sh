@@ -2278,6 +2278,32 @@ contains "poll watch hands the watcher a github.com request URL" "$ctx" " https:
 ctx=$(unset GH_HOST; poll_line 'gh pr view --json state')
 contains "poll watch leaves the request a placeholder where the query names none" "$ctx" " <number or URL> --timeout 1800"
 
+# The watcher takes a number or a pull request URL and refuses anything else with
+# BAD-REQUEST, so a request the query names by branch or by variable stays a
+# placeholder in its command, while the `--watch` named beside it keeps the word as
+# typed, since gh takes a branch there.
+ctx=$(unset GH_HOST; poll_line 'gh pr checks feature/login-form')
+contains "poll watch keeps a branch out of the watcher's command" "$ctx" " <number or URL> --timeout 1800"
+lacks "poll watch does not hand the watcher a branch as its request" "$ctx" " feature/login-form --timeout"
+contains "poll watch keeps the branch as typed beside the tool's own wait" "$ctx" "gh pr checks feature/login-form --watch\` ends only when the checks do"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks $PR')
+contains "poll watch keeps a variable out of the watcher's command" "$ctx" " <number or URL> --timeout 1800"
+contains "poll watch keeps a variable as typed beside the tool's own wait" "$ctx" 'gh pr checks $PR --watch` ends only when the checks do'
+ctx=$(unset GH_HOST; poll_line 'gh pr checks https://github.com/octo/app/pull/42abc')
+contains "poll watch keeps a request URL the watcher refuses out of its command" "$ctx" " <number or URL> --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks https://github.com/octo/app/pull/42/files')
+contains "poll watch hands the watcher a request URL with a path after the number" "$ctx" " https://github.com/octo/app/pull/42/files --timeout 1800"
+
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 --repo https://github.com/octo/app')
+contains "poll watch hands the watcher a repository given as its github.com URL as OWNER/NAME" "$ctx" " 42 --repo octo/app --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 -R https://github.com/octo/app.git')
+contains "poll watch drops a .git from a repository URL" "$ctx" " 42 --repo octo/app --timeout 1800"
+for other in 'gh pr checks 42 --repo https://ghe.example.com/octo/app' 'gh pr checks 42 --repo $REPO' 'gh pr checks 42 --repo app'; do
+  ctx=$(unset GH_HOST; poll_line "$other")
+  lacks "poll watch names no watcher where the repository is not OWNER/NAME on github.com: $other" "$ctx" "watch-pr.py"
+  contains "poll watch names the tool's own wait where the repository is not OWNER/NAME on github.com: $other" "$ctx" "$tool_wait"
+done
+
 for other in 'GH_HOST=ghe.example.com gh pr checks 42' 'export GH_HOST="ghe.example.com"; gh pr checks 42' \
     'gh pr checks https://ghe.example.com/octo/app/pull/42' 'gh pr checks 42 -R ghe.example.com/octo/app'; do
   ctx=$(unset GH_HOST; poll_line "$other")

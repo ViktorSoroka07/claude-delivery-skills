@@ -52,6 +52,10 @@ DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?$")
 
 HOST_ASSIGNMENT = re.compile(r"(?:^|[\s;&|(])(?:export\s+)?GH_HOST=")
 PR_URL = re.compile(r"https?://([^/]+)/[^/]+/[^/]+/pull/\d+")
+WATCHER_URL = re.compile(r"^https?://[^/]+/[^/]+/[^/]+/pull/\d+(?:[/?#].*)?$")
+NUMBER = re.compile(r"^\d+$")
+REPO_URL = re.compile(r"^https?://([^/]+)/([^/]+)/([^/]+?)(?:\.git)?/?$", re.I)
+OWNER_NAME = re.compile(r"^[^/\s$`{}*?]+/[^/\s$`{}*?]+$")
 WATCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "skills", "addressing-review-feedback", "watch-pr.py")
 
@@ -119,11 +123,16 @@ def query(command):
 
 def watcher(command, words):
     """The bundled watcher's command for a `gh pr` query of a github.com
-    request, or None for any other query or a request on another server. The
-    server is read where gh reads it: a GH_HOST the command sets, else the one
-    this hook inherits, then a request URL's host and a `--repo HOST/OWNER/NAME`.
-    A request the query leaves to the current branch stays a placeholder, since
-    the watcher needs a number or URL."""
+    request, or None for any other query, a request on another server or a
+    repository the watcher cannot read. The server is read where gh reads it: a
+    GH_HOST the command sets, else the one this hook inherits, then a request
+    URL's host and a `--repo` given as OWNER/NAME, HOST/OWNER/NAME or a URL; the
+    clone's remote is not read, so a bare number in a clone of another server
+    still gets the watcher's line, which the watcher refuses. A request the
+    query leaves to the current branch, or names by anything but a number or a
+    pull request URL - a branch, a variable - stays a placeholder in the
+    watcher's command, since the watcher needs a number or URL; the `--watch` it
+    is compared with keeps the word as typed."""
     if words[:2] != ["gh", "pr"]:
         return None
     unfenced, stripped = blank(command)
@@ -131,25 +140,33 @@ def watcher(command, words):
     for m in HOST_ASSIGNMENT.finditer(stripped):
         valued = unfenced[m.end():m.end() + 1].strip()
         hosts[0] = (argument_at(unfenced, m.end()) if valued else "") or "github.com"
-    request, repo = "<number or URL>", None
+    typed, repo = "<number or URL>", None
     for i, word in enumerate(words[3:], 3):
         if word in ("-R", "--repo") and i + 1 < len(words):
             repo = words[i + 1]
         elif word.startswith(("--repo=", "-R")) and word not in ("-R", "--repo"):
             repo = word.split("=", 1)[1] if word.startswith("--repo=") else word[2:]
         elif i == 3 and not word.startswith("-"):
-            request = word
-    url = PR_URL.match(request)
+            typed = word
+    url = PR_URL.match(typed)
     if url:
         hosts.append(url.group(1))
-    if repo and repo.count("/") == 2:
-        hosts.append(repo.split("/")[0])
-        repo = repo.split("/", 1)[1]
+    if repo is not None:
+        named = REPO_URL.match(repo)
+        if named:
+            hosts.append(named.group(1))
+            repo = "%s/%s" % named.group(2, 3)
+        elif repo.count("/") == 2:
+            hosts.append(repo.split("/")[0])
+            repo = repo.split("/", 1)[1]
     if any(host.lower() != "github.com" for host in hosts):
         return None
+    if repo is not None and not OWNER_NAME.match(repo):
+        return None
+    request = typed if NUMBER.match(typed) or WATCHER_URL.match(typed) else "<number or URL>"
     command = "python3 %s %s%s --timeout 1800" % (
         shlex.quote(WATCHER), request, " --repo " + repo if repo else "")
-    return PR_WAIT % (command, request)
+    return PR_WAIT % (command, typed)
 
 
 def pending(answer):
