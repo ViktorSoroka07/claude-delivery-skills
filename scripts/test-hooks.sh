@@ -2287,8 +2287,10 @@ ctx=$(unset GH_HOST; poll_line 'gh pr checks feature/login-form')
 contains "poll watch keeps a branch out of the watcher's command" "$ctx" " <number or URL> --timeout 1800"
 lacks "poll watch does not hand the watcher a branch as its request" "$ctx" " feature/login-form --timeout"
 contains "poll watch keeps the branch as typed beside the tool's own wait" "$ctx" "gh pr checks feature/login-form --watch\` ends only when the checks do"
+# shellcheck disable=SC2016
 ctx=$(unset GH_HOST; poll_line 'gh pr checks $PR')
 contains "poll watch keeps a variable out of the watcher's command" "$ctx" " <number or URL> --timeout 1800"
+# shellcheck disable=SC2016
 contains "poll watch keeps a variable as typed beside the tool's own wait" "$ctx" 'gh pr checks $PR --watch` ends only when the checks do'
 ctx=$(unset GH_HOST; poll_line 'gh pr checks https://github.com/octo/app/pull/42abc')
 contains "poll watch keeps a request URL the watcher refuses out of its command" "$ctx" " <number or URL> --timeout 1800"
@@ -2299,6 +2301,7 @@ ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 --repo https://github.com/octo/a
 contains "poll watch hands the watcher a repository given as its github.com URL as OWNER/NAME" "$ctx" " 42 --repo octo/app --timeout 1800"
 ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 -R https://github.com/octo/app.git')
 contains "poll watch drops a .git from a repository URL" "$ctx" " 42 --repo octo/app --timeout 1800"
+# shellcheck disable=SC2016
 for other in 'gh pr checks 42 --repo https://ghe.example.com/octo/app' 'gh pr checks 42 --repo $REPO' 'gh pr checks 42 --repo app'; do
   ctx=$(unset GH_HOST; poll_line "$other")
   lacks "poll watch names no watcher where the repository is not OWNER/NAME on github.com: $other" "$ctx" "watch-pr.py"
