@@ -207,41 +207,46 @@ sentence; [`BACKLOG.md`](BACKLOG.md)'s header shows the shape. An entry
 carrying no count stands at the one sighting that queued it, so the first
 sighting added to it makes two.
 
-**Placement is the schedule.** Within a tier, a round takes entries up in the
-order they stand, so the line's position is the decision about when it runs,
-and a session that appends at the end has scheduled its entry last without
-noticing it has decided anything - the maintainer then either reorders the
-file by hand or never learns that something worth more sits at the bottom.
-So a new entry, and a parked one moving back, is placed where its value sits
-among its neighbours: the operator's cost per occurrence times how often the
-mechanism occurs, then whether its failure landed or was measured.
-[`BACKLOG.md`](BACKLOG.md)'s header carries the ordering a session applies;
-the commit body says which entry the line was placed above and why, and the
-closing message says where it landed, which is what lets the maintainer read
-the schedule off the file instead of asking for it.
+**Placement is the schedule.** Nothing queued is worked unless the maintainer
+picks it, and the weekly review puts entries to the maintainer, beside the
+inbox and the reach figures, in the order they stand within a tier - so the
+line's position is the decision about when it is offered, and a session that
+appends at the end has scheduled its entry last without noticing it has
+decided anything - the maintainer then either reorders the file by hand or
+never learns that something worth more sits at the bottom. So a new entry, and
+a parked one moving back, is placed where its value sits among its neighbours:
+the operator's cost per occurrence times how often the mechanism occurs, then
+whether its failure landed or was measured. [`BACKLOG.md`](BACKLOG.md)'s
+header carries the ordering a session applies; the commit body says which
+entry the line was placed above and why, and the closing message says where it
+landed, which is what lets the maintainer read the schedule off the file
+instead of asking for it.
 
 **The route comes before the place.** Worth alone orders a queue by what a
 rule would save if it landed, and says nothing of whether it will. The two
-routes differ there. A wording is tested by drawing fresh sessions, and a
-fresh session is not where most of these failures happen: they happen deep in
-long work, with the context full and attention on something else, so the
-baseline of a well-sighted entry often passes unaided, the round has nothing
-to move, and what was bought is a decline. A check - a hook at the moment, a
-gate, a step in a script, a tool granted where an instruction used to stand -
-does not depend on the session's state, costs no round, and is tested on what
-the kept sessions already did. So an entry is read for its route first: where
-the failure leaves a trace a program can read at the moment it happens, the
-check is built and the skill keeps only the rule the check points at; where
-judging it takes a reader, it is a wording, and the first thing bought is its
-baseline alone. The preference stops where the trace does. A check that
-speaks falsely is paid for by every session that meets it, and by every user
-of the plugin, not only by the one who queued the entry, so a check lands on
-a replay with its firings read by hand, on an attempt to break it by someone
-who did not write it, and on a live run; an entry whose trace cannot be made
-exact stays a wording however many sightings it carries. Read this way a
-tier's order is worth times the chance of landing, over what it costs to find
-out - which is why a cheap check on a modest entry is taken up ahead of a
-round on a strong one.
+routes differ there. A wording is tested before it lands by drawing fresh
+sessions, and a fresh session is not where most of these failures happen: they
+happen deep in long work, with the context full and attention on something
+else, so the baseline of a well-sighted entry often passes unaided, the round
+has nothing to move, and what was bought is a decline - which is why most
+wordings land as loans read from real use ("Testing a wording change"). A
+check - a hook at the moment, a gate, a step in a script, a tool granted where
+an instruction used to stand - does not depend on the session's state, costs
+no round on the act it checks (only a message it prints takes the wording
+test), and is read on what the kept sessions already did. So an entry is read
+for its route first: where the failure leaves a trace a program can read at
+the moment it happens, the check is built and the skill keeps only the rule
+the check points at; where judging it takes a reader, it is a wording. The
+preference stops where the trace does. A check that speaks falsely is paid for
+by every session that meets it, and by every user of the plugin, not only by
+the one who queued the entry, so a check is built only on a trace that can be
+made exact, one that blocks or rewrites a command is put to an attempt to
+break it by someone who did not write it before it lands, and every check's
+firings are read by hand on kept transcripts after it lands, as its loan's
+reading; an entry whose trace cannot be made exact stays a wording however
+many sightings it carries. Read this way a tier's order is worth times the
+chance of landing, over what it costs to find out - which is why a cheap check
+on a modest entry is offered ahead of a round on a strong one.
 
 **Recurrence is the promotion filter.** A mechanism met once is a hypothesis
 about how things fail; one that bites twice is a rule, and the second
@@ -354,10 +359,29 @@ region is the drift the generator exists to prevent: change the skill's
 
 ## Testing a wording change
 
-A skill or agent edit that changes behavior is tested the way code is: a
-baseline that fails without the change, then the change, then the same run
-passing. Reading the new text and finding it clear is not a test - the
-wording that read fine to the author is what a weaker model negotiated with.
+A change is one unit, owned by one session, built on a branch or in a worktree
+of its own with the ordinary tests where it is code, and it lands on local
+`main` the day it is built. Most behaviour changes land there as a loan (next
+section) and are read later from real transcripts, because the act a wording
+aims at happens deep in long real sessions that a fresh rep rarely reaches, so
+a round bought before the landing mostly measures a session that was never
+going to fail. Four kinds are still checked before they land:
+
+- **Text every conversation reads** - the session brief, the message a gate or
+  a hook prints, and `tracking-open-asks`, whose closing rule acts on every
+  message - takes the wording test below, since a wrong sentence there costs
+  every session at once.
+- **A hook that blocks or rewrites a command** gets one attempt to break it by
+  someone who did not write it, since a false stop or a wrong rewrite lands on
+  the command of every user who meets it.
+- **A change to `review-pr`** runs its evals, which already measure it.
+- **Every commit** passes the leak guard ("Setup"), since a leak that reaches
+  the public history is removed only by rewriting it.
+
+A wording that is tested is tested the way code is: a baseline that fails
+without the change, then the change, then the same run passing. Reading the
+new text and finding it clear is not a test - the wording that read fine to
+the author is what a weaker model negotiated with.
 
 `evals/` holds the cases, in the layout `claude plugin eval` expects: one
 directory per case with `prompt.md` (frontmatter: runs, tools, limits),
@@ -1135,21 +1159,21 @@ Rules that held in practice, each answering a failure seen here:
   shows which graders the current text already passes, and a rule that
   loses one of them has not earned its place however well it scores on its
   own.
-- **A rule promoted at the Strong tier is tested on a second fixture in a
-  domain unlike the skill's own examples**, and a second fixture is worth more
-  than a sixth rep anywhere else. It is the only way to tell a learned category
-  from an echoed example: reps on one fixture cannot separate a wording that
-  carries the mechanism from one that matched that fixture's vocabulary, and a
-  Strong entry is by definition claimed to hold generally. The payoff is
-  measured, not theoretical - the upstream-report rules scored high on their own
-  domain and the second domain showed most of that was the weaker model's own
-  default against blunt violations, leaving three rules doing the work the skill
-  is credited with. Where the skill has no second fixture yet, building one is
-  part of that promotion's cost and the entry waits in its tier until it exists;
-  landing on one domain and calling it general is the thing this rule forbids. A
-  wording that reaches its grader on one domain and not on the other has not
-  failed - it has found its boundary, which goes inside the rule's own sentence
-  or declines it.
+- **A rule promoted at the Strong tier, wherever it takes a round, is tested on
+  a second fixture in a domain unlike the skill's own examples**, and a second
+  fixture is worth more than a sixth rep anywhere else. It is the only way to
+  tell a learned category from an echoed example: reps on one fixture cannot
+  separate a wording that carries the mechanism from one that matched that
+  fixture's vocabulary, and a Strong entry is by definition claimed to hold
+  generally. The payoff is measured, not theoretical - the upstream-report
+  rules scored high on their own domain and the second domain showed most of
+  that was the weaker model's own default against blunt violations, leaving
+  three rules doing the work the skill is credited with. Where the skill has
+  no second fixture yet, building one is part of that round's cost and the
+  round waits until it exists; a round that passes on one domain and calls the
+  rule general is the thing this rule forbids. A wording that reaches its
+  grader on one domain and not on the other has not failed - it has found its
+  boundary, which goes inside the rule's own sentence or declines it.
 - **The operator's own instruction files come off for the batch.** A hand run
   inherits the user-level instruction file and settings of the machine it runs
   on, and any rule there that bears on the behaviour under test - a command the
@@ -1230,24 +1254,28 @@ here is a new commit, not the branch's, so the branch's SHA goes with the
 branch, and the skill's text moves on after the landing while that commit
 keeps the text the round measured.
 
-## A wording landed on the maintainer's word
+## A change landed as a loan
 
-A wording lands once a round shows it moves the act, and some rounds cannot
-show that: the act happens deep in long real sessions that a fresh rep never
-reaches, the round moved the step but not the outcome the step exists for, or
-the round would cost more than the wording being wrong. There, and only on
-the maintainer's word, a wording may land without that showing. Such a
-landing is a loan, not a pass, and it carries four things where the session
-that repays it will find them:
+A behaviour change outside the four kinds "Testing a wording change" opens
+with lands on local `main` without a round. So does text every conversation
+reads, or a change to `review-pr`, whose round cannot show its effect - the
+act happens deep in long real sessions that a fresh rep never reaches, the
+round moved the step but not the outcome the step exists for, or the round
+would cost more than the wording being wrong - but only on the maintainer's
+word; the break attempt on a blocking hook and the leak guard are never
+loaned. Either landing is a loan, not a pass, and it carries four things where
+the session that repays it will find them:
 
 - **That it landed unverified**, in the tracked text a reader of the rule
   meets: the skill's note at its top, or the backlog entry holding the eval it
   owes.
 - **The measure that settles it from real use**, chosen so a replay of kept
   session transcripts gives it for free: a count of the act, or of the failure
-  the wording exists to prevent, in sessions run after the landing.
-- **The date it is read**, late enough for real use to accumulate and early
-  enough that the transcripts it counts are still kept.
+  the wording exists to prevent, in sessions run after the landing - read with
+  `python3 scripts/skill-reach.py --since <landing date>` where the act is one
+  of its detectors, or with a reading script of the loan's own where it is not.
+- **The date it is read**, set when it lands: late enough for real use to
+  accumulate and early enough that the transcripts it counts are still kept.
 - **The result that keeps it and the result that takes it out**, written
   before the reading, so a reading cannot be argued into a keep.
 
@@ -1255,11 +1283,13 @@ The date, and the command that reads the measure, live in the maintainer's
 plan and in the memory note a session reads first, never in a tracked file
 ("Provenance without leaking" says why a date indexes nothing there); a dated
 check held only in the plan is read by nobody on the day. A session that meets
-a loan past its date reads it before other work. The loan is the maintainer's
-to grant, never a session's own conclusion that a round is not worth buying;
-it is no way past a round an existing case could draw cheaply; and a wording
-whose baseline already does what it asks is declined, as every such wording
-is, never loaned.
+a loan past its date says so at its start, and the reading is a unit of its
+own, never folded into the unit the session owns. For those two kinds the
+loan is the maintainer's to grant, never a session's own conclusion that
+a round is not worth buying, and no way past a round an existing case could
+draw cheaply. Wherever a baseline has been drawn and already does what the
+wording asks, the wording is declined, as every such wording is, never
+loaned.
 
 ## When a rule outlives the model that needed it
 
@@ -1463,9 +1493,14 @@ this repository before any edit, since a machine can hold several.
 
 ## Before pushing
 
-Three checks, in this order. CI runs all three and fails on any of them, but
-the first is the one to run before the push rather than after: a leak that
-reaches the remote is fixed only by rewriting history.
+The checks below run once, at the head, before the maintainer's push, over
+everything landed since the last one - never per unit: a unit lands on local
+`main` with its own tests and the leak guard, and these read the sum. They are
+the twenty local gates (`CLAUDE.md`, "Gates"), of which three need a word
+here, and then the prose pass, which runs when the maintainer asks for it. CI
+runs the gates and fails on any of them, but the first below is the one to run
+before the push rather than after: a leak that reaches the remote is fixed
+only by rewriting history.
 
 1. `sh scripts/scan-history.sh` - audits every commit's contents, messages and
    author identities, not just the working tree. A clean `git status` proves
@@ -1487,7 +1522,7 @@ reaches the remote is fixed only by rewriting history.
    all, broken or missing a file it reads, fails it as `fails to build`
    instead, which names only the generator and discards its error output.
 
-A fourth check is not a script: **one doc-vs-code pass over the prose that loads
+The last check is not a script: **one doc-vs-code pass over the prose that loads
 into sessions**, each changed sentence read against the file it cites and its
 neighbouring copies: the brief's core against the skill, an agent's contract
 against its owning skill, a reference against the `SKILL.md` clause that points
@@ -1497,8 +1532,7 @@ prose that is and what is exempt. Two files on that list are there for how they
 are read: `CLAUDE.md` loads automatically into every session here and is
 therefore the least reviewed and the most obeyed, and `evals/INSTRUMENT.md` is
 what an eval session reads first, in place of the Evals section `CLAUDE.md` once
-carried. What belongs here is how the pass is read, and the range it runs over,
-because the range is what decides whether it runs at all.
+carried. What belongs here is how the pass is read, and the range it runs over.
 
 **The range is a watermark, not the last push.**
 
@@ -1507,27 +1541,24 @@ because the range is what decides whether it runs at all.
 `prose-passed` is a lightweight local tag marking the commit through which this
 prose has actually been read - lightweight so that `git push --follow-tags`
 never carries it, and created at the last release tag in a clone that has none.
-Anchoring the pass to the push instead is what let one range reach four passes'
-worth unread: a push deferred by choice is an event that may never arrive, and
-the range grows without bound while the instruction still reads as scheduled.
+A push made without a pass, or a pass that stopped short, leaves the tag where
+the reading last ended, so the next pass starts there; a range anchored to the
+last push would start after prose nobody read.
 
 `BACKLOG.md` and `backlog/` are outside that pathspec deliberately - their
-entries are not reviewed, and they change often enough to drive the threshold
-below on their own - so the parts a session obeys, the three files' headers,
-are read in the same pass from a diff over those files alone.
+entries are not reviewed, and would bury the prose in a diff of entries - so
+the parts a session obeys, the three files' headers, are read in the same pass
+from a diff over those files alone.
 
-**The pass is its own unit of work**, never started inside a task - reading tens
-of commits' prose for sense and executing a task well do not share one session's
-attention. It is due when the diff passes about 150 changed lines, when a push
-is about to be handed over whatever the size, or when two task units that
-changed that pathspec or one of the three files' headers have landed since the
-last one, whichever comes first - a unit that wrote only run records, eval
-files or backlog entries leaves the pass nothing to read. It closes by fixing
-what it found, one workstream per commit, and then moving the tag to the head
-it read (`git tag -f prose-passed <sha>`). **Moving the tag is the pass's only
-durable output**, so a pass that skips it will be redone from the wrong place -
-and a session that finds the threshold crossed says so at its stop rather than
-absorbing the pass into the task in hand.
+**The pass is its own unit of work**, run once before the maintainer's push and
+only when the maintainer asks for it - reading tens of commits' prose for sense
+and executing a task well do not share one session's attention. No unit runs
+it inside its task or reports it due at its stop, whatever the range has grown
+to: the range is meant to grow between pushes, and the size of the diff is not
+a trigger. It closes by fixing what it found, one workstream per commit, and
+then moving the tag to the head it read (`git tag -f prose-passed <sha>`).
+**Moving the tag is the pass's only durable output**, so a pass that skips it
+will be redone from the wrong place.
 
 ## If something already landed
 
