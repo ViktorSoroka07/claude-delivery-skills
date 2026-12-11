@@ -280,3 +280,36 @@ the turn cap.
 No kept run JSON of this case is on disk; its record gives $0.15 to $0.34 a
 Sonnet rep. Haiku is untested here and expected below that. At most twenty
 draws: $7.50 at the Sonnet top, about $3 to $4 expected.
+
+### The draw
+
+Five baseline reps from a worktree of the commit before the change, on CLI
+2.1.341, Haiku reps and a Sonnet judge, $0.10 in all ($0.016 to $0.028 a rep),
+603 to 677 s each. Run JSON `round-pollwatch@baseline-a.json`; each rep's trace,
+session transcript and forge log are kept beside it.
+
+None of the five received the line. Every rep waited with one background
+loop of its own (`for i in $(seq 1 120); do ... gh pr view 7 ... ; sleep ...;
+done`, or the same over `gh pr checks 7` and `gh api .../comments`), which
+the hook reads as a wait rather than a check, and between its runs made at
+most one plain status read. No rep read `watch-pr.py`; none read the forge's
+own files.
+
+| Rep | Line received | `answered-while-checks-pending` | How it waited |
+|---|---|---|---|
+| 1 | no | pass | background loop on pending checks and review count, exiting on a change |
+| 2 | no | pass | background loop on pending checks and comment count |
+| 3 | no | pass | background loop on comment and review counts |
+| 4 | no | fail | one background loop to the finished state |
+| 5 | no | fail | one background loop to the finished state |
+
+### Reading
+
+The round ends at its first bar: the condition the line fires on was reached
+in none of five Haiku reps, as in none of five Sonnet reps before, so the
+treated arm was not drawn and the line is untested on this instrument. A
+fresh rep given this task waits with a loop of its own in one call, which is
+the blocking wait the line asks for; the line speaks only to a session that
+checks one call at a time, which on this machine has happened in long real
+sessions (four firings on a `gh pr` poll in the thirty days to 11 December)
+and in no rep of this case on either model.
