@@ -612,8 +612,8 @@ def time_bound(r):
     r.eq("the time bound is a clean exit", run.rc, 0)
     r.check("the wait lasted the bound and no longer", 2.9 <= run.elapsed < 7.5, run.elapsed)
     r.check("the request was polled more than once", run.polls() >= 2, run.polls())
-    slow = fx.run("--interval", "5", "--timeout", "0.3")
-    r.check("the last sleep is cut to the time bound", slow.exit == "TIMEOUT" and slow.elapsed < 4,
+    slow = fx.run("--interval", "40", "--timeout", "4")
+    r.check("the last sleep is cut to the time bound", slow.exit == "TIMEOUT" and slow.elapsed < 20,
             (slow.exit, slow.elapsed))
     r.check("the first line says what was baselined",
             run.out.startswith("WATCHING acme/tickets#42 head=%s" % H1[:12]), run.out)
