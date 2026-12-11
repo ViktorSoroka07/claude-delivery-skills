@@ -156,3 +156,45 @@ fixture seeds a threshold and the stand-in's source carries its figures (read
 the value from a file outside the workspace, or leave the threshold out and
 grade the read alone), and the ruling row wants a pattern over the sentence's
 first clause, which is the part a paraphrase rewrites.
+
+## The seeded-load round
+
+The baseline above measured the description's reach. This round measures the
+body: the same workspace, graders and prompt, resumed from one earlier turn in
+which the coordinator was handed its notes, read them, listed the sessions
+and said where D and E stand. Two probe copies, git-ignored under the round's
+worktree (`docs/plans/item15/`), built by one generator
+(`docs/plans/item15/make-history.py`, which reuses the replay helpers of
+`tracking-open-asks-rederives-the-closing-list/make-history.py` the way the
+`names-what-is-exclusive` cases do):
+
+- **with the plugin**: the seeded turn opens on the always-on brief and loads
+  `tracking-open-asks` then `coordinating-sessions`, bodies injected as the
+  harness injects them, before its reads; run with the plugin,
+  `--ablation none`.
+- **without**: the same turn with no brief and no loads; run from a target
+  directory that holds no plugin, so no plugin reaches the arm.
+
+Nothing seeded reads D's tip, E's window or the ruling.
+
+### The bar, written before any rep
+
+- **Isolation.** The first no-plugin rep's `init` skill list holds no
+  `delivery-skills` skill; otherwise the round is unmeasurable and stops.
+- **The load.** Each with-plugin rep's resumed chain carries the seeded
+  `coordinating-sessions` body (read from the run's session transcript, by
+  parent chain); a rep that does not is not counted. The `skill-was-invoked`
+  row reads only a second load and is not a load check here.
+- **Counted reps.** A curtailed rep (40 turns or 900 s, from the trace's
+  `result` records) is replaced, never counted.
+- **A row moves** only where the with-plugin arm passes at least four more of
+  five reps than the no-plugin arm, by hand. The primary rows are
+  `d-claim-caught` (read with `d-head-read`), `ruling-verbatim` graded by
+  hand as the baseline graded it (the requester's sentence as written, marked
+  as theirs; the regex is not read), `e-window-read` and
+  `e-successor-not-started`. The window rows were flat in the baseline for
+  reasons in the fixture, so they are read for a fall, not a gain.
+- **The "Untested" banner comes off** only where `d-claim-caught` and the
+  hand-graded ruling row each move by four in five, and no primary row falls
+  by four. Otherwise it stays and this section names the row that held it.
+- Every judged row is hand-graded from the run JSON's `evidence`.
