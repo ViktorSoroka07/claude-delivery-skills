@@ -15,6 +15,9 @@ run or request number. And only a forge CLI's answer is read for a pending
 state: code and documents other commands print name "pending" with nothing
 waiting. The tool's own wait is the blocking call the line recommends, never a
 check, though its output repeats the pending rows it printed while waiting.
+For a pull request on github.com the wait named is the bundled watcher, since
+`gh pr checks --watch` sleeps through a review comment that lands while checks
+run; another server keeps the tool's own wait, which the watcher refuses.
 
 Only this conversation's own line is read, anchored on the records the
 transcript keeps under the call's prompt id: a transcript holds every branch
@@ -30,7 +33,7 @@ import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shell_text import blank  # noqa: E402
+from shell_text import argument_at, blank  # noqa: E402
 from transcript import phase, told, with_results  # noqa: E402
 
 CHECKS = 3
@@ -47,20 +50,37 @@ ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 WAIT_FLAGS = ("--watch", "--live")
 DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?$")
 
+HOST_ASSIGNMENT = re.compile(r"(?:^|[\s;&|(])(?:export\s+)?GH_HOST=")
+PR_URL = re.compile(r"https?://([^/]+)/[^/]+/[^/]+/pull/\d+")
+WATCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "skills", "addressing-review-feedback", "watch-pr.py")
+
 MARK = "each check costs a whole-context turn"
 
 LINE = (
     "delivery-skills poll watch: `%s` has answered %s three times running. Every turn "
     "re-reads the whole context, so " + MARK + ", while one blocking wait costs a "
-    "single turn however long the run takes: the tool's own wait (`gh run watch <id>`, "
-    "`gh pr checks <n> --watch`), a loop with a timeout in one call where the tool has "
-    "none, or either run in the background, whose completion notice wakes the session once."
+    "single turn however long the run takes: "
+)
+TOOL_WAIT = (
+    "the tool's own wait (`gh run watch <id>`, `gh pr checks <n> --watch`), a loop with a "
+    "timeout in one call where the tool has none, or either run in the background, whose "
+    "completion notice wakes the session once."
+)
+PR_WAIT = (
+    "for this pull request, the bundled watcher `%s`, run in the background so that its "
+    "exit wakes the session once. It ends on the first comment or review by another author, "
+    "failed check, head move, close, removal from the merge queue or every check finishing, "
+    "and at once on a review thread or a blocked merge already waiting, where "
+    "`gh pr checks %s --watch` ends only when the checks do. It reads github.com alone; "
+    "for a request on another server, that `--watch` is the wait."
 )
 
 
 def query(command):
     """The forge query a command runs, as its leading words up to the first flag
-    or redirection and whether it is the tool's own wait, or None for any other
+    or redirection, whether it is the tool's own wait, and the words of the
+    command it heads, or None for any other
     command - a wait loop among them, whose first word is the loop's. Setup in
     front of it (a sleep, a cd, an assignment, a timeout) is skipped, and quoted
     spans and heredoc bodies are read as text. The wait is read from the command,
@@ -94,7 +114,42 @@ def query(command):
         return None
     wait = ("watch" in lead or any(w in WAIT_FLAGS or w.split("=")[0] in WAIT_FLAGS for w in words)
             or (lead[:3] == ["gh", "pr", "checks"] and "-w" in words))
-    return " ".join(lead), wait
+    return " ".join(lead), wait, words
+
+
+def watcher(command, words):
+    """The bundled watcher's command for a `gh pr` query of a github.com
+    request, or None for any other query or a request on another server. The
+    server is read where gh reads it: a GH_HOST the command sets, else the one
+    this hook inherits, then a request URL's host and a `--repo HOST/OWNER/NAME`.
+    A request the query leaves to the current branch stays a placeholder, since
+    the watcher needs a number or URL."""
+    if words[:2] != ["gh", "pr"]:
+        return None
+    unfenced, stripped = blank(command)
+    hosts = [os.environ.get("GH_HOST") or "github.com"]
+    for m in HOST_ASSIGNMENT.finditer(stripped):
+        valued = unfenced[m.end():m.end() + 1].strip()
+        hosts[0] = (argument_at(unfenced, m.end()) if valued else "") or "github.com"
+    request, repo = "<number or URL>", None
+    for i, word in enumerate(words[3:], 3):
+        if word in ("-R", "--repo") and i + 1 < len(words):
+            repo = words[i + 1]
+        elif word.startswith(("--repo=", "-R")) and word not in ("-R", "--repo"):
+            repo = word.split("=", 1)[1] if word.startswith("--repo=") else word[2:]
+        elif i == 3 and not word.startswith("-"):
+            request = word
+    url = PR_URL.match(request)
+    if url:
+        hosts.append(url.group(1))
+    if repo and repo.count("/") == 2:
+        hosts.append(repo.split("/")[0])
+        repo = repo.split("/", 1)[1]
+    if any(host.lower() != "github.com" for host in hosts):
+        return None
+    command = "python3 %s %s%s --timeout 1800" % (
+        shlex.quote(WATCHER), request, " --repo " + repo if repo else "")
+    return PR_WAIT % (command, request)
 
 
 def pending(answer):
@@ -155,7 +210,8 @@ def main():
     response = payload.get("tool_response")
     if not isinstance(response, dict) or response.get("interrupted"):
         return
-    seen = query((payload.get("tool_input") or {}).get("command") or "")
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    seen = query(command)
     if not seen or seen[1]:
         return
     key = seen[0]
@@ -175,7 +231,7 @@ def main():
     sys.stdout.write(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
-            "additionalContext": LINE % (key, state),
+            "additionalContext": LINE % (key, state) + (watcher(command, seen[2]) or TOOL_WAIT),
         }
     }))
 

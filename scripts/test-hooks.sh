@@ -2032,7 +2032,7 @@ ctx=$(context_of "$(poll "$WORK/poll3.jsonl" "$checks" "$waiting")")
 contains "poll watch speaks at the third pending answer of one query" "$ctx" "$poll_mark"
 contains "poll watch names the query it saw" "$ctx" "gh pr checks 42"
 contains "poll watch names the pending state it saw" "$ctx" "answered pending"
-contains "poll watch names the tool's own wait" "$ctx" "--watch"
+contains "poll watch names the bundled watcher as the wait for a github.com request" "$ctx" "watch-pr.py"
 
 { poll_call a "$checks" "$waiting"; poll_call now "$checks" "$waiting"; } > "$WORK/poll2.jsonl"
 out=$(poll "$WORK/poll2.jsonl" "$checks" "$waiting")
@@ -2241,6 +2241,63 @@ contains "poll watch counts a check whose parallel call finished first, off the 
 branches "$WORK/poll-fast-told.jsonl" fast-told
 out=$(poll_in "$WORK/poll-fast-told.jsonl" mine)
 empty "poll watch counts its line under a parallel call that finished first as told" "$out"
+
+# 21g. Poll watch names the bundled watcher as the wait for a gh pr poll of a
+#      github.com request, since gh pr checks --watch sleeps through a comment
+#      that lands while checks run. The server is read where gh reads it - a
+#      GH_HOST the command sets, else the hook's own, then a request URL and a
+#      --repo naming a host - and a request elsewhere, like any other query,
+#      keeps the tool's own wait, which the watcher refuses to replace.
+poll_line() { # $1 = command; the line at its third pending answer, GH_HOST unset unless the caller exported one
+  { poll_call a "$1" "$waiting"; poll_call b "$1" "$waiting"; poll_call now "$1" "$waiting"; } > "$WORK/poll-host.jsonl"
+  context_of "$(poll "$WORK/poll-host.jsonl" "$1" "$waiting")"
+}
+tool_wait="\`gh pr checks <n> --watch\`"
+
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42')
+contains "poll watch hands the watcher the request number" "$ctx" " 42 --timeout 1800"
+contains "poll watch says what the tool's own wait would miss" "$ctx" "gh pr checks 42 --watch\` ends only when the checks do"
+"$PY" -c 'import os, re, shlex, sys
+m = re.search(r"`python3 (.+?) 42 --timeout", sys.argv[1])
+sys.exit(0 if m and os.path.isfile(shlex.split(m.group(1))[0]) else 1)' "$ctx"
+check "poll watch names a watcher path that exists, the plugin's own" 0 $?
+
+ctx=$(unset GH_HOST; poll_line 'gh pr view 42 --json statusCheckRollup --jq .statusCheckRollup')
+contains "poll watch names the watcher for any gh pr query, not only checks" "$ctx" " 42 --timeout 1800"
+
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 -R octo/app')
+contains "poll watch carries the query's repository to the watcher" "$ctx" " 42 --repo octo/app --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 --repo=octo/app')
+contains "poll watch reads a repository joined to its flag" "$ctx" " 42 --repo octo/app --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 -R github.com/octo/app')
+contains "poll watch hands the watcher a github.com repository as OWNER/NAME" "$ctx" " 42 --repo octo/app --timeout 1800"
+
+ctx=$(unset GH_HOST; poll_line 'gh pr checks https://github.com/octo/app/pull/42')
+contains "poll watch hands the watcher a github.com request URL" "$ctx" " https://github.com/octo/app/pull/42 --timeout 1800"
+
+ctx=$(unset GH_HOST; poll_line 'gh pr view --json state')
+contains "poll watch leaves the request a placeholder where the query names none" "$ctx" " <number or URL> --timeout 1800"
+
+for other in 'GH_HOST=ghe.example.com gh pr checks 42' 'export GH_HOST="ghe.example.com"; gh pr checks 42' \
+    'gh pr checks https://ghe.example.com/octo/app/pull/42' 'gh pr checks 42 -R ghe.example.com/octo/app'; do
+  ctx=$(unset GH_HOST; poll_line "$other")
+  lacks "poll watch keeps the tool's own wait for another server: $other" "$ctx" "watch-pr.py"
+  contains "poll watch names the tool's own wait for another server: $other" "$ctx" "$tool_wait"
+done
+
+ctx=$(export GH_HOST=ghe.example.com; poll_line 'gh pr checks 42')
+lacks "poll watch reads the GH_HOST the session inherits" "$ctx" "watch-pr.py"
+contains "poll watch names the tool's own wait under an inherited GH_HOST" "$ctx" "$tool_wait"
+ctx=$(export GH_HOST=ghe.example.com; poll_line 'GH_HOST=github.com gh pr checks 42')
+contains "poll watch reads a GH_HOST the command sets over the inherited one" "$ctx" "watch-pr.py"
+ctx=$(unset GH_HOST; poll_line 'GH_HOST= gh pr checks 42')
+contains "poll watch reads an emptied GH_HOST as github.com" "$ctx" "watch-pr.py"
+
+for other in 'gh run view 7001' 'az pipelines runs show --id 9' 'glab ci status'; do
+  ctx=$(unset GH_HOST; poll_line "$other")
+  lacks "poll watch names no watcher for a query that is not gh pr: $other" "$ctx" "watch-pr.py"
+  contains "poll watch names the tool's own wait for a query that is not gh pr: $other" "$ctx" "$tool_wait"
+done
 
 "$PY" -c 'import json, re, sys
 for matcher in json.load(open(sys.argv[1]))["hooks"]["PostToolUse"]:
