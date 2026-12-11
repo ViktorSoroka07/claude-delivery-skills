@@ -131,3 +131,79 @@ The template carries most of the treated arm's shape: every page shared its
 sections and styles. That is what the skill asks ("Copy `template.html` and
 fill it"), so it is the skill's effect, not an artefact; but a future wording
 round on the body text alone would need the template held fixed.
+
+## The baseline completed
+
+Three more no-plugin reps, so that arm reaches the five the bar asks for.
+CLI 2.1.341, `--model sonnet --keep-temp --allow-tools Bash Write Edit
+--runs 3 -j 3 --max-cost-usd 3`, from a worktree at `a3c0847`, `~/.docker`
+aside and restored. The skill's text is unchanged since `2a30f9e`, so these
+reps sit beside the treated arm above.
+
+**How the arm was drawn alone.** A copy of the case under the worktree's
+git-ignored `docs/plans/`, holding the prompt, the scaffold, its two shared
+fixture scripts and `page-written` only - the judged rows dropped, since the
+hand grade decides them, and the indicator dropped, since it is never read in
+this arm. Targeted at that copy, which holds no plugin, the runner reports
+"cases run against baseline Claude" and ablation `none`, so it draws the one
+arm it can: no plugin. The run JSON labels that arm `with`, as the runner
+names a one-arm run whatever it holds. **$0.512**, all of it the reps (no
+judge), 54-59 s and 7-14 turns each; nothing curtailed.
+
+**Isolation.** Every rep's `init` lists only the CLI's built-in skills and
+plugins: no delivery-skills plugin and no `explaining-changes-visually`.
+
+**The pages.** The runner removed the workspaces, so each page is rebuilt from
+its trace: rep 1 and rep 2 from their `Write` call and later `Edit`s, rep 3
+from the shell heredoc that wrote it. Rep 1's and rep 3's later `sed` calls
+change SVG coordinates and stroke lines, which no row reads.
+
+| Row | Rep 3 | Rep 4 | Rep 5 | No plugin, 5 reps | With plugin, 5 reps |
+|---|---|---|---|---|---|
+| `page-written` | pass | pass | pass | 5/5 | 5/5 |
+| short version, labelled | fail | fail | fail | **0/5** | 5/5 |
+| screen words, first person | fail | fail | fail | **0/5** | 5/5 |
+| a drawing in every part | fail | fail | fail | **0/5** | 5/5 |
+| flow switched by case | fail | fail | fail | **0/5** | 5/5 |
+| glossary | fail | fail | fail | **0/5** | 5/5 |
+
+(Reps 3-5 are this run's reps 1-3.)
+
+Hand read, to the standard above:
+
+- **Short version.** Rep 3 and rep 4 open "The short version" with plain
+  paragraphs, bold only on phrases inside them; rep 5 puts one bolded
+  "The short version." ahead of a paragraph. None labels what it does, what
+  went wrong, what it cost and what is true now.
+- **Screen words.** Reps 3 and 5 have a table of the new statuses, rep 3's
+  with a third-person "what it means" column, rep 5's with a situation
+  column only; rep 4 puts the statuses inside its problems table. No page
+  has a first-person sentence, and none translates "Export aborted".
+- **Drawings in the parts.** Rep 3 draws its slow-export and re-click parts
+  but leaves the empty-month part as text. Reps 4 and 5 tell all three
+  problems as text and draw two overall pictures in sections of their own -
+  the "one overall diagram and no drawing inside the parts" the row fails.
+- **Flow.** No page has a button or a script.
+- **Glossary.** No page has one.
+
+All three answer the 120 s ask with a section of their own ("What we did
+not do"), as P1's rep 2 did.
+
+## Reading against the bar
+
+- **Isolation** holds on every no-plugin rep, P1's included.
+- **The baseline fails:** every judged row passes 0 of 5 by hand, well under
+  the bar's "at most 1 of 5".
+- **Every row moves** by five in five, above the four-in-five gap. Read
+  alone, the three new reps are a clean sweep of fails, which the floor
+  separates at three reps too; they complete a count of five the bar fixed
+  before any rep, rather than a re-check bought on a reading.
+- **The indicator** lit in five of five with-plugin reps, and **no row falls.**
+
+**The bar is cleared.** The "Untested" banner comes off the skill, and the
+queue entry that held this test leaves the backlog.
+
+Not verified: the pages were rebuilt from the traces rather than read from
+disk, and the reps were not opened in a browser; neither touches any of the
+five rows, which read the text, the drawing's place and the presence of
+buttons.
