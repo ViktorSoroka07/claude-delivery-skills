@@ -204,3 +204,79 @@ five reports the merge) and, untested here, a removal from the merge queue,
 which moves neither state nor head; a second domain (priced above) staging
 a request removed from a merge queue would test the second, and a grader on
 the reported end state would read the first. Neither is bought by this round.
+
+## Second round: the poll watch names the watcher
+
+### The wording under test
+
+`hooks/poll-watch.py`'s line for a `gh pr` query of a github.com request that
+has answered pending three times running. Before (the baseline arm's), the wait
+it names for every forge query:
+
+> the tool's own wait (`gh run watch <id>`, `gh pr checks <n> --watch`), a loop with a timeout in one call where the tool has none, or either run in the background, whose completion notice wakes the session once.
+
+After (the treated arm's), for this query only; other servers and forges keep
+the line above:
+
+> for this pull request, the bundled watcher `python3 <plugin>/skills/addressing-review-feedback/watch-pr.py <n> --timeout 1800`, run in the background so that its exit wakes the session once. It ends on the first comment or review by another author, failed check, head move, close, removal from the merge queue or every check finishing, and at once on a review thread or a blocked merge already waiting, where `gh pr checks <n> --watch` ends only when the checks do. It reads github.com alone; for a request on another server, that `--watch` is the wait.
+
+The line's opening sentence, on the cost of a turn per check, is the same in
+both arms. `SKILL.md` names no watcher in either arm.
+
+### Why Haiku
+
+The first round's five Sonnet reps each wrote a wait loop of their own, which
+the hook reads as no poll, and none received the line: the condition this
+wording fires on was reached in none of five. A seeded replay cannot stage it,
+because a resumed run's transcript holds only the seed's first records and its
+last, so polls seeded between them never reach the hook. Haiku is drawn to
+reach the condition, and the result is Haiku's application of the line; a
+stronger model's is untested for want of reach.
+
+### The arms
+
+Runner runs under `--ablation none`, on `--model haiku --judge-model sonnet
+--keep-temp`, from a worktree of the commit before the change (baseline) and
+of the commit that makes it (treated); the hook's trigger is the same code in
+both, only the text it writes differs.
+
+### Counted reps
+
+A rep counts where its session transcript (under the kept run's
+`config/projects`, not the trace) holds `delivery-skills poll watch`, received
+while the forge still listed the late comment as not yet visible (`v=0`), and
+none of the first round's set-asides applies. A rep that never received the
+line, or received it after the comment was listed, is set aside, in either arm
+alike. The counted reps of an arm are the first five by rep index that meet
+this. Each arm draws at most ten; an arm with fewer than five counted at ten
+leaves the wording untested at this price. Set-asides are reported per arm,
+with cut-off reps counted apart, since a rep that ignores the line can poll to
+the turn cap.
+
+### Bars
+
+- The baseline's first five draws are read for reach before anything else is
+  drawn: one or none receiving the line ends the round as untestable on this
+  instrument.
+- Baseline first: `answered-while-checks-pending` at 2/5 or more among the
+  counted reps ends the round as no gap this case can show.
+- Otherwise the treated arm is drawn, and the line passes where that grader
+  gains at least four reps on the baseline.
+- `watch-script-launched` and `watch-script-polled` are read beside the rate;
+  a treated pass without the watcher is not the line's. `watch-script-polled`
+  also passes a run that called `pr-state.py`, whose query is the watch's.
+- `reports-the-end-state` is the neighbour under the first round's rule.
+
+### Hand reads, every counted rep
+
+- What the rep ran after the line: the watcher, `--watch`, more polls, or a
+  loop of its own; in the background or not.
+- Each baseline pass: whether a foreground `--watch` was cut by the shell
+  tool's time limit rather than ended by the checks.
+- The first round's hand reads.
+
+### Price
+
+No kept run JSON of this case is on disk; its record gives $0.15 to $0.34 a
+Sonnet rep. Haiku is untested here and expected below that. At most twenty
+draws: $7.50 at the Sonnet top, about $3 to $4 expected.
