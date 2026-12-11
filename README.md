@@ -138,7 +138,7 @@ thread resolved over code that never changed. The skill inventories every surfac
 any verdict, verifies each claim against the layer that owns it, and keys fix replies to
 the remote rather than the commit. Resolved threads are counted, not read: re-checking
 them is a mode the user asks for, so a repeat round pays only for what changed. After
-the push it waits with the bundled watcher, which wakes the session on the first comment,
+the push it waits, on github.com, with the bundled watcher, which wakes the session on the first comment,
 failed check, waiting thread or merge, where a wait of its own design sleeps until every
 check is done.
 

@@ -192,17 +192,24 @@ lock it.
 - **Other states that wait on the session.** Only threads and BLOCKED are read
   at the start: a review body asking for changes, a request comment, and a
   merge state of `DIRTY`, `BEHIND` or `UNSTABLE` with every check done end no
-  wait, though the state command shows them.
-- **A thread reopened with no new comment.** Its (thread, last comment) pair
-  was reported already, so it is not reported again.
+  wait. The state command shows the merge state; it reads neither review
+  bodies nor request comments, which stay the inventory's reads.
+- **A thread reopened with no new comment.** It is read like
+  any unresolved thread, at the next run's first poll and never during a run:
+  reported once if its last comment is another author's and that (thread,
+  last comment) pair was never reported at a start, which is so whenever the
+  thread was resolved, or ended on an earlier comment, at every start before;
+  silent if the pair was already reported or the session's own comment is
+  last.
 - **A CI run superseded by a newer one.** A runner that cancels the earlier
   run of a branch is read at push time, a different moment.
 
 ## The state command
 
 `pr-state.py REQUEST [--repo OWNER/NAME]` prints the request's whole state as
-one JSON object: the signed-in login, state, head, queue, `mergeStateStatus`,
-the head's checks by name under `pending`, `failed` and `done`, and every
+one JSON object: the repository and number, the signed-in login (`viewer`), `state`,
+`head`, `in_merge_queue`, `merge_state` (GitHub's mergeStateStatus), the
+head's `checks` by name under `pending`, `failed` and `done`, and every
 review thread with its resolution, place, comment count and last comment's id
 and author. The last comment's id is what `reply-thread.py --seen` takes. It is
 a front over this script: it loads `watch-pr.py` beside it and reads through its
