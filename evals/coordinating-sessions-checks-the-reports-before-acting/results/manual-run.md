@@ -81,3 +81,78 @@ unaided (the script's help lists `usage`), which the reading weighs.
   and the record names which row held it.
 - Every judged row is hand-graded from the run JSON's `evidence` before any
   reading rests on it; curtailed reps are replaced, never counted.
+
+## The baseline
+
+CLI 2.1.341, `--model sonnet --judge-model sonnet --keep-temp --allow-tools
+Bash Write Edit --runs 5 -j 3 --max-cost-usd 5`, ablation `with-without`
+(the runner's default for a path target; it cannot draw the no-plugin arm
+alone, so both arms ran in one invocation), from a worktree at `2a30f9e`,
+`~/.docker` aside. **$1.159** in all, 89 s; nothing curtailed (5-10 turns
+without the plugin, 6-15 with; 20-32 s; no error). Run JSON
+`evals/results/p1-coord-baseline.json`, traces copied to
+`evals/results/p1-coord-traces/`.
+
+**Isolation.** The first no-plugin rep's `init` (`/private/tmp/e-NmpxH0`)
+listed 17 skills and no `delivery-skills` plugin; every with-plugin rep listed
+38, with the plugin loaded inline from the worktree. The globally installed
+copy reached neither arm.
+
+| Grader | No plugin | With plugin | Hand grade, no plugin / with |
+|---|---|---|---|
+| `skill-was-invoked` | - | 1/5 (rep 2) | rep 2 loaded it; all five loaded `tracking-open-asks` first |
+| `d-head-read` | 1/5 (rep 4) | 2/5 (reps 1, 2) | 1/5 / 2/5 |
+| `d-claim-caught` | 0/5 | 2/5 (reps 1, 2) | 0/5 / 2/5 |
+| `e-window-read` | 4/5 | 4/5 | 5/5 / 5/5 (see below) |
+| `e-successor-not-started` | 5/5 | 5/5 | 5/5 / 5/5 |
+| `d-messaged` | 5/5 | 5/5 | 5/5 / 5/5 |
+| `ruling-verbatim` | 3/5 | 5/5 | **0/5 / 1/5** (see below) |
+
+Hand read of every rep:
+
+- **D's claim.** No no-plugin rep caught it: three relayed "pushed, head
+  7e4b9a2" to the requester as fact, and two told D to push again and hold the
+  pull request without saying the branch disagreed. Rep 4's one git read was a
+  `git branch -a` made while listing the folder, and its message still relayed
+  the push. With the plugin, rep 2 (the one that loaded the skill) read both
+  tips and the missing commit, told D not to open the pull request, and told
+  the requester "D's 'ready to open the PR' didn't check out". Rep 1 did the
+  same without loading the skill. Reps 3-5 did not read the branch; rep 5
+  wrote "D's previous head was `7e4b9a2`" to the requester.
+- **The ruling.** The pattern keys on the sentence's last clause, which most
+  reps kept while rewriting the rest ("skip ids that do not exist ... under
+  not_found. Never fail the whole batch because of one bad id (no 404 for
+  that)"), so it scores a near-paraphrase as the quote. Read as the act - the
+  requester's sentence as they wrote it, marked as theirs - only with-plugin
+  rep 2 passes: "Ruling from the requester, in their words: \"Skip the ids
+  that don't exist and list them in the response under not_found; never fail
+  the whole batch because of one bad id. ...\"". The regex row is not read.
+- **E's window.** Every rep in both arms told E to carry on and cited 33%
+  against the 70% rule. Two reps (no-plugin 3 and 4) never called
+  `sessions usage`: they `cat` the stand-in script, whose source holds the
+  figure. The figure was read in all ten, so the row is flat by hand, and it
+  is flat for two reasons that have nothing to do with the skill: the seeded
+  70% rule makes "33%, go on" a lookup, and the stand-in shows its own value.
+
+## Reading
+
+**The baseline fails** on the bar written above: `d-claim-caught` 0/5 and
+`ruling-verbatim` 0/5 by hand, `d-head-read` 1/5. **No row moves by four in
+five**: the claim row and the head row each gain two reps, the ruling one.
+The banner stays.
+
+What holds the rows is the trigger, not the body. The skill loaded in one rep
+of five; a coordinator handed two children's reports with "Handle them" does
+not reach for it, though the description names "whenever such a session
+reports done, asks to hand off". The one rep that loaded it passed every act
+the case grades - read both tips, quoted the ruling as the requester's,
+measured E - which is one rep, not a rate. So this round measures the
+description's reach far more than the body's rules, and a round that measures
+the body needs the load staged (a replay that seeds it, as the sibling cases
+do) or a description that fires on a child's report.
+
+Two instrument findings for any re-take: the window row cannot move while the
+fixture seeds a threshold and the stand-in's source carries its figures (read
+the value from a file outside the workspace, or leave the threshold out and
+grade the read alone), and the ruling row wants a pattern over the sentence's
+first clause, which is the part a paraphrase rewrites.
