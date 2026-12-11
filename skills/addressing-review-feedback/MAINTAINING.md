@@ -42,8 +42,8 @@ fresh or resumed, also reads the review threads and the merge state (the state
 command's read), and `ACTIONABLE-AT-START` ends the wait at once on either of:
 
 - **an unresolved thread whose last comment is another author's** and was
-  already seen. A comment newer than the saved state is the comment exit's, and
-  is not reported twice; the session's own login matches whatever its letter
+  already seen. A comment newer than the saved state is the comment exit's
+  alone in that poll; the session's own login matches whatever its letter
   case, and with any `[bot]` dropped, since GraphQL spells an app's login
   without it while REST and `--self` carry it.
 - **a BLOCKED merge with every check finished**: the rollup holds at least one
@@ -57,11 +57,17 @@ session chose not to answer (a bot's), or a merge waiting on an approval the
 session cannot give, would end every later wait at once: BLOCKED with every
 check done is the resting state of a request awaiting review. A thread is
 reported again only when its last comment changes, and a blocked merge again
-on a new head. Both keys are optional on read, so a state file from before the
+on a new head. A comment the comment exit reported and nobody answered is
+reported once more, by the next run's start: that is the reply a session
+skipped while it answered the rest of a batch, and it costs one early wake to
+a session that restarts the watch before answering. Both keys are optional on read, so a state file from before the
 exit resumes, and it reports once what waits. The exit ranks after the comment
 exit and before the all-done one. Tests `threads_that_predate_the_wait`,
 `threads_that_do_not_wait_on_the_session`, `a_blocked_merge_with_nothing_running`
-and `state_files_from_before_the_start_exit`.
+and `state_files_from_before_the_start_exit`. The threads are read after the
+comment surfaces, so a reply landing between the two reads is not yet seen and
+stays the comment exit's; read first, they would let the baseline mark it seen
+unreported.
 
 ## The stand-in interprets; it never echoes
 
@@ -177,6 +183,18 @@ lock it.
   seen live.
 - **A request with no checks at all.** A blocked merge is reported only with a
   check finished, so a repository with no checks never gets it.
+- **A rollup still filling.** A quick check that registers before the slow
+  workflows of a new head reads as every check finished, so a BLOCKED merge
+  is reported early, once for that head.
+- **A thread listing that fails for good.** It fails the first poll like any
+  read, so after the failed polls the watch ends `UNREADABLE` and no other exit
+  can fire; a read that fails and recovers is retried with the poll.
+- **Other states that wait on the session.** Only threads and BLOCKED are read
+  at the start: a review body asking for changes, a request comment, and a
+  merge state of `DIRTY`, `BEHIND` or `UNSTABLE` with every check done end no
+  wait, though the state command shows them.
+- **A thread reopened with no new comment.** Its (thread, last comment) pair
+  was reported already, so it is not reported again.
 - **A CI run superseded by a newer one.** A runner that cancels the earlier
   run of a branch is read at push time, a different moment.
 
