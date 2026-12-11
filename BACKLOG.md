@@ -182,9 +182,10 @@ by a reader who did not write it before it lands, and every check's firings
 are read by hand on kept transcripts after it lands - and where the trace
 cannot be made exact the entry stays a wording.
 
-**The order within a tier is the order a round takes entries up**, so where a
-line is placed decides when it runs, and a line appended at the end runs last
-whatever it is worth. A new entry, or one moving back from parked, is placed
+**The order within a tier is the order the weekly review offers entries to the
+maintainer**, who picks what is worked, so where a line is placed decides when
+it is offered, and a line appended at the end is offered last whatever it is
+worth. A new entry, or one moving back from parked, is placed
 where its value sits among its neighbours, with three things in view: how
 often the mechanism costs the operator and what each occurrence costs - a
 rule that saves a turn in every message sits above one that saves a review
