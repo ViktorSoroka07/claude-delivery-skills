@@ -389,6 +389,10 @@ MUTATIONS = [
      '    owner, name, number = resolve_request(args)\n    return owner, name, number\n    host = os.environ.get("GH_HOST")',
      "the state command refuses a number with --repo under another host"),
     # What already waits at the start.
+    ("threads-read-before-the-comments",
+     '    snap = request_snapshot(gh, owner, name, number, False)\n    snap["comments"] = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}\n    if threads:\n        snap["viewer"], snap["merge_state"], snap["threads"] = gh.review_state(owner, name, number)',
+     '    snap = request_snapshot(gh, owner, name, number, threads)\n    snap["comments"] = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}',
+     "a reply landing between the comment listing and the thread listing ends the wait as a comment"),
     ("start-exit-never-fires",
      '            if start:\n                events["ACTIONABLE-AT-START"] = start',
      '            if False:\n                events["ACTIONABLE-AT-START"] = start',

@@ -259,8 +259,12 @@ def request_snapshot(gh, owner, name, number, threads):
 
 
 def snapshot(gh, owner, name, number, threads=False):
-    snap = request_snapshot(gh, owner, name, number, threads)
+    """The threads are read after the comment surfaces, so a reply landing between the two reads is not yet
+    seen and stays the comment exit's; read the other way, the baseline would mark it seen unreported."""
+    snap = request_snapshot(gh, owner, name, number, False)
     snap["comments"] = {key: gh.listing(template, owner, name, number) for key, _, template in SURFACES}
+    if threads:
+        snap["viewer"], snap["merge_state"], snap["threads"] = gh.review_state(owner, name, number)
     return snap
 
 

@@ -20,7 +20,8 @@ each thread the first or last N of its comments as its `comments(...)` asks, and
 model's `merge_state` and `login` as the merge state and the viewer. Faults: `fail_reads` (a list; each entry fails `count` calls, with an
 optional `message`, once `after` polls have finished), `stall` (a call that passes the host
 and argument checks, `other_default_host` and `unauthenticated` sleeps `seconds` first),
-`unauthenticated`, `no_user`, `threads_null` (the thread listing answers a null request)
+`unauthenticated`, `no_user`, `threads_null` (the thread listing answers a null request),
+`before_threads` ({list name: item}, appended once just before the first thread listing is answered)
 and `other_default_host` (the client's configuration knows another
 host only, so a call with no GH_HOST goes there and fails). A GH_HOST other than github.com fails every call, and a forced colour (CLICOLOR_FORCE, or
 GH_FORCE_TTY with NO_COLOR unset) colours the JSON.
@@ -120,6 +121,10 @@ def threads(model, query, fields):
     some = re.search(r"comments\((first|last): (\d+)\)", query)
     if not first or not some:
         return fail("reviewThreads and comments each need first: or last: in this stand-in")
+    landing = model.get("faults", {}).pop("before_threads", None)
+    if landing:
+        for key, item in landing.items():
+            model.setdefault(key, []).append(item)
     if model.get("faults", {}).get("threads_null"):
         emit({"data": {"viewer": {"login": model["login"]}, "repository": {"pullRequest": None}}})
         return 0

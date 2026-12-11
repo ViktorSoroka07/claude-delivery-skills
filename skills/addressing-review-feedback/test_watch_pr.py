@@ -452,6 +452,16 @@ def threads_that_predate_the_wait(r):
            "ACTIONABLE-AT-START")
     r.check("the next wait names that thread", "last comment 5 by bob" in run.out, run.out)
 
+    fx = Fixture(review_comments=[review_comment(1, "alice", "rename x"), review_comment(2, "author", "done")],
+                 threads=[thread("T1", (1, "alice"), (2, "author"))])
+    fx.edit(lambda m: m["faults"].update(before_threads={"review_comments": review_comment(9, "bob", "racing")}))
+    fx.edit(lambda m: m.update(threads=[thread("T1", (1, "alice"), (2, "author"), (9, "bob"))]))
+    run = fx.run()
+    r.exit("a reply landing between the comment listing and the thread listing ends the wait as a comment", run,
+           "COMMENT")
+    r.check("the racing reply is reported on the poll after the baseline", "racing" in run.out and run.polls() == 2,
+            (run.polls(), run.out))
+
     fx = predating()
     fx.run()
     fx.edit(lambda m: (m["review_comments"].append(review_comment(9, "bob", "between runs", reply=1)),
