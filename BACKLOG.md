@@ -19,7 +19,7 @@ while a promoted one keeps none and lives in its skill. A review-pr or
 agent-contract change runs the wording test first, and a baseline that
 already passes means decline, not land.
 
-**A session does not write into this file at its close.** A lesson met in a
+**A session does not write a lesson into this file at its close.** A lesson met in a
 session goes as one line to the inbox,
 `~/.local/state/delivery-skills/lesson-inbox.md`, with no search and no commit.
 The weekly review reads the inbox, the maintainer picks from what recurred, and
@@ -128,12 +128,12 @@ its own circumstance, held to the same bar as the sentence:
     of three skipped the contradicted one; a review whose sample stopped at
     the opening entries of a nine-row record)
 
-A sighting is added only by a session that hit the mechanism itself — agreeing
+A sighting is added only for a session that hit the mechanism itself — agreeing
 with an entry is not an observation — and an entry carrying no count stands at
 the one sighting that queued it, so the first sighting added makes two.
 
 **A hit in `backlog/parked.md`** — move the entry back to its tier here with
-your own circumstance added. It arrives carrying two sightings, which makes it
+the new circumstance added. It arrives carrying two sightings, which makes it
 eligible for a round at once.
 
 **A hit in `backlog/declined.md`** — read the reason rather than writing the
@@ -197,7 +197,7 @@ so a cheap check on a modest entry sits above a round on a strong one, and
 among wordings one whose baseline can be drawn on a case that already exists
 sits above one that needs a fixture built first. The commit that adds it says which
 entry it was placed above and why, and the session's closing message says
-where it landed, so the operator reads when it will run instead of asking.
+where it landed, so the operator reads when it will be offered instead of asking.
 The tiers themselves are the maintainer's read of what a rule would be worth,
 and the sighting count is what says it is ready to test; nothing here is
 pre-approved.

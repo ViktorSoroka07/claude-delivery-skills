@@ -197,9 +197,9 @@ full before a second line is written. Where the mechanism is already in the
 queue, add a sighting to that entry instead of a new line, so each entry
 carries its own count and recurrence needs no separate bookkeeping; where it
 is parked, the move back carries the sighting; where it is declined, the
-reason there answers the line rather than licensing it. Only a session that
-hit the mechanism itself adds a sighting: reading an entry and agreeing with
-it is not an observation.
+reason there answers the line rather than licensing it. A sighting is added
+only for a session that hit the mechanism itself: reading an entry and
+agreeing with it is not an observation.
 
 The count goes in the parenthetical the entry already carries, each sighting
 its own circumstance and held to the same no-proper-nouns bar as the entry's
