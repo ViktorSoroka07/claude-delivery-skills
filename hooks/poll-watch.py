@@ -51,11 +51,11 @@ WAIT_FLAGS = ("--watch", "--live")
 DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?$")
 
 HOST_ASSIGNMENT = re.compile(r"(?:^|[\s;&|(])(?:export\s+)?GH_HOST=")
-PR_URL = re.compile(r"https?://([^/]+)/[^/]+/[^/]+/pull/\d+")
-WATCHER_URL = re.compile(r"^https?://[^/]+/[^/]+/[^/]+/pull/\d+(?:[/?#].*)?$")
-NUMBER = re.compile(r"^\d+$")
+PR_URL = re.compile(r"https?://([^/]+)/[^/]+/[^/]+/pull/\d+", re.I)
+WATCHER_URL = re.compile(r"^https?://[^/]+/[^/]+/[^/]+/pull/[0-9]+(?:[/?#].*)?\Z")
+NUMBER = re.compile(r"[0-9]+\Z")
 REPO_URL = re.compile(r"^https?://([^/]+)/([^/]+)/([^/]+?)(?:\.git)?/?$", re.I)
-OWNER_NAME = re.compile(r"^[^/\s$`{}*?]+/[^/\s$`{}*?]+$")
+OWNER_NAME = re.compile(r"[^/\s$`{}*?@:]+/[^/\s$`{}*?@:]+\Z")
 WATCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "skills", "addressing-review-feedback", "watch-pr.py")
 
@@ -140,18 +140,18 @@ def watcher(command, words):
     for m in HOST_ASSIGNMENT.finditer(stripped):
         valued = unfenced[m.end():m.end() + 1].strip()
         hosts[0] = (argument_at(unfenced, m.end()) if valued else "") or "github.com"
-    typed, repo = "<number or URL>", None
+    typed, repo = None, None
     for i, word in enumerate(words[3:], 3):
         if word in ("-R", "--repo") and i + 1 < len(words):
             repo = words[i + 1]
         elif word.startswith(("--repo=", "-R")) and word not in ("-R", "--repo"):
-            repo = word.split("=", 1)[1] if word.startswith("--repo=") else word[2:]
+            repo = word.split("=", 1)[1] if word.startswith("--repo=") else word[2:].removeprefix("=")
         elif i == 3 and not word.startswith("-"):
             typed = word
-    url = PR_URL.match(typed)
+    url = PR_URL.match(typed or "")
     if url:
         hosts.append(url.group(1))
-    if repo is not None:
+    if repo:
         named = REPO_URL.match(repo)
         if named:
             hosts.append(named.group(1))
@@ -161,12 +161,14 @@ def watcher(command, words):
             repo = repo.split("/", 1)[1]
     if any(host.lower() != "github.com" for host in hosts):
         return None
-    if repo is not None and not OWNER_NAME.match(repo):
+    if repo and not OWNER_NAME.match(repo):
         return None
-    request = typed if NUMBER.match(typed) or WATCHER_URL.match(typed) else "<number or URL>"
+    ready = typed is not None and (NUMBER.match(typed) or WATCHER_URL.match(typed))
     command = "python3 %s %s%s --timeout 1800" % (
-        shlex.quote(WATCHER), request, " --repo " + repo if repo else "")
-    return PR_WAIT % (command, typed)
+        shlex.quote(WATCHER), shlex.quote(typed) if ready else "<number or URL>",
+        " --repo " + shlex.quote(repo) if repo else "")
+    return PR_WAIT % (command, "<number or URL>" if typed is None
+                      else typed if "$" in typed else shlex.quote(typed))
 
 
 def pending(answer):

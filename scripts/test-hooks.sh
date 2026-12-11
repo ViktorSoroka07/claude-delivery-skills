@@ -2304,6 +2304,22 @@ for other in 'gh pr checks 42 --repo https://ghe.example.com/octo/app' 'gh pr ch
   contains "poll watch names the tool's own wait where the repository is not OWNER/NAME on github.com: $other" "$ctx" "$tool_wait"
 done
 
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 --repo=')
+contains "poll watch reads an empty --repo as none, as gh does" "$ctx" " 42 --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks 42 -R=octo/app')
+contains "poll watch reads the repository of a short flag joined by =" "$ctx" " 42 --repo octo/app --timeout 1800"
+for other in 'gh pr checks HTTPS://ghe.example.com/octo/app/pull/42' 'gh pr checks 42 --repo git@ghe.example.com:octo/app' 'gh pr checks 42 --repo git@github.com:octo/app.git'; do
+  ctx=$(unset GH_HOST; poll_line "$other")
+  lacks "poll watch names no watcher for a server it cannot tell from github.com: $other" "$ctx" "watch-pr.py"
+done
+ctx=$(unset GH_HOST; poll_line 'gh pr checks "https://github.com/octo/app/pull/42?notification=1"')
+contains "poll watch quotes a request URL the shell would otherwise glob" "$ctx" " 'https://github.com/octo/app/pull/42?notification=1' --timeout 1800"
+ctx=$(unset GH_HOST; poll_line 'gh pr checks "#42"')
+contains "poll watch quotes a typed word the shell would read as a comment, in the tool's own wait too" "$ctx" "gh pr checks '#42' --watch\` ends only when the checks do"
+ctx=$(unset GH_HOST; poll_line "$(printf 'gh pr checks "42\n"')")
+lacks "poll watch does not hand the watcher a number with a newline after it" "$ctx" " 42
+ --timeout"
+
 for other in 'GH_HOST=ghe.example.com gh pr checks 42' 'export GH_HOST="ghe.example.com"; gh pr checks 42' \
     'gh pr checks https://ghe.example.com/octo/app/pull/42' 'gh pr checks 42 -R ghe.example.com/octo/app'; do
   ctx=$(unset GH_HOST; poll_line "$other")
