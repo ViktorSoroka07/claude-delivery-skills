@@ -28,11 +28,22 @@ default and a persistent one is meant to run for the session. It never blocks;
 the line gives a counter in the condition, since `timeout` is missing on stock
 macOS.
 
+Check B also tells a conversation once, in the same marker, when any other
+background Bash command carries no time bound: no timeout or gtimeout prefix,
+no `perl alarm`, no timeout flag of the tool's own. A command does not say how
+long it will run, so this reminds and never blocks, and it names the act: bound
+the command, say when it is due, and read its output then. This second reminder
+is held out on purpose: a conversation whose id hashes odd (the first byte of
+the SHA-256 of its session and agent ids) is never told, so a later reading of
+kept transcripts has a control that ran under the same models and tasks. HOLDOUT
+set to False ends the experiment. The loop reminder is not held out.
+
 DELIVERY_SKILLS_WAIT_PATTERN=0 turns both checks off: the hook then reads
 nothing and emits nothing.
 
 Fails open: any error emits nothing.
 """
+import hashlib
 import json
 import os
 import re
@@ -84,6 +95,16 @@ ADVISE = (
     "happens it runs until the session ends, and the notice that finally ends it re-reads your whole "
     "context. Count in its condition, which works where `timeout` is missing: "
     "`n=0; until <check> || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done` ends after ten minutes."
+)
+BOUND_FLAG = re.compile(r"(?<![\w-])--?(?:timeout|max-time|time-limit|deadline|wait-timeout)(?![\w-])")
+PERL_ALARM = re.compile(r"(?<![\w./-])perl(?=[ \t])[^;&|\n]*\balarm\b")
+SLEEP_ONLY = re.compile(r"\s*sleep\s+\d+(?:\.\d+)?[smhd]?\s*")
+HOLDOUT = True
+BOUND = (
+    "delivery-skills background command: this command runs in the background with no time bound, so if "
+    "it hangs nothing ends it and nobody looks until the session does. Bound it and say when it is due: "
+    "`timeout 600 <cmd>` (stock macOS has none: use the tool's own timeout flag or "
+    "`perl -e 'alarm shift; exec @ARGV' 600 <cmd>`), then look at its output at its expected duration."
 )
 
 
@@ -240,6 +261,23 @@ def deadline_free(command):
     return False
 
 
+def unbounded(command):
+    """Whether a command carries nothing that ends it: no timeout wrapper, no timeout flag, no perl
+    alarm, and no loop that sleeps (such a loop is Check B's loop half, bounded or not)."""
+    unfenced, _ = blank(command)
+    code = erased(unfenced, list(spans(unfenced)))
+    if any(at_command(code, m.start()) for m in TIMEOUT.finditer(code)):
+        return False
+    if BOUND_FLAG.search(unfenced) or PERL_ALARM.search(unfenced) or SLEEP_ONLY.fullmatch(command):
+        return False
+    return not any(at_command(code, m.start()) for m in LOOP.finditer(code))
+
+
+def held_out(payload):
+    key = "%s-%s" % (payload.get("session_id") or "", payload.get("agent_id") or "")
+    return HOLDOUT and hashlib.sha256(key.encode()).digest()[0] & 1 == 1
+
+
 def bounded(condition, body):
     """Whether a loop's condition reads the clock, or the loop compares a counter it advances."""
     if CLOCK.search(condition):
@@ -277,7 +315,10 @@ def main():
     if tool not in ("Bash", "Monitor"):
         return
     command = given.get("command")
-    if not isinstance(command, str) or not re.search(r"pgrep|pkill|until|while", command):
+    if not isinstance(command, str):
+        return
+    background = tool == "Bash" and bool(given.get("run_in_background"))
+    if not background and not re.search(r"pgrep|pkill|until|while", command):
         return
     found = rewrites(command)
     lines = []
@@ -292,8 +333,10 @@ def main():
             }}))
             return
         lines.append(REWRITE % items)
-    if tool == "Bash" and given.get("run_in_background") and deadline_free(command) and first_word(payload):
+    if background and deadline_free(command) and first_word(payload):
         lines.append(ADVISE)
+    elif background and unbounded(command) and not held_out(payload) and first_word(payload):
+        lines.append(BOUND)
     if not lines:
         return
     out = {"hookEventName": "PreToolUse", "additionalContext": "\n".join(lines)}

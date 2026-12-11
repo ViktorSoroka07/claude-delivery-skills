@@ -8799,6 +8799,7 @@ wait_call() { # $1 = bash (foreground) | bg | mon | mon-timed | mon-persistent, 
   case "$1" in
     bash) wait_run Bash "$2" '{}' "$sid" "" ;;
     bg) wait_run Bash "$2" '{"run_in_background": true}' "$sid" "" ;;
+    bgas) wait_run Bash "$2" '{"run_in_background": true}' ho3 "" ;; # a session whose id hashes odd, so the bound reminder is held out
     mon) wait_run Monitor "$2" '{"persistent": false}' "$sid" "" ;;
     mon-timed) wait_run Monitor "$2" '{"timeout_ms": 60000, "persistent": false}' "$sid" "" ;;
     mon-persistent) wait_run Monitor "$2" '{"persistent": true}' "$sid" "" ;;
@@ -8812,7 +8813,10 @@ out, kind, given, new, items = sys.argv[1:6]
 REWRITE = "delivery-skills wait pattern: rewrote this call'"'"'s pgrep/pkill pattern (%s). A plain pattern also matches the command line of the wait that carries it, and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets."
 DENY = "delivery-skills wait pattern: this monitor'"'"'s pgrep/pkill pattern (%s) also matches the command line of the monitor itself and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets. Run it again as: %s"
 ADVISE = "delivery-skills wait loop: this background loop has no deadline, so if what it waits for never happens it runs until the session ends, and the notice that finally ends it re-reads your whole context. Count in its condition, which works where `timeout` is missing: `n=0; until <check> || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done` ends after ten minutes."
+BOUND = "delivery-skills background command: this command runs in the background with no time bound, so if it hangs nothing ends it and nobody looks until the session does. Bound it and say when it is due: `timeout 600 <cmd>` (stock macOS has none: use the tool'"'"'s own timeout flag or `perl -e '"'"'alarm shift; exec @ARGV'"'"' 600 <cmd>`), then look at its output at its expected duration."
 spec = {"hookEventName": "PreToolUse"}
+if kind == "bound":
+    spec["additionalContext"] = BOUND
 if kind in ("rewrite", "rewrite-advise"):
     spec["updatedInput"] = {**json.loads(given), "command": new}
     spec["additionalContext"] = REWRITE % items
@@ -9063,13 +9067,13 @@ wait_advises "wait pattern advises a deadline where the loop only compares insid
 wait_quiet "wait pattern leaves a foreground loop" bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
 wait_quiet "wait pattern leaves a monitor with a timeout" mon-timed 'until [ -f /tmp/ember/done.flag ]; do sleep 2; done'
 wait_quiet "wait pattern leaves a persistent monitor, which is meant to run for the session" mon-persistent 'while true; do tail -1 /tmp/ember/log; sleep 30; done'
-wait_quiet "wait pattern leaves a loop whose only until is an argument" bg 'echo until later; for i in 1 2; do sleep 1; done'
+wait_quiet "wait pattern leaves a loop whose only until is an argument" bgas 'echo until later; for i in 1 2; do sleep 1; done'
 wait_quiet "wait pattern leaves a loop that advances its counter after a nested loop" bg 'n=0; while [ $n -lt 5 ]; do for i in 1 2; do sleep 1; done; n=$((n+1)); done'
 wait_quiet "wait pattern leaves a loop that compares a counter written in quotes" bg 'i=0; while [ "$i" -lt 60 ]; do sleep 5; i=$((i+1)); done'
 wait_quiet "wait pattern leaves a loop that compares a counter on the right of the test" bg 'i=0; while [ 60 -gt $i ]; do sleep 5; i=$((i+1)); done'
 wait_quiet "wait pattern leaves a loop that advances a counter with a pre-increment" bg 'n=0; while (( n < 60 )); do sleep 5; ((++n)); done'
 wait_quiet "wait pattern leaves a loop that advances a counter with let" bg 'n=0; while [ $n -lt 60 ]; do sleep 5; let n++; done'
-wait_quiet "wait pattern leaves a background command with no loop" bg 'sh scripts/run-suite.sh'
+wait_quiet "wait pattern leaves a held-out conversation's background command with no loop" bgas 'sh scripts/run-suite.sh'
 wait_quiet "wait pattern leaves a loop with no sleep" bg 'while read line; do echo "$line"; done < /tmp/ember/log'
 wait_quiet "wait pattern leaves a for loop" bg 'for i in 1 2 3; do sleep 1; done'
 wait_quiet "wait pattern leaves a loop under a timeout" bg 'timeout 600 sh scripts/wait.sh; until [ -f /tmp/ember/done.flag ]; do sleep 5; done'
@@ -9082,6 +9086,56 @@ wait_quiet "wait pattern leaves a condition that reads the date against a limit"
 wait_quiet "wait pattern leaves a loop that breaks on a count" bg 'i=0; while true; do sleep 5; i=$((i+1)); [ $i -ge 60 ] && break; done'
 wait_quiet "wait pattern leaves a loop whose heredoc names an until loop" bg "$(printf "cat <<'EOF'\nuntil [ -f x ]; do sleep 5; done\nEOF\n")"
 wait_quiet "wait pattern leaves a loop written in a quoted message" bg 'echo "until [ -f x ]; do sleep 5; done"'
+
+# B2. A background command with no time bound; ho0 to ho2 hash even (told), ho3 and ho4 odd (held out)
+bgcall() { wait_run Bash "$2" '{"run_in_background": true}' "$1" ""; }
+out=$(bgcall ho0 'sh scripts/run-suite.sh')
+wait_expect "$out" bound '{}' "" ""
+check "wait pattern tells a conversation's first unbounded background command" 0 $?
+out=$(bgcall ho0 'sh scripts/other-suite.sh')
+empty "wait pattern tells an unbounded background command once per conversation" "$out"
+out=$(bgcall ho0 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done')
+empty "wait pattern leaves a deadline-less loop in a conversation the bound reminder already told" "$out"
+out=$(bgcall ho1 'timeout 600 sh scripts/run-suite.sh')
+empty "wait pattern leaves a background command under timeout" "$out"
+out=$(bgcall ho1 'gtimeout 600 sh scripts/run-suite.sh')
+empty "wait pattern leaves a background command under gtimeout" "$out"
+out=$(bgcall ho1 'nice -n 5 timeout 600 sh scripts/run-suite.sh')
+empty "wait pattern leaves a background command under timeout after a wrapper" "$out"
+out=$(bgcall ho1 "perl -e 'alarm shift; exec @ARGV' 600 sh scripts/run-suite.sh")
+empty "wait pattern leaves a background command under perl alarm" "$out"
+out=$(bgcall ho1 'curl --max-time 600 -o /tmp/ember/out https://example.invalid/big')
+empty "wait pattern leaves a background command with a timeout flag of its own" "$out"
+out=$(bgcall ho1 'n=0; until [ -f /tmp/ember/done.flag ] || [ $n -ge 120 ]; do sleep 5; n=$((n+1)); done')
+empty "wait pattern leaves a background loop with a deadline" "$out"
+out=$(bgcall ho1 'sleep 110')
+empty "wait pattern leaves a background command that is only a sleep, which ends by itself" "$out"
+out=$(bgcall ho1 'sh scripts/run-suite.sh')
+wait_expect "$out" bound '{}' "" ""
+check "wait pattern still tells a conversation after bounded calls were left alone" 0 $?
+out=$(bgcall ho2 'echo timeout later; sh scripts/run-suite.sh')
+wait_expect "$out" bound '{}' "" ""
+check "wait pattern tells a command where timeout is only an argument" 0 $?
+out=$(bgcall ho3 'sh scripts/run-suite.sh')
+empty "wait pattern holds out a conversation whose id hashes odd" "$out"
+out=$(bgcall ho4 'sh scripts/run-suite.sh')
+empty "wait pattern holds out a second odd conversation" "$out"
+out=$(bgcall ho3 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done')
+contains "wait pattern still advises a held-out conversation on a deadline-less loop" "$out" "no deadline"
+out=$(wait_run Bash 'sh scripts/run-suite.sh' '{"run_in_background": true}' ho2 sub1)
+wait_expect "$out" bound '{}' "" ""
+check "wait pattern tells a subagent apart from its parent, by the pair's own hash" 0 $?
+out=$(wait_run Bash 'sh scripts/run-suite.sh' '{"run_in_background": true}' ho0 sub1)
+empty "wait pattern holds a subagent out by the pair's hash, not its parent's" "$out"
+out=$(wait_run Bash 'sh scripts/run-suite.sh' '{}' ho5 "")
+empty "wait pattern leaves a foreground command with no bound" "$out"
+out=$(wait_run Monitor 'sh scripts/run-suite.sh' '{"persistent": false}' ho6 "")
+empty "wait pattern leaves a monitor with no bound" "$out"
+out=$(bgcall ho7 'echo "no bound here"')
+wait_expect "$out" bound '{}' "" ""
+check "wait pattern tells a short background command too, since no command says its own length" 0 $?
+out=$(DELIVERY_SKILLS_WAIT_PATTERN=0 bgcall ho8 'sh scripts/run-suite.sh')
+empty "wait pattern leaves an unbounded background command while its switch is 0" "$out"
 
 echo
 out=$(wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wo1 "")

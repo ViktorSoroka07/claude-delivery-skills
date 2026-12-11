@@ -310,7 +310,7 @@ instructions alone cannot:
   folder a set variable moved the reviews away from. One more rewrites the pattern of a
   `pgrep -f` or `pkill -f` wait that would match the wait's own command line (a monitor is
   refused with the fixed command instead) and says once that a background loop has no
-  deadline. The other ten inject
+  deadline or a background command no time bound. The other ten inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
@@ -543,7 +543,10 @@ instructions alone cannot:
     text, a heredoc, a comment or a nested `sh -c` is left alone. A background shell
     holding a loop that sleeps, with no `timeout` wrapper, no counter it compares and no
     limit on the clock, is told once per conversation that it has no deadline, with a
-    counter to put in its condition, since `timeout` is missing on stock macOS. Over 30 days of kept session transcripts (64,071 shell and monitor calls) it
+    counter to put in its condition, since `timeout` is missing on stock macOS. Any other
+    background shell with no time bound is told once per conversation to bound it and look at its
+    output when it is due, in half the conversations (those whose id hashes even; the rest are a
+    control for a later reading). Over 30 days of kept session transcripts (64,071 shell and monitor calls) it
     reads 590 calls with a plain pattern, 103 of them in an `until` or `while` loop in
     43 conversations, and 198 deadline-less background loops, 187 of them shells; a
     hand reading of 20 of each found no false hit. `DELIVERY_SKILLS_WAIT_PATTERN=0` in the
