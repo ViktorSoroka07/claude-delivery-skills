@@ -276,8 +276,9 @@ covering every child of the folder rather than only the ones that changed.
 "Since the last meeting" covers fixes other sessions merged and items filed and closed
 elsewhere, none of which sit in the record the draft is written from, and the draft
 reads complete anyway. The skill sends the session to the tracker first: a bundled
-script lists, for exactly the window asked for, what the signed-in GitHub login opened,
-merged, closed, commented on and reviewed, so the draft starts from that list and the
+script lists, for exactly the window asked for, the signed-in GitHub login's own pull requests
+and issues that were opened, merged or closed in it, whoever merged or closed them, and
+that login's comments and its reviews of other people's pull requests, so the draft starts from that list and the
 session's own record only adds to it.
 
 ## The other pieces
