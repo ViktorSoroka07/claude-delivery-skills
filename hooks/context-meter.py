@@ -51,10 +51,11 @@ GIT_PUSH = git_verb("push")
 
 MISCALIBRATED = (
     "delivery-skills context meter: this session has passed %s tokens while the meter "
-    "is set to a %s-token window, so the window is bigger than the meter assumes and "
-    "its percentage says nothing about how much room is left. Read nothing into it "
-    "here; setting DELIVERY_SKILLS_CONTEXT_WINDOW to this session's real window makes "
-    "the meter work again."
+    "measures against %s, so it is not running inside that size - its window is bigger "
+    "than the meter assumes, or a compaction is due and has not come - and the meter "
+    "cannot say how much room is left. Read no percentage into it here; if the window "
+    "is the bigger one, setting DELIVERY_SKILLS_CONTEXT_WINDOW to the size this session "
+    "really runs to before it compacts makes the meter work again."
 )
 
 LINE = (

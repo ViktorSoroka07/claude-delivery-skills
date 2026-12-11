@@ -1306,6 +1306,7 @@ out=$(meter_payload "$WORK/over.jsonl" | meter 2>/dev/null)
 ctx=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])' 2>/dev/null)
 contains "context meter reports a window it has passed as miscalibrated" "$ctx" "bigger than the meter assumes"
 contains "context meter names the override that fixes it" "$ctx" "DELIVERY_SKILLS_CONTEXT_WINDOW"
+contains "context meter names a due compaction as the other reading of a window it has passed" "$ctx" "a compaction is due and has not come"
 lacks "context meter does not tell an over-window session to wind down" "$ctx" "Reach the next seam"
 
 # The same transcript against a window that really is that big stays silent.

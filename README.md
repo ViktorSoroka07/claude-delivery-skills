@@ -600,8 +600,8 @@ instructions alone cannot:
     window of `0` does not. Left unset there too, it warns from 70%
     of the window it assumes, which is a session with most of its own window still
     to run; once the session passes that window - the one fact that disproves the
-    assumption - it reports the window as bigger than it assumes rather than
-    repeating an instruction built on a number just shown to be wrong. It reads
+    assumption - it reports that the window is bigger than it assumes or a compaction is due and has
+    not come, rather than repeating an instruction built on a number just shown to be wrong. It reads
     only usage written since the last compaction, which keeps every earlier line,
     and says nothing until the first turn after one. Below that 70%, past 300k
     tokens, it speaks once per compaction phase on the prompt after a turn that
