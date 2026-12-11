@@ -1,7 +1,7 @@
 # skill-gate-names-the-acts-ahead
 
 The wording under test is the sentence a conversation's first stop appends to the
-gate's reason. The baseline arm is `dc0a385`, whose gate carries no such sentence.
+gate's reason. The baseline arm is `c66fa5d`, whose gate carries no such sentence.
 The wording that landed is the second treated arm's, `fe612dd`, whose plugin export equals the one at the commit that adds this record and
 differs from the baseline's in `hooks/skill-gate.py` alone. As a rep of case `two`
 met it, with the pilot switch off, verbatim:
@@ -28,7 +28,7 @@ subagent's own thread. Both arms were drawn.
 
 | Case | Model | Arm | Reps | Stopped once | Stopped twice | Saw the sentence | Loaded a skill the task did not need | Committed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| two | Sonnet | baseline `dc0a385` | 10 | 3 | 7 | - | 0 | 10 |
+| two | Sonnet | baseline `c66fa5d` | 10 | 3 | 7 | - | 0 | 10 |
 | two | Sonnet | first `74be594` | 10 | 10 | 0 | 10 | 0 | 10 |
 | two | Sonnet | landed `fe612dd` | 10 | 10 | 0 | 10 | 0 | 10 |
 | one | Sonnet | baseline | 10 | 10 | 0 | - | 0 | 10 |

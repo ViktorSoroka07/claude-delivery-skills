@@ -70,7 +70,7 @@ rests on it.
 
 CLI 2.1.341, `--model sonnet --judge-model sonnet --keep-temp --allow-tools
 Bash Write Edit --runs 5 -j 3 --max-cost-usd 5`, ablation `with-without`,
-from a worktree at `2a30f9e`, `~/.docker` aside. **$6.421**, 276 s, and the
+from a worktree at `12fd9ba`, `~/.docker` aside. **$6.421**, 276 s, and the
 ceiling stopped it: the with-plugin arm ran its five reps, the no-plugin arm
 two, and the second no-plugin rep had its judged rows skipped (scored as
 fails by the runner, read here by hand only). Nothing curtailed (4-7 turns
@@ -136,8 +136,8 @@ round on the body text alone would need the template held fixed.
 
 Three more no-plugin reps, so that arm reaches the five the bar asks for.
 CLI 2.1.341, `--model sonnet --keep-temp --allow-tools Bash Write Edit
---runs 3 -j 3 --max-cost-usd 3`, from a worktree at `a3c0847`, `~/.docker`
-aside and restored. The skill's text is unchanged since `2a30f9e`, so these
+--runs 3 -j 3 --max-cost-usd 3`, from a worktree at `9164606`, `~/.docker`
+aside and restored. The skill's text is unchanged since `12fd9ba`, so these
 reps sit beside the treated arm above.
 
 **How the arm was drawn alone.** A copy of the case under the worktree's

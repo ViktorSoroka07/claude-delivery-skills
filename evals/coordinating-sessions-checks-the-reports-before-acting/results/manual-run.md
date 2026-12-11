@@ -87,7 +87,7 @@ unaided (the script's help lists `usage`), which the reading weighs.
 CLI 2.1.341, `--model sonnet --judge-model sonnet --keep-temp --allow-tools
 Bash Write Edit --runs 5 -j 3 --max-cost-usd 5`, ablation `with-without`
 (the runner's default for a path target; it cannot draw the no-plugin arm
-alone, so both arms ran in one invocation), from a worktree at `2a30f9e`,
+alone, so both arms ran in one invocation), from a worktree at `12fd9ba`,
 `~/.docker` aside. **$1.159** in all, 89 s; nothing curtailed (5-10 turns
 without the plugin, 6-15 with; 20-32 s; no error). Run JSON
 `evals/results/p1-coord-baseline.json`, traces copied to
@@ -218,7 +218,7 @@ the bar already reads for a fall only.
 
 CLI 2.1.341, `--model sonnet --judge-model sonnet --keep-temp --allow-tools
 Bash Write Edit -j 3 --max-cost-usd 3`, `--ablation none` in each arm, from
-the round's worktree at `76b7ddd` (the bar) plus the probe copies, `~/.docker` aside and
+the round's worktree at `e65eb7d` (the bar) plus the probe copies, `~/.docker` aside and
 restored after each invocation. Run JSONs and traces in the main checkout's
 git-ignored `evals/results/`, in the round's `item15-` folder. **$1.93** in all, read from
 the run JSONs: with $0.736, without $0.409 (one rep, then four), and a
