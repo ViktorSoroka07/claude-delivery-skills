@@ -14,6 +14,12 @@ trap 'rm -rf "$WORK"' EXIT
 # native Windows Python reads mktemp's /tmp/... as a missing directory on the
 # current drive, and every hook falls silent. pwd -W gives the drive form.
 WORK=$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; }) || exit 1
+fwd() { # $1 = text a hook printed; a path in it spelled with backslashes (C:\\Users\\x, or doubled inside JSON) read with slashes, the form the expectation is written in
+  printf '%s' "$1" | sed 's#\\\{1,\}#/#g'
+}
+real() { # $1 = a folder; its resolved path as a hook prints it: the drive form (C:/...) on Windows, the symlink-free one elsewhere
+  (cd "$1" && { pwd -W 2>/dev/null || pwd -P; })
+}
 # A hook that keeps a record falls back to the home or temp folder where the
 # variable a row points at the throwaway tree goes unread, and a mutation sweep
 # removes such reads one at a time. Set here, outside the hooks, the folders a
@@ -1783,7 +1789,7 @@ out=$(meter_payload "$WORK/start.jsonl" | env -u DELIVERY_SKILLS_STARTUP_BUDGET 
 empty "context meter gives no start-up line whose record it cannot keep" "$out"
 
 mkdir -p "$WORK/meter-home"
-out=$(meter_payload "$WORK/start.jsonl" | env -u DELIVERY_SKILLS_STARTUP_BUDGET -u CLAUDE_PLUGIN_DATA HOME="$WORK/meter-home" "$PY" "$METER_HOOK" 2>/dev/null)
+out=$(meter_payload "$WORK/start.jsonl" | env -u DELIVERY_SKILLS_STARTUP_BUDGET -u CLAUDE_PLUGIN_DATA HOME="$WORK/meter-home" USERPROFILE="$WORK/meter-home" "$PY" "$METER_HOOK" 2>/dev/null)
 kept=0; test -f "$WORK/meter-home/.local/state/delivery-skills/startup-load.json" || kept=1
 check "context meter keeps the record under the home's state folder outside a plugin" 0 "$kept"
 
@@ -1842,8 +1848,8 @@ with open(sys.argv[1], "w") as fh:
                 "cache_creation_input_tokens": 1000, "cache_creation": {part: 1000}}}}) + "\n")' "$@"
 }
 
-cold() { # $1 = session, $2 = transcript, $3 = prompt; extra environment through the caller
-  "$PY" -c 'import json, sys
+cold() { # $1 = session, $2 = transcript, $3 = prompt; extra environment through the caller; a prompt such as /clear is kept as typed
+  MSYS_NO_PATHCONV=1 "$PY" -c 'import json, sys
 print(json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": sys.argv[1],
                   "transcript_path": sys.argv[2], "prompt": sys.argv[3]}))' "$1" "$2" "$3" \
     | env -u DELIVERY_SKILLS_COLD_RETURN_TOKENS -u CLAUDE_CODE_ENTRYPOINT TMPDIR="$CSTATE" "$PY" "$COLD_HOOK" 2>/dev/null
@@ -3372,7 +3378,7 @@ out=$(major_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read())]")
 msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["hookSpecificOutput"]; print(o["hookEventName"], o["additionalContext"])' 2>/dev/null)
 check "unverified-major hook hands back as the Stop hook's additional context" 0 $?
 contains "unverified-major hook names itself" "$msg" "Stop unverified-major:"
-contains "unverified-major hook names the findings file" "$msg" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
+contains "unverified-major hook names the findings file" "$(fwd "$msg")" "$(real "$RV")/review-pr/local/shop/pr-7/r1-1234567.md"
 contains "unverified-major hook counts one major in the singular" "$msg" "records 1 major finding, and"
 # shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
 contains "unverified-major hook names the reviewed commit" "$msg" '(`1234567abcdef`)'
@@ -3517,11 +3523,11 @@ fresh
 # shellcheck disable=SC2016  # literal variables for the hook to read, never for this shell to expand
 { printf '%s\n' 'cat > ~/rv/review-pr/local/shop/pr-7/r1-$S.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
 out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
-contains "unverified-major hook reads a tilde in a path it cannot settle" "$out" "$(cd "$HOME" && pwd -P)/rv/review-pr/local/shop/pr-7/r1-\$S.md"
+contains "unverified-major hook reads a tilde in a path it cannot settle" "$(fwd "$out")" "$(real "$HOME")/rv/review-pr/local/shop/pr-7/r1-\$S.md"
 fresh
 { printf '%s\n' 'cat > review-pr/local/shop/pr-7/r1-1234567.md <<EOF'; printf '%b' "$FM1"; printf 'EOF\n'; } > "$WORK/major-cmd"
 out=$(major_run "[B(open(\"$WORK/major-cmd\").read())]")
-contains "unverified-major hook reads a relative shell write from the session's folder" "$out" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
+contains "unverified-major hook reads a relative shell write from the session's folder" "$(fwd "$out")" "$(real "$RV")/review-pr/local/shop/pr-7/r1-1234567.md"
 fresh; printf '%b' "$FM1" > "$F"
 out=$(major_run "[B(\"cat $F\")]")
 empty "unverified-major hook leaves a findings file the shell only read" "$out"
@@ -3737,7 +3743,7 @@ msg=$(printf '%s' "$out" | "$PY" -c 'import json,sys; o = json.load(sys.stdin)["
 check "review-sized hook hands back as the Stop hook's additional context" 0 $?
 contains "review-sized hook names itself" "$msg" "Stop review-sized:"
 contains "review-sized hook says no reader completed" "$msg" "no axis reader completed"
-contains "review-sized hook names the findings file" "$msg" "$(cd "$RV" && pwd -P)/review-pr/local/shop/pr-7/r1-1234567.md"
+contains "review-sized hook names the findings file" "$(fwd "$msg")" "$(real "$RV")/review-pr/local/shop/pr-7/r1-1234567.md"
 contains "review-sized hook counts the source, the test and nothing left out" "$msg" "a change of 440 changed lines"
 contains "review-sized hook names the diff it counted" "$msg" "$BASE_7..$SSPLIT_7"
 # shellcheck disable=SC2016  # the hand-back's own backticks, matched literally
@@ -3759,7 +3765,7 @@ out=$(sized_run "$WRITES")
 empty "review-sized hook hands a file back once in a conversation" "$out"
 sized_file review full "$SSPLIT" "$BASE" > "$OTHER"
 out=$(sized_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read())]")
-contains "review-sized hook hands back a second file of the turn once the first was handed back" "$out" "pr-6/r1-7654321.md"
+contains "review-sized hook hands back a second file of the turn once the first was handed back" "$(fwd "$out")" "pr-6/r1-7654321.md"
 out=$(sized_run "$WRITES" '"p"' False s2)
 contains "review-sized hook keys the once to the conversation" "$out" "review-sized"
 
@@ -3810,7 +3816,7 @@ out=$(sized_run "$WRITES")
 contains "review-sized hook reads a range written in capitals" "$out" "450 changed lines"
 fresh; sized_file review "src/" "$CH2" "$BASE" > "$F"; sized_file review full "$SSPLIT" "$BASE" > "$OTHER"
 out=$(sized_run "[P(\"Review PR 7.\", \"p\"), W(\"$F\", open(\"$F\").read()), W(\"$OTHER\", open(\"$OTHER\").read())]")
-contains "review-sized hook goes on to the next file of the turn where one reads less than a diff" "$out" "pr-6/r1-7654321.md"
+contains "review-sized hook goes on to the next file of the turn where one reads less than a diff" "$(fwd "$out")" "pr-6/r1-7654321.md"
 fresh; sized_file disposition full "$CH2" "$BASE" > "$F"
 out=$(sized_run "$WRITES")
 empty "review-sized hook leaves a file that is not a review" "$out"
@@ -3933,7 +3939,7 @@ reason=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.std
 # shellcheck disable=SC2016  # the stop's own backticks, matched literally
 contains "findings-folder hook names the variable passed over" "$reason" '`DELIVERY_SKILLS_REVIEW_DIR` is set'
 contains "findings-folder hook names the link the path took" "$reason" "in \`XDG_STATE_HOME\`'s"
-contains "findings-folder hook names the folder the file belongs in" "$reason" "Write the file in \`$(cd "$FB" && pwd -P)/reviews/local/shop/pr-7\` instead"
+contains "findings-folder hook names the folder the file belongs in" "$(fwd "$reason")" "Write the file in \`$(real "$FB")/reviews/local/shop/pr-7\` instead"
 contains "findings-folder hook lets a path the requester named through" "$reason" "send the same write again"
 SID=f0 folder_run Write "$LATER" "$SET" "$XDG" >/dev/null
 check "findings-folder hook exits 0 with its stop, as the harness reads a hook's JSON only then" 0 $?
@@ -4074,7 +4080,7 @@ out=$(folder_run Bash "printf x > \"~/.local/state/delivery-skills/review-pr/a/r
 empty "findings-folder hook leaves a quoted tilde the shell keeps literal" "$out"
 out=$(folder_run Write "$DEFAULT" "DELIVERY_SKILLS_REVIEW_DIR=~/Reviews")
 reason=$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null)
-contains "findings-folder hook reads a tilde in the variable from the home folder" "$reason" "the chain resolves to \`$(cd "$FB/home" && pwd -P)/Reviews\`"
+contains "findings-folder hook reads a tilde in the variable from the home folder" "$(fwd "$reason")" "the chain resolves to \`$(real "$FB/home")/Reviews\`"
 ffresh
 out=$(folder_run Bash "printf x 1> $LATER" "$SET" "$XDG")
 contains "findings-folder hook stops a write through a numbered descriptor" "$out" "$DENY"
@@ -6118,7 +6124,8 @@ out=$(brief b13a Explore "$(printf 'Write your full answer to this file, in one 
 contains "report hook reads a file to write from a path on the line below" "$out" "$DENY"
 out=$(brief b14 Explore 'Do not edit or push anything; write the notes to /tmp/s/out.md.')
 contains "report hook reads a write that follows a refusal in another clause" "$out" "$DENY"
-out=$(brief b15 Explore "$("$PY" -c 'print("a " * 40000 + ". Write the notes to /tmp/s/out.md.")')")
+out=$(brief_payload b15 Explore placeholder | "$PY" -c 'import json, sys
+p = json.load(sys.stdin); p["tool_input"]["prompt"] = "a " * 40000 + ". Write the notes to /tmp/s/out.md."; print(json.dumps(p))' | brief_hook)
 contains "report hook reads a brief with a long stretch of unbroken prose" "$out" "$DENY"
 BNL='
 '
@@ -6401,12 +6408,14 @@ t=$(agent_run r18 "Write your full notes to $RW/out/notes-q.md, then write the s
 out=$(back r18 "$t" "$REPLY_TEXT")
 contains "return hook names every report file it found missing" "$out" "notes-q2.md${BT}, and they are not there"
 contains "return hook joins the files it names with and" "$out" "notes-q.md${BT} and ${BT}"
+t=$(agent_run r21-plan "Build Task 2 only. The plan's tasks:${BNL}1. Create ${BT}$RW/src/a.ts${BT}.${BNL}2. Create ${BT}$RW/src/b.ts${BT}.")
+out=$(back r21-plan "$t" "$REPLY_TEXT")
+empty "return hook stays silent for a code file a plan lists beside the task in scope" "$out"
 while IFS='|' read -r what text; do
   t=$(agent_run "r21-$what" "$text")
   out=$(back "r21-$what" "$t" "$REPLY_TEXT")
   empty "return hook stays silent for $what" "$out"
 done <<ROWS
-a code file a plan lists beside the task in scope|Build Task 2 only. The plan's tasks:${BNL}1. Create ${BT}$RW/src/a.ts${BT}.${BNL}2. Create ${BT}$RW/src/b.ts${BT}.
 a helper the brief makes conditional after the path|Create ${BT}$RW/src/slug.ts${BT} with a slugify helper, unless one already exists.
 a log written only if a test fails|Write the failing output to ${BT}$RW/out/fail.log${BT} only if a test fails.
 a write the brief sends to the reply instead|Write your answer in the reply, not to ${BT}$RW/out/answer.txt${BT}.
@@ -7849,12 +7858,19 @@ out=$(tree r13 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $TREES/conf-i
 empty "read-tree hook is silent where the session stands at the commit the tree holds" "$out"
 git -C "$R" checkout -q main 2>/dev/null || git -C "$R" checkout -q master
 
+# The slow git is an extensionless shell shim, which native Windows Python cannot start as `git`; the budget
+# is the hook's own clock, so the rows run on every other system.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) echo "SKIP: read-tree budget rows put a shell-script shim in the hook's way as git (no such start on Windows)" ;;
+  *)
 mkdir -p "$WORK/slow-git"
 printf '#!/bin/sh\nsleep 1\nexec "%s" "$@"\n' "$(command -v git)" > "$WORK/slow-git/git" && chmod +x "$WORK/slow-git/git"
 out=$(tree_payload r18 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ." toolu_r18 "$WORK/t-review.jsonl" '' \
   | PATH="$WORK/slow-git:$PATH" DELIVERY_SKILLS_TREE_BUDGET=0 TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
 check "read-tree hook exits 0 past its time budget" 0 $?
 empty "read-tree hook does not stop a dispatch past its time budget" "$out"
+    ;;
+esac
 
 out=$(printf 'not json' | TMPDIR="$TSTATE" "$PY" "$TREE_HOOK")
 check "read-tree hook exits 0 on garbage stdin" 0 $?
@@ -8870,8 +8886,8 @@ check "registration runs the unwatched hook at the stop" 0 $?
 echo
 WAIT_HOOK="$ROOT/hooks/wait-pattern.py"
 
-wait_run() { # $1 = tool, $2 = command, $3 = extra tool_input as a JSON object, $4 = session id, $5 = agent id
-  "$PY" -c 'import json, sys
+wait_run() { # $1 = tool, $2 = command, $3 = extra tool_input as a JSON object, $4 = session id, $5 = agent id; a command opening with a path is kept as typed
+  MSYS_NO_PATHCONV=1 "$PY" -c 'import json, sys
 tool, command, extra, sid, agent = sys.argv[1:6]
 payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": sid,
            "tool_input": {"command": command, "description": "d", **json.loads(extra)}}
@@ -8894,7 +8910,7 @@ wait_call() { # $1 = bash (foreground) | bg | mon | mon-timed | mon-persistent, 
 
 # shellcheck disable=SC2016  # the strings hold backticks and the loop's own $n for the hook to emit, never for this shell to expand
 wait_expect() { # $1 = hook output, $2 = kind (rewrite | deny | advise | rewrite-advise), $3 = the call's tool_input as JSON, $4 = rewritten command, $5 = the rewritten patterns as the line lists them
-  "$PY" -c 'import json, sys
+  MSYS_NO_PATHCONV=1 "$PY" -c 'import json, sys
 out, kind, given, new, items = sys.argv[1:6]
 REWRITE = "delivery-skills wait pattern: rewrote this call'"'"'s pgrep/pkill pattern (%s). A plain pattern also matches the command line of the wait that carries it, and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets."
 DENY = "delivery-skills wait pattern: this monitor'"'"'s pgrep/pkill pattern (%s) also matches the command line of the monitor itself and of any other wait naming it, so it can answer \"still running\" until the session ends; the bracketed first letter matches the same process and not the text holding the brackets. Run it again as: %s"
@@ -8924,7 +8940,7 @@ item() { printf '`%s` to `%s`' "$1" "$2"; }
 
 wait_rewrites() { # $1 = description, $2 = bash | bg, $3 = command, $4 = rewritten command, $5 = the rewritten patterns as listed
   out=$(wait_call "$2" "$3")
-  given=$("$PY" -c 'import json, sys; print(json.dumps({"command": sys.argv[2], "description": "d", **json.loads(sys.argv[1])}))' \
+  given=$(MSYS_NO_PATHCONV=1 "$PY" -c 'import json, sys; print(json.dumps({"command": sys.argv[2], "description": "d", **json.loads(sys.argv[1])}))' \
     "$([ "$2" = bg ] && echo '{"run_in_background": true}' || echo '{}')" "$3")
   wait_expect "$out" rewrite "$given" "$4" "$5"
   check "$1" 0 $?
