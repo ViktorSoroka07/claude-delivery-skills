@@ -5998,6 +5998,25 @@ out=$(brief b1 general-purpose "$TO_FILE")
 empty "report hook keeps one stop for a file whatever role it is sent to next" "$out"
 out=$(brief b1 Explore 'Write the full notes to /tmp/s/second.md.')
 contains "report hook stops the same role again for another file" "$out" "$DENY"
+out=$(brief b54 Explore 'Write the full notes to C:/work/out/notes.md and reply with that path alone.')
+contains "report hook stops a brief that names a drive-letter path" "$out" "write ${BT}C:/work/out/notes.md${BT}, and ${BT}Explore${BT} holds no Write or Edit tool"
+out=$(brief b55 Explore 'Write the full notes to C:\work\out\notes.md and reply with that path alone.')
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "report hook stops a brief that names a drive-letter path with backslashes" "$out" 'write `C:\\work\\out\\notes.md`, and `Explore` holds no Write or Edit tool'
+# shellcheck disable=SC2016  # a brief that quotes its path in backticks
+out=$(brief b56 Explore 'Write the full notes to `D:\My Docs\notes.md` and reply with that path alone.')
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "report hook stops a brief that quotes a drive-letter path with a space in it" "$out" 'write `D:\\My Docs\\notes.md`, and `Explore` holds no Write or Edit tool'
+out=$(brief b57 Explore 'Do not write to C:/work/out/notes.md; put the notes in the reply.')
+empty "report hook stays silent where the brief refuses the write to a drive-letter path" "$out"
+out=$(brief b58 Explore 'Write the full notes to out/notes.md\n and reply with that path alone.')
+contains "report hook reads a path followed by a literal backslash and n" "$out" "$DENY"
+# shellcheck disable=SC1003  # the brief ends in a backslash on purpose
+out=$(brief b59 Explore 'Write the full notes to /tmp/s/notes.md\')
+contains "report hook reads a path that closes its line with a backslash" "$out" "$DENY"
+# shellcheck disable=SC1003  # the brief ends in a backslash on purpose
+out=$(brief b60 Explore 'Write the full notes to C:\work\notes.md\')
+contains "report hook reads a drive-letter path that closes its line with a backslash" "$out" "$DENY"
 gate_flag b1 'done' sub1
 out=$(brief b1 Explore "$TO_FILE" '' Agent sub1)
 contains "report hook keys a subagent's dispatch apart from its parent's" "$out" "$DENY"
@@ -6318,6 +6337,14 @@ contains "return hook asks for the report again where the write is refused" "$ou
 contains "return hook warns off the shell" "$out" "through the shell"
 out=$(back r1 "$t" "$REPLY_TEXT")
 empty "return hook sends an agent back once only" "$out"
+t=$(agent_run r40 "Write your full notes to C:/work/out/notes-win.md and reply with that path alone.")
+out=$(back r40 "$t" "$REPLY_TEXT")
+contains "return hook sends back an agent that never wrote a drive-letter file" "$out" "$BLOCK"
+contains "return hook names the drive-letter file" "$out" "${BT}C:/work/out/notes-win.md${BT}"
+t=$(agent_run r41 'Write your full notes to C:\work\out\notes-wb.md and reply with that path alone.')
+out=$(back r41 "$t" "$REPLY_TEXT")
+contains "return hook sends back an agent that never wrote a backslash drive-letter file" "$out" "$BLOCK"
+contains "return hook names the backslash drive-letter file" "$out" 'C:\\work\\out\\notes-wb.md'
 t=$(agent_run r2 "Write your full notes to $RW/out/notes-b.md.")
 out=$(back r2 "$t" "$REPLY_TEXT" general-purpose "$WORK/t-refuses.jsonl" true)
 empty "return hook passes a stop a stop hook already sent back" "$out"

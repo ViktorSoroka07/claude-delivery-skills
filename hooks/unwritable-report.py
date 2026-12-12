@@ -67,8 +67,10 @@ FILES_READ = 300
 DEFINITION_READ = 8000
 STOPS = 3
 
+DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 PATH = (r"[\"*(]*(?:`(?P<quoted>[^`\n]+)`"
-        r"|(?<![\w:/.])(?P<bare>(?:~|\.{1,3})?/?(?:[^\s`'\"<>|;,()*:/]+/)*[^\s`'\"<>|;,()*:/]*\.[A-Za-z0-9]{1,6})(?![\w/]))")
+        r"|(?<![\w:/.])(?P<bare>[A-Za-z]:[\\/](?:[^\s`'\"<>|;,()*:/\\]+[\\/])*[^\s`'\"<>|;,()*:/\\]*\.[A-Za-z0-9]{1,6}(?![\w/]|\\\S)"
+        r"|(?:~|\.{1,3})?/?(?:[^\s`'\"<>|;,()*:/]+/)*[^\s`'\"<>|;,()*:/]*\.[A-Za-z0-9]{1,6}(?![\w/])))")
 LEAD = (r"(?:^\s*|[^\w\s'`/._-]\s*|[.-]\s+"
         r"|\b(?:and|then|please|also|should|must|will|done|finished|finally|afterwards|end|first|next|lastly),?\s+)")
 PLACE = (r":?\s*(?:(?:the|a|this|that)\s+)?(?:(?:exact|following)\s+)?(?:(?:file|path|location)\b[^\n`/]{0,30}?:?\s*)?"
@@ -90,12 +92,14 @@ VERSION = re.compile(r"\d+(?:\.\d+)*")
 
 def a_file(path):
     """Whether what the brief names reads as a file: it ends in an extension,
-    is no address, and where it has no folder in it the extension is two
-    letters or more in one case, which a dotted name in prose is not."""
+    is no address, and where it has no folder in it (a drive letter opens
+    one) the extension is two letters or more in one case, which a dotted
+    name in prose is not."""
     extension = EXTENSION.search(path)
-    if not extension or "://" in path or (" " in path and "/" not in path):
+    folder = "/" in path or bool(DRIVE.match(path))
+    if not extension or "://" in path or (" " in path and not folder):
         return False
-    if "/" in path:
+    if folder:
         return True
     end = extension.group(1)
     return len(end) >= 2 and (end == end.lower() or end == end.upper())
