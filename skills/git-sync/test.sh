@@ -505,10 +505,9 @@ t_hung_remote() {
   gc "$W/hanging" config protocol.ext.allow always
   gc "$W/hanging" remote set-url origin "ext::sleep 30"
   new_repo refused
-  printf '#!/bin/sh\necho "git@example: Permission denied (publickey)." >&2\nexit 1\n' > "$W/.scratch/deny"
-  chmod +x "$W/.scratch/deny"
+  printf 'echo "git@example: Permission denied (publickey)." >&2\nexit 1\n' > "$W/.scratch/deny"
   gc "$W/refused" config protocol.ext.allow always
-  gc "$W/refused" remote set-url origin "ext::$W/.scratch/deny"
+  gc "$W/refused" remote set-url origin "ext::sh $W/.scratch/deny"
 
   local out start elapsed
   start=$(date +%s)
@@ -522,6 +521,11 @@ t_hung_remote() {
   else no_ "the run ends near the timeout, not when the remote gives up" "took ${elapsed}s"; fi
 
   # The progress line is drawn only on a terminal, so this run gets one.
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      say "  SKIP the progress-line rows: they fake a terminal with a pseudo-terminal, which Python on Windows does not have"
+      return ;;
+  esac
   local tty_out
   tty_out=$(python3 - "$SYNC" "$W" <<'PY'
 import os, pty, sys
