@@ -2331,9 +2331,11 @@ for other in 'GH_HOST=ghe.example.com gh pr checks 42' 'export GH_HOST="ghe.exam
   contains "poll watch names the tool's own wait for another server: $other" "$ctx" "$tool_wait"
 done
 
+# shellcheck disable=SC2030,SC2031
 ctx=$(export GH_HOST=ghe.example.com; poll_line 'gh pr checks 42')
 lacks "poll watch reads the GH_HOST the session inherits" "$ctx" "watch-pr.py"
 contains "poll watch names the tool's own wait under an inherited GH_HOST" "$ctx" "$tool_wait"
+# shellcheck disable=SC2030,SC2031
 ctx=$(export GH_HOST=ghe.example.com; poll_line 'GH_HOST=github.com gh pr checks 42')
 contains "poll watch reads a GH_HOST the command sets over the inherited one" "$ctx" "watch-pr.py"
 ctx=$(unset GH_HOST; poll_line 'GH_HOST= gh pr checks 42')
@@ -9088,12 +9090,16 @@ wait_quiet "wait pattern leaves a command with no pgrep" bash 'git status --shor
 wait_quiet "wait pattern leaves an empty command" bash ''
 out=$(wait_run Bash 'pgrep -f ember-worker' '{}' wn1 "")
 contains "wait pattern rewrites the foreground call it is asked about" "$out" "updatedInput"
+# shellcheck disable=SC2030,SC2031
 out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Bash 'pgrep -f ember-worker' '{}' wn3 "")
 empty "wait pattern rewrites nothing while its switch is 0" "$out"
+# shellcheck disable=SC2030,SC2031
 out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Monitor 'pgrep -f ember-worker' '{"persistent": false}' wn4 "")
 empty "wait pattern refuses no monitor while its switch is 0" "$out"
+# shellcheck disable=SC2030,SC2031
 out=$(export DELIVERY_SKILLS_WAIT_PATTERN=0; wait_run Bash 'until [ -f /tmp/ember/done.flag ]; do sleep 5; done' '{"run_in_background": true}' wn5 "")
 empty "wait pattern advises no deadline while its switch is 0" "$out"
+# shellcheck disable=SC2030,SC2031
 out=$(export DELIVERY_SKILLS_WAIT_PATTERN=1; wait_run Bash 'pgrep -f ember-worker' '{}' wn6 "")
 contains "wait pattern stays on while its switch is anything but 0" "$out" "updatedInput"
 out=$(wait_run Read 'pgrep -f ember-worker' '{}' wn2 "")
