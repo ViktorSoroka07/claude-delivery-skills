@@ -18,9 +18,9 @@ without reading every file.
 ## The map
 
 Four skills form the build chain and a fifth closes the work out after the merge; the other
-thirteen guard moments that can occur in any session, at any time.
+sixteen guard moments that can occur in any session, at any time.
 
-![The skill map: the four-skill build chain from idea to shipped spec and PR with landing-merged-work hanging off its end, and twelve moment cards pairing a session trigger with the skill that fires on it](assets/diagrams/skill-map.svg)
+![The skill map: the four-skill build chain from idea to shipped spec and PR with landing-merged-work hanging off its end, and fifteen moment cards pairing a session trigger with the skill that fires on it](assets/diagrams/skill-map.svg)
 
 ## Which skill do I need?
 
@@ -151,7 +151,7 @@ The rest is standing: pricing their work, ranking their priorities, asserting a 
 is safe in their codebase, and phrasing a suggestion as an instruction are all decisions
 taken from the owner, and a scan for rude vocabulary passes over every one of them.
 
-### Working through subagents
+### Working through subagents and sessions
 
 **[`delegating-to-subagents`](skills/delegating-to-subagents/SKILL.md) — a subagent's output is a claim about work, not the work.**
 Real incidents: a research agent invented a tool name ("confirmed from source") and the
@@ -160,14 +160,6 @@ commits; and reports simply never arrived. The skill governs what dispatch
 guides lack — collision-safe partitioning, delivery instructions, a dispatch that wakes
 the orchestrator once rather than at every report, liveness checks before taking over,
 verifying every reported identifier, auditing every delegated diff.
-
-### The send moment — two skills, one axis each
-
-Text about to leave the workspace fails more than one way at once, so two skills fire
-together and split the work: one asks *are the claims true?*, the other *does the
-prose fit the reader?*
-
-![The send moment as two axes: verifying-before-sending owns whether the claims are true, writing-for-audiences owns whether the prose fits the reader; only text in the corner that is both true and fits leaves the workspace, and the other three corners name the failure each skill catches](assets/diagrams/send-moment.svg)
 
 **[`coordinating-sessions`](skills/coordinating-sessions/SKILL.md) — a session you start is a peer that outlives your turn, not a subagent.**
 Real incidents: a child about to build the requester's opening ask rather than the design
@@ -180,6 +172,14 @@ read from the harness's measure, hand-overs through a shared note, the landing h
 small fresh session when a large coordinator would otherwise wait past its cache, denials
 surfaced rather than routed around — and says what to do where the harness cannot start, read or measure
 another session.
+
+### The send moment — two skills, one axis each
+
+Text about to leave the workspace fails more than one way at once, so two skills fire
+together and split the work: one asks *are the claims true?*, the other *does the
+prose fit the reader?*
+
+![The send moment as two axes: verifying-before-sending owns whether the claims are true, writing-for-audiences owns whether the prose fits the reader; only text in the corner that is both true and fits leaves the workspace, and the other three corners name the failure each skill catches](assets/diagrams/send-moment.svg)
 
 **[`verifying-before-sending`](skills/verifying-before-sending/SKILL.md) — text that reads fine and is wrong.**
 A blind pass once corrected four claims in a document that had already passed
@@ -198,7 +198,7 @@ formatting for how the text is actually used — copied, spoken, skimmed.
 
 ### Writing artifacts
 
-Three artifacts, one rule: each records the change, never the session that produced it.
+Four artifacts, one rule: each records the change, never the session that produced it.
 
 **[`writing-code-comments`](skills/writing-code-comments/SKILL.md) — subtractive comment rules keep failing; give the fact a home.**
 "Don't write comments" collapses the moment a fact feels load-bearing — which is why
