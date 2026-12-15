@@ -553,11 +553,12 @@ instructions alone cannot:
     one. A pattern held in a variable, already holding a bracket, or written in quoted
     text, a heredoc, a comment or a nested `sh -c` is left alone. A background shell
     holding a loop that sleeps, with no `timeout` command, no counter it advances and compares and no
-    clock in its condition, is told once per conversation that no deadline was found, with a
+    clock in its condition, is told that no deadline was found, with a
     counter to put in its condition, since `timeout` is missing on stock macOS. Any other
-    background shell with no time bound is told once per conversation to bound it and look at its
-    output when it is due, in half the conversations (those whose id hashes even; the rest are a
-    control for a later reading). Over 30 days of kept session transcripts (64,071 shell and monitor calls) it
+    background shell with no time bound and no `until` or `while` loop is told to bound it and
+    look at its output when it is due, in half the conversations (those whose session and agent
+    ids hash even; the rest are a control for a later reading). Of the two lines a conversation
+    hears one, once, and a subagent hears its own apart from its parent. Over 30 days of kept session transcripts (64,071 shell and monitor calls) it
     reads 590 calls with a plain pattern, 103 of them in an `until` or `while` loop in
     43 conversations, and 198 deadline-less background loops, 187 of them shells; a
     hand reading of 20 of each found no false hit. `DELIVERY_SKILLS_WAIT_PATTERN=0` in the
