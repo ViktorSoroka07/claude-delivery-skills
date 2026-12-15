@@ -45,6 +45,21 @@ def write(path, text, mode="w"):
         f.write(text)
 
 
+def detach_shapes():
+    """(label, shell text) for each way a run is left with nobody to hear it, given the run's words and
+    its output file; a wrapper this machine lacks is left out."""
+    shapes = [("a run detached at its start", lambda cmd, out: "( %s > %s 2>&1 & )" % (cmd, out)),
+              ("a run left behind when its call returned", lambda cmd, out: "%s > %s 2>&1 & sleep 1" % (cmd, out)),
+              ("a run detached behind nohup", lambda cmd, out: "( nohup %s > %s 2>&1 & )" % (cmd, out)),
+              ("a run detached behind sh -c",
+               lambda cmd, out: "( sh -c %s & )" % shlex.quote("%s > %s 2>&1; echo" % (cmd, out)))]
+    limit = shutil.which("timeout") or shutil.which("gtimeout")
+    if limit:
+        shapes.append(("a run detached behind a time limit",
+                       lambda cmd, out: "( %s 20 %s > %s 2>&1 & )" % (shlex.quote(limit), cmd, out)))
+    return shapes
+
+
 def read_when(path, ready, patience=15):
     """The file's text once `ready` accepts it, or whatever it holds when patience runs out."""
     deadline = time.monotonic() + patience
@@ -519,25 +534,31 @@ def a_run_started_where_its_end_wakes_nobody(r):
     if read_when(probe, lambda text: text.strip()).strip() != "1":
         r.check("cannot be staged here: a detached process is not handed to process 1", True)
         return
-    for label, shape in (("a run detached at its start", "( %s > %s 2>&1 & )"),
-                         ("a run left behind when its call returned", "%s > %s 2>&1 & sleep 1")):
+    for label, shape in detach_shapes():
         c = Child()
         c.set_status(0, "a")
         out = os.path.join(c.root, "detached.out")
         argv = [sys.executable, SCRIPT, "--interval", INTERVAL, "--silence", "30", "--status-cmd",
                 "echo x >> %s; %s" % (shlex.quote(c.reads), c.status_cmd())]
-        subprocess.run(["sh", "-c", shape % (shlex.join(argv), shlex.quote(out))], check=True)
+        subprocess.run(["sh", "-c", shape(shlex.join(argv), shlex.quote(out))], check=True)
         text = read_when(out, lambda text: "EXIT " in text)
         lines = [line for line in text.splitlines() if line.strip()]
         r.check("%s ends on DETACHED" % label, lines and lines[-1].startswith("EXIT DETACHED"), text)
         r.check("%s is told how to start it instead" % label, "background" in text, text)
-        if shape.startswith("("):
+        if "sleep" not in shape("", ""):
             r.check("%s reads nothing" % label, not os.path.exists(c.reads))
     c = Child()
     c.set_status(0, "a")
     c.set_status(0.5, "b")
     run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
     r.exit("a run whose starter stays to hear it is not detached", run, "STATUS")
+    c = Child()
+    c.set_status(0, "a")
+    out = os.path.join(c.root, "waited.out")
+    argv = [sys.executable, SCRIPT, "--interval", INTERVAL, "--silence", "1.2", "--status-cmd", c.status_cmd()]
+    subprocess.run(["sh", "-c", "%s > %s 2>&1 & wait" % (shlex.join(argv), shlex.quote(out))], check=True, timeout=30)
+    text = read_when(out, lambda text: "EXIT " in text)
+    r.check("a run its shell waits on with `& wait` is not detached", "EXIT SILENT" in text, text)
 
 
 # --- the refusals --------------------------------------------------------------

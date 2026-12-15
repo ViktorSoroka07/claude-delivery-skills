@@ -21,9 +21,13 @@ the request closing, removal from the merge queue, what already waits on the
 session as the watch starts, every check finishing during the wait, the time
 bound. A run started with `&` inside a call that returns is handed to the
 system's first process, and its exit reaches no one, so the script reads its
-parent before every poll and ends on `DETACHED` once that parent is the first
-process (launchd, or init and systemd on Linux; any other first process, and
-Windows, are not read as detached). It reads the forge and writes nothing but its
+parent before every poll and ends on `DETACHED` once that parent, or the end of
+the chain of wrappers it was started behind (`timeout`, `gtimeout`, `nohup`,
+`env`, and the `sh`, `bash`, `zsh` and `dash` shells, at most four deep), is the
+first process (launchd, or init and systemd on Linux; any other first process,
+and Windows, are not read as detached). A harness background task's shell has
+the harness as its parent, so the climb stops there; a wrapper not in the list
+stops it too, and that run goes on to its time bound. It reads the forge and writes nothing but its
 own state file; the `reads_only` fixture asserts that every call it makes is
 a read.
 

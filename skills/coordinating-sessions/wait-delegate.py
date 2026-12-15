@@ -60,6 +60,8 @@ DIGITS = re.compile(r"\d+")
 SPACE = re.compile(r"\s+")
 COUNTS = re.compile(r"\s*\d+(?:[\s|,]+\d+)*\s*")
 FIRST_PROCESSES = ("launchd", "init", "systemd")
+WRAPPERS = ("timeout", "gtimeout", "nohup", "env", "sh", "bash", "zsh", "dash")
+MAX_WRAPPERS = 4
 
 
 class Stop(Exception):
@@ -94,18 +96,37 @@ def spelled(numbers):
     return " ".join(map(str, numbers))
 
 
-def detached():
-    """Whether the parent that started this run is gone and the system's first process took it, so
-    that nothing is waiting to hear it end. A first process of another name (a container's own init)
-    is not read as one: the run is left alone there."""
-    if os.name != "posix" or os.getppid() != 1:
-        return False
+def parent_of(pid):
+    """(parent pid, command name) of a process, or None where it cannot be read."""
     try:
-        with open("/proc/1/comm", encoding="utf-8") as f:
-            name = f.read().strip()
-    except OSError:
-        name = "launchd" if sys.platform == "darwin" else ""
-    return name in FIRST_PROCESSES
+        words = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True,
+                               timeout=5).stdout.split(None, 1)
+        return int(words[0]), os.path.basename(words[1].strip()).lstrip("-")
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def detached():
+    """Whether the parent that started this run, or the wrappers it was started behind (a time limit,
+    nohup, a shell running it), are gone to the system's first process, so that nothing is waiting to
+    hear it end. A first process of another name (a container's own init) is not read as one, nor is
+    a chain that cannot be read: the run is left alone there."""
+    if os.name != "posix":
+        return False
+    pid = os.getppid()
+    for _ in range(MAX_WRAPPERS + 1):
+        if pid == 1:
+            try:
+                with open("/proc/1/comm", encoding="utf-8") as f:
+                    name = f.read().strip()
+            except OSError:
+                name = "launchd" if sys.platform == "darwin" else ""
+            return name in FIRST_PROCESSES
+        read = parent_of(pid)
+        if read is None or read[1] not in WRAPPERS:
+            return False
+        pid = read[0]
+    return False
 
 
 def refuse_detached():

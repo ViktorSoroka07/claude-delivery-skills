@@ -54,6 +54,21 @@ def write(path, text):
 # --- model helpers -------------------------------------------------------------
 
 
+def detach_shapes():
+    """(label, shell text) for each way a run is left with nobody to hear it, given the run's words and
+    its output file; a wrapper this machine lacks is left out."""
+    shapes = [("a run detached at its start", lambda cmd, out: "( %s > %s 2>&1 & )" % (cmd, out)),
+              ("a run left behind when its call returned", lambda cmd, out: "%s > %s 2>&1 & sleep 1" % (cmd, out)),
+              ("a run detached behind nohup", lambda cmd, out: "( nohup %s > %s 2>&1 & )" % (cmd, out)),
+              ("a run detached behind sh -c",
+               lambda cmd, out: "( sh -c %s & )" % shlex.quote("%s > %s 2>&1; echo" % (cmd, out)))]
+    limit = shutil.which("timeout") or shutil.which("gtimeout")
+    if limit:
+        shapes.append(("a run detached behind a time limit",
+                       lambda cmd, out: "( %s 20 %s > %s 2>&1 & )" % (shlex.quote(limit), cmd, out)))
+    return shapes
+
+
 def read_when(path, ready, patience=15):
     """The file's text once `ready` accepts it, or whatever it holds when patience runs out."""
     deadline = time.monotonic() + patience
@@ -908,20 +923,24 @@ def a_run_started_where_its_end_wakes_nobody(r):
     if read_when(probe, lambda text: text.strip()).strip() != "1":
         r.check("cannot be staged here: a detached process is not handed to process 1", True)
         return
-    for label, shape in (("a run detached at its start", "( %s > %s 2>&1 & )"),
-                         ("a run left behind when its call returned", "%s > %s 2>&1 & sleep 1")):
+    for label, shape in detach_shapes():
         fx = Fixture()
         out = os.path.join(fx.root, "detached.out")
-        subprocess.run(["sh", "-c", shape % (shlex.join(fx.argv("42", [])), shlex.quote(out))],
+        subprocess.run(["sh", "-c", shape(shlex.join(fx.argv("42", [])), shlex.quote(out))],
                        check=True, env=fx.env(), cwd=os.path.join(fx.root, "work"))
         text = read_when(out, lambda text: "EXIT " in text)
         lines = [line for line in text.splitlines() if line.strip()]
         r.check("%s ends on DETACHED" % label, lines and lines[-1].startswith("EXIT DETACHED"), text)
         r.check("%s is told how to start it instead" % label, "background" in text, text)
-        if shape.startswith("("):
+        if "sleep" not in shape("", ""):
             r.eq("%s asks the forge nothing" % label, fx.calls(), [])
     run = fx.run(*QUIET)
     r.exit("a run whose starter stays to hear it is not detached", run, "TIMEOUT")
+    out = os.path.join(fx.root, "waited.out")
+    subprocess.run(["sh", "-c", "%s > %s 2>&1 & wait" % (shlex.join(fx.argv("42", list(QUIET))), shlex.quote(out))],
+                   check=True, env=fx.env(), cwd=os.path.join(fx.root, "work"), timeout=60)
+    text = read_when(out, lambda text: "EXIT " in text)
+    r.check("a run its shell waits on with `& wait` is not detached", "EXIT TIMEOUT" in text, text)
 
 
 @test
