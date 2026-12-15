@@ -12,7 +12,12 @@ on the request, is another author's, or a BLOCKED merge with every check
 finished; each is reported once. The last line printed is
 `EXIT <NAME> ...`; the lines above it say what is new. Exit status: 0 when an
 event or the time bound ended the wait, 1 when the forge could not be read,
-2 on a refusal before any read.
+2 on a refusal: of the arguments, or of a run nobody will hear end.
+
+Start it as the shell tool's background task, so its exit wakes the session; a
+run started with `&` inside a call that returns is handed to the system's first
+process, and it ends on DETACHED before its next read, since its exit would
+reach no one.
 """
 
 import argparse
@@ -27,7 +32,7 @@ import tempfile
 import time
 
 EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONABLE-AT-START", "CHECKS-DONE",
-         "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE")
+         "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE", "DETACHED")
 EVENTS = EXITS[:7]
 
 SCHEMA = 1
@@ -496,6 +501,26 @@ def resolve_on_github(args):
     return owner, name, number
 
 
+def detached():
+    """Whether the parent that started this run is gone and the system's first process took it, so
+    that nothing is waiting to hear it end. A first process of another name (a container's own init)
+    is not read as one: the run is left alone there."""
+    if os.name != "posix" or os.getppid() != 1:
+        return False
+    try:
+        with open("/proc/1/comm", encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        name = "launchd" if sys.platform == "darwin" else ""
+    return name in ("launchd", "init", "systemd")
+
+
+def refuse_detached():
+    if detached():
+        raise Stop("DETACHED", "this run was started where its end wakes nobody (with & inside a call that "
+                   "returned): start it as the shell tool's background task instead", 2)
+
+
 def watch(args):
     owner, name, number = resolve_on_github(args)
     path = state_path(args, owner, name, number)
@@ -508,6 +533,7 @@ def watch(args):
     last_failure = None
     announced = False
     while True:
+        refuse_detached()
         try:
             me = me or gh.login()
             snap = snapshot(gh, owner, name, number, threads=not announced)

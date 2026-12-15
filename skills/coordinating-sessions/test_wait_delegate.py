@@ -18,6 +18,7 @@ the script to test.
 
 import concurrent.futures
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,7 @@ SCRIPT = os.environ.get("WAIT_DELEGATE_SCRIPT") or os.path.join(HERE, "wait-dele
 
 EXPECTED_EXITS = [
     "REPORT", "QUESTION", "STATUS", "COUNT", "IDLE", "NEVER-BUSY", "GONE", "SILENT", "TIMEOUT",
-    "UNREADABLE", "BAD-USAGE",
+    "UNREADABLE", "DETACHED", "BAD-USAGE",
 ]
 INTERVAL = "0.1"
 CREATED = []
@@ -42,6 +43,22 @@ def write(path, text, mode="w"):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, mode, encoding="utf-8", newline="") as f:
         f.write(text)
+
+
+def read_when(path, ready, patience=15):
+    """The file's text once `ready` accepts it, or whatever it holds when patience runs out."""
+    deadline = time.monotonic() + patience
+    text = ""
+    while time.monotonic() < deadline:
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        if ready(text):
+            break
+        time.sleep(0.1)
+    return text
 
 
 class Results:
@@ -485,6 +502,42 @@ def a_count_command_that_prints_a_state(r):
         r.exit("%s at the start is refused" % label, run, "BAD-USAGE", 2)
         r.check("the refusal says to print counts (%s)" % label, "count" in run.out and "number" in run.out,
                 run.out)
+
+
+@test
+def a_run_started_where_its_end_wakes_nobody(r):
+    # `( wait-delegate.py ... & )` inside a shell call that returns at once: the run outlives the call,
+    # its parent becomes the system's first process, and its exit reaches no session.
+    r.covered.add("DETACHED")
+    if os.name != "posix":
+        r.check("cannot be staged off POSIX: no process is handed to a first process there", True)
+        return
+    probe = os.path.join(tempfile.mkdtemp(prefix="wait-delegate-test-"), "ppid")
+    CREATED.append(os.path.dirname(probe))
+    subprocess.run(["sh", "-c", "( %s -c 'import os, time; time.sleep(0.5); print(os.getppid())' > %s & )"
+                    % (shlex.quote(sys.executable), shlex.quote(probe))], check=True)
+    if read_when(probe, lambda text: text.strip()).strip() != "1":
+        r.check("cannot be staged here: a detached process is not handed to process 1", True)
+        return
+    for label, shape in (("a run detached at its start", "( %s > %s 2>&1 & )"),
+                         ("a run left behind when its call returned", "%s > %s 2>&1 & sleep 1")):
+        c = Child()
+        c.set_status(0, "a")
+        out = os.path.join(c.root, "detached.out")
+        argv = [sys.executable, SCRIPT, "--interval", INTERVAL, "--silence", "30", "--status-cmd",
+                "echo x >> %s; %s" % (shlex.quote(c.reads), c.status_cmd())]
+        subprocess.run(["sh", "-c", shape % (shlex.join(argv), shlex.quote(out))], check=True)
+        text = read_when(out, lambda text: "EXIT " in text)
+        lines = [line for line in text.splitlines() if line.strip()]
+        r.check("%s ends on DETACHED" % label, lines and lines[-1].startswith("EXIT DETACHED"), text)
+        r.check("%s is told how to start it instead" % label, "background" in text, text)
+        if shape.startswith("("):
+            r.check("%s reads nothing" % label, not os.path.exists(c.reads))
+    c = Child()
+    c.set_status(0, "a")
+    c.set_status(0.5, "b")
+    run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
+    r.exit("a run whose starter stays to hear it is not detached", run, "STATUS")
 
 
 # --- the refusals --------------------------------------------------------------

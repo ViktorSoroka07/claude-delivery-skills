@@ -28,7 +28,7 @@ FORGE = os.path.join(HERE, "fake_gh.py")
 
 EXPECTED_EXITS = [
     "CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONABLE-AT-START", "CHECKS-DONE", "TIMEOUT",
-    "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE",
+    "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE", "DETACHED",
 ]
 
 HOSTILE_GIT_CONFIG = """\
@@ -52,6 +52,22 @@ def write(path, text):
 
 
 # --- model helpers -------------------------------------------------------------
+
+
+def read_when(path, ready, patience=15):
+    """The file's text once `ready` accepts it, or whatever it holds when patience runs out."""
+    deadline = time.monotonic() + patience
+    text = ""
+    while time.monotonic() < deadline:
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        if ready(text):
+            break
+        time.sleep(0.1)
+    return text
 
 
 def run_check(name, status="COMPLETED", conclusion="SUCCESS"):
@@ -875,6 +891,37 @@ def the_last_line_is_one_exit_line(r):
     r.exit("a comment with control characters ends the wait", run, "COMMENT")
     r.check("control characters in a comment body do not reach the output",
             "\x1b" not in run.out and "\x07" not in run.out and "a [2J b c" in run.out, run.out)
+
+
+@test
+def a_run_started_where_its_end_wakes_nobody(r):
+    # `( watch-pr.py ... & )` inside a shell call that returns at once: the run outlives the call, its
+    # parent becomes the system's first process, and its exit reaches no session.
+    r.covered.add("DETACHED")
+    if os.name != "posix":
+        r.check("cannot be staged off POSIX: no process is handed to a first process there", True)
+        return
+    fx = Fixture()
+    probe = os.path.join(fx.root, "ppid")
+    subprocess.run(["sh", "-c", "( %s -c 'import os, time; time.sleep(0.5); print(os.getppid())' > %s & )"
+                    % (shlex.quote(sys.executable), shlex.quote(probe))], check=True)
+    if read_when(probe, lambda text: text.strip()).strip() != "1":
+        r.check("cannot be staged here: a detached process is not handed to process 1", True)
+        return
+    for label, shape in (("a run detached at its start", "( %s > %s 2>&1 & )"),
+                         ("a run left behind when its call returned", "%s > %s 2>&1 & sleep 1")):
+        fx = Fixture()
+        out = os.path.join(fx.root, "detached.out")
+        subprocess.run(["sh", "-c", shape % (shlex.join(fx.argv("42", [])), shlex.quote(out))],
+                       check=True, env=fx.env(), cwd=os.path.join(fx.root, "work"))
+        text = read_when(out, lambda text: "EXIT " in text)
+        lines = [line for line in text.splitlines() if line.strip()]
+        r.check("%s ends on DETACHED" % label, lines and lines[-1].startswith("EXIT DETACHED"), text)
+        r.check("%s is told how to start it instead" % label, "background" in text, text)
+        if shape.startswith("("):
+            r.eq("%s asks the forge nothing" % label, fx.calls(), [])
+    run = fx.run(*QUIET)
+    r.exit("a run whose starter stays to hear it is not detached", run, "TIMEOUT")
 
 
 @test

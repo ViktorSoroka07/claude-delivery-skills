@@ -32,6 +32,20 @@ passed where a count belongs; the caller counts the rows of each event instead.
 `--count-from` takes the counts the caller last read, since a wait started after
 the event would otherwise take the event for its baseline.
 
+## A run nobody will hear end refuses to run
+
+The script wakes a session only when the harness started it as a background
+task, which tells the session when it exits. Started with `&` inside a call that
+returns, it is handed to the system's first process (launchd, or init and
+systemd on Linux), and its exit reaches no one, while the session that started
+it believes it is watched, and a second copy started later competes with it for
+the same events. So it reads its parent before its first read and at every read,
+and ends on `DETACHED` once that parent is the first process. A first process of
+any other name, as in a container whose own init is not one of those, is not
+read as detached; neither is a run on Windows, where no process is handed on. A
+run started on purpose by launchd or systemd is refused too, which nobody needs
+today.
+
 ## The silence bound is mandatory
 
 `--silence` has no default and the script refuses to start without it. Every
@@ -59,7 +73,9 @@ after a grace.
 
 `a_plan_resubmitted_under_an_unchanged_status` and
 `a_plan_resubmitted_before_the_wait_began` are the same resubmission, read by a
-count, and read after it had already landed.
+count, and read after it had already landed. `a_run_started_where_its_end_wakes_nobody`
+stages both detached shapes, `( ... & )` and `... & sleep`, and stages nothing
+where a detached process is not handed to process 1.
 
 `a_log_that_was_replaced` is a runtime that rotates its log by renaming a fresh
 file over it: a fresh file longer than the old offset has its first lines read

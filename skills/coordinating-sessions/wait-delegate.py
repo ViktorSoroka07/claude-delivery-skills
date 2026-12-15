@@ -12,8 +12,8 @@ Each source is optional, and at least one is required. The first line printed, o
 every source has been read for its baseline, is `watching: ...`; the last is
 `EXIT <NAME> ...`, and the lines between say what was seen. Exit status: 0 when an
 event, the silence bound or the time bound ended the wait, 1 when a source could
-not be read, 2 on a refusal: of the arguments, or of a count command that prints no
-counts.
+not be read, 2 on a refusal: of the arguments, of a count command that prints no
+counts, or of a run nobody will hear end.
 
 --silence is mandatory and has no default: a wait with no bound on quiet sleeps
 through a delegate that stopped on a question and logged nothing. Quiet is no
@@ -29,7 +29,10 @@ last seen before the wait was started; a first read that differs ends the wait,
 so an event that landed between that look and the start is not taken for the
 baseline.
 
-Run the script in the background, so its exit wakes the session.
+Start the script as the shell tool's background task, so its exit wakes the
+session; a run started with `&` inside a call that returns is handed to the
+system's first process, and it ends at once on DETACHED, since its exit would
+reach no one.
 """
 
 import argparse
@@ -43,7 +46,7 @@ import time
 
 EVENTS = ("REPORT", "QUESTION", "STATUS", "COUNT", "IDLE", "NEVER-BUSY", "GONE")
 BOUNDS = ("SILENT", "TIMEOUT")
-REFUSALS = ("BAD-USAGE",)
+REFUSALS = ("DETACHED", "BAD-USAGE")
 FAILURES = ("UNREADABLE",)
 EXITS = EVENTS + BOUNDS + FAILURES + REFUSALS
 
@@ -56,6 +59,7 @@ LONGEST_SILENCE = 7200
 DIGITS = re.compile(r"\d+")
 SPACE = re.compile(r"\s+")
 COUNTS = re.compile(r"\s*\d+(?:[\s|,]+\d+)*\s*")
+FIRST_PROCESSES = ("launchd", "init", "systemd")
 
 
 class Stop(Exception):
@@ -88,6 +92,26 @@ def counts(text):
 
 def spelled(numbers):
     return " ".join(map(str, numbers))
+
+
+def detached():
+    """Whether the parent that started this run is gone and the system's first process took it, so
+    that nothing is waiting to hear it end. A first process of another name (a container's own init)
+    is not read as one: the run is left alone there."""
+    if os.name != "posix" or os.getppid() != 1:
+        return False
+    try:
+        with open("/proc/1/comm", encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        name = "launchd" if sys.platform == "darwin" else ""
+    return name in FIRST_PROCESSES
+
+
+def refuse_detached():
+    if detached():
+        raise Stop("DETACHED", "this run was started where its end wakes nobody (with & inside a call that "
+                   "returned): start it as the shell tool's background task instead", 2)
 
 
 def signature(screen, busy=None):
@@ -313,6 +337,7 @@ class Watch:
         args = self.args
         while True:
             time.sleep(args.interval)
+            refuse_detached()
             now = time.time()
             self.poll_report()
             self.poll_log(now)
@@ -403,6 +428,7 @@ def main(argv=None):
         print("EXIT BAD-USAGE %s" % problem)
         return 2
     try:
+        refuse_detached()
         watch = Watch(args)
         print("watching: %s; silence bound %gs" % (", ".join(watch.sources()), args.silence), flush=True)
         watch.wait()
