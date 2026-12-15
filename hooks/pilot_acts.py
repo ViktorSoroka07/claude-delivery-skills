@@ -592,9 +592,20 @@ NOT_A_LANDING = re.compile(r"^(?:(?:origin|upstream|remotes/[\w.-]+)/\S+|FETCH_H
 UNFINISHED = {"--abort", "--continue", "--quit", "--no-commit"}
 API_POST = re.compile(r"\bgh\s+api\b(?=[^\n;|&]*/(?:comments|reviews|replies)\b)"
                       r"(?=[^\n;|&]*\s(?:(?:-f|-F|--field|--raw-field)\s+body=|--input\b))")
-FEEDBACK_READ = re.compile(
-    r"\bgh\s+api\b[^\n;|&]*pulls/\d+/(?:comments|reviews)|\bgh\s+pr\s+view\b[^\n;|&]*--comments")
+REST_READ = re.compile(r"\bgh\s+api\b[^\n;|&]*pulls/(?:[^/\s'\"]+/(?:comments|reviews)|comments/[^/\s'\"]+)")
+OTHER_READ = re.compile(r"\bgh\s+api\b[^\n;|&]*issues/(?:[^/\s'\"]+/comments|comments/[^/\s'\"]+)"
+                        r"|\bgh\s+pr\s+view\b[^\n;|&]*--json\s+\S*(?:comments|reviews)")
+GH_START = re.compile(r"\bgh\s")
+SHOWS_ALL = re.compile(r"(?:^|\s)(?:--verbose|--template(?:=|\s)|-t\s)|\bGH_DEBUG=")
+VIEW_READ = re.compile(r"\bgh\s+pr\s+view\b[^\n;|&]*--comments")
 THREADS_READ = re.compile(r"reviewThreads")
+THREADS_SELECTED = re.compile(r"reviewThreads\s*(?:\([^)]*\))?\s*\{")
+QUERY_FILE = re.compile(r"query=(?:@(?!-)|\"?\$\(|\"?`)|--input\s+(?!-(?:\s|$))")
+TEXT_FIELD = re.compile(r"\bbody\w*|\bdiff\b", re.I)
+JQ_PATH = re.compile(r"\.(?:\[-?\d*(?::-?\d*)?\]|[A-Za-z_]\w*)(?:\.?\[-?\d*(?::-?\d*)?\]|\.[A-Za-z_]\w*)*")
+JQ_STRING = re.compile(r'"(?:[^"\\]|\\[^(]|\\\([^()"]*\))*"')
+JQ_FORMAT = re.compile(r"@(?:tsv|csv|sh|json|text)|join\(\s*\"[^\"]*\"\s*\)|sort|unique|reverse|first|last|tostring")
+CLOSER = {"(": ")", "[": "]", "{": "}"}
 GH_COMMAND = re.compile(r"(?<![\w./@:-])gh(?=\s)")
 GH_SUBSTITUTED = re.compile(r"(?:\$\(|`)\s*gh(?=\s)")
 SHELL_WORDS = {
@@ -623,13 +634,190 @@ def lands(segment):
     return bool(refs) and not any(NOT_A_LANDING.match(r) for r in refs)
 
 
+def top_level(text):
+    """The offsets of `text` that sit outside brackets and jq strings; None where a bracket or
+    quote is left open."""
+    found, stack, i = [], [], 0
+    while i < len(text):
+        c, top = text[i], stack[-1] if stack else None
+        if top == '"':
+            if text.startswith("\\(", i):
+                stack.append(")")
+                i += 2
+                continue
+            if c == '"':
+                stack.pop()
+            i += 2 if c == "\\" else 1
+            continue
+        if c == '"' or c in CLOSER:
+            if not stack:
+                found.append(i)
+            stack.append(CLOSER.get(c, '"'))
+        elif stack and c == top:
+            stack.pop()
+        elif not stack:
+            found.append(i)
+        i += 1
+    return None if stack else found
+
+
+def split_top(text, sep):
+    """`text` cut at each `sep` that sits outside brackets and jq strings, the parts stripped;
+    a `text` that does not balance is one part."""
+    parts, start = [], 0
+    for i in top_level(text) or ():
+        if i >= start and text.startswith(sep, i):
+            parts.append(text[start:i].strip())
+            start = i + len(sep)
+    return parts + [text[start:].strip()]
+
+
+def wraps(stage, opener):
+    """Whether `stage` is `opener` followed by one balanced body and its closing bracket."""
+    inner = stage[len(opener):-1]
+    return stage.startswith(opener) and stage[-1:] == CLOSER[opener[-1]] and top_level(inner) is not None
+
+
+def narrows(stage):
+    """Whether a jq stage only walks into its input, drops some of it, reorders it or gathers
+    what such stages leave."""
+    if wraps(stage, "["):
+        return all(narrows(inner) for inner in split_top(stage[1:-1], "|"))
+    return bool(JQ_PATH.fullmatch(stage)) or any(wraps(stage, f) for f in ("select(", "sort_by("))
+
+
+def quiet_jq(expr):
+    """Whether a jq filter can output no comment text: what its last stage that is not mere
+    formatting yields is a count, or paths whose last field is no text field, or brackets,
+    objects, map(), strings, comma lists and sums built from those alone. Anything else is read as text."""
+    stages = split_top(expr.strip(), "|")
+    while len(stages) > 1 and JQ_FORMAT.fullmatch(stages[-1]):
+        stages.pop()
+    last = stages[-1]
+    if last == "length":
+        return True
+    if not all(narrows(stage) for stage in stages[:-1]):
+        return False
+    for joint in (",", "+"):
+        terms = split_top(last, joint)
+        if len(terms) > 1:
+            return all(quiet_jq(term) for term in terms)
+    if JQ_PATH.fullmatch(last):
+        names = re.findall(r"[A-Za-z_]\w*", last)
+        return bool(names) and not TEXT_FIELD.fullmatch(names[-1])
+    if JQ_STRING.fullmatch(last):
+        return all(quiet_jq(inner) for inner in re.findall(r"\\\(([^()\"]*)\)", last))
+    if wraps(last, "map("):
+        return quiet_jq(last[4:-1])
+    if wraps(last, "(") or wraps(last, "["):
+        return quiet_jq(last[1:-1])
+    if wraps(last, "{"):
+        entries = split_top(last[1:-1], ",")
+        return bool(entries) and all(quiet_entry(e) for e in entries)
+    return False
+
+
+def quiet_entry(entry):
+    """Whether one entry of a jq object, `name` or `name: value`, holds no comment text."""
+    pair = split_top(entry, ":")
+    if len(pair) > 2:
+        return False
+    key = pair[0].strip('"')
+    if not re.fullmatch(r"[A-Za-z_]\w*", key):
+        return False
+    return quiet_jq(pair[1]) if len(pair) == 2 else not TEXT_FIELD.fullmatch(key)
+
+
+def call_text(text):
+    """`text` up to the first `)` outside shell quotes, which closes the substitution a call
+    sits in, so the next call's words are not read as its own."""
+    quote, i = None, 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c == ")":
+            return text[:i]
+        i += 1
+    return text
+
+
+def jq_of(text):
+    """The filter a gh call's --jq or -q gives, or a jq command's first argument; None where
+    the words do not split or name none."""
+    try:
+        words = shlex.split(call_text(text))
+    except ValueError:
+        return None
+    if words and words[0] == "jq":
+        rest = iter(words[1:])
+        for word in rest:
+            if word in ("-f", "--from-file"):
+                return None
+            if word in ("--arg", "--argjson", "--slurpfile", "--rawfile"):
+                next(rest, None)
+                next(rest, None)
+            elif word in ("-L", "--indent"):
+                next(rest, None)
+            elif not word.startswith("-"):
+                return word
+        return None
+    filters = []
+    for flag, value in zip(words, words[1:] + [None]):
+        if flag in ("--jq", "-q"):
+            filters.append(value)
+        elif flag.startswith("--jq="):
+            filters.append(flag[len("--jq="):])
+        elif flag.startswith("-q") and not flag.startswith("--"):
+            filters.append(flag[2:])
+    if len(filters) > 1 or None in filters:
+        return None
+    return filters[0] if filters else None
+
+
+def quiet_rest(raw, piped, pattern=REST_READ):
+    """Whether a gh read of comments or reviews outputs no comment text: its --jq filter, or
+    the filter of the jq it pipes straight into, is quiet, and nothing makes gh print the
+    response whole."""
+    if SHOWS_ALL.search(raw):
+        return False
+    for start in (m.start() for m in GH_START.finditer(raw)):
+        call = call_text(raw[start:])
+        if not pattern.match(call):
+            continue
+        expr = jq_of(call)
+        if expr is None and piped is not None:
+            expr = jq_of(piped.strip())
+        if expr is None or not quiet_jq(expr):
+            return False
+    return True
+
+
+def quiet_threads(command):
+    """Whether a command's review-thread query is in its own text and names no text field."""
+    unquoted = command.replace("'", "").replace('"', "")
+    return bool(THREADS_SELECTED.search(command)) and not QUERY_FILE.search(command) \
+        and not TEXT_FIELD.search(unquoted) and not SHOWS_ALL.search(command)
+
+
 def reach_acts(command):
     """The reach script's names for the acts a shell command performs among a pull request's
     feedback reads, description edits, landings and branch clean-ups, one command at a time as
     the gate splits it: its quotes blanked to find the act, kept to read feedback from. A
-    `reviewThreads` counts only in a command that also runs gh, in a segment or a substitution."""
-    found, threads, runs_gh = set(), False, False
-    for _, _, raw, stripped in segments(command):
+    `reviewThreads` counts only in a command that also runs gh, in a segment or a substitution.
+    A feedback read counts only where it fetches comment text: a REST read whose jq output is
+    quiet, and a thread query that names no text field, are no act - unless the command also
+    reads an issue's comments or a view's comments or reviews loud, which alone is no act."""
+    found, threads, runs_gh, quiet, loud = set(), False, False, False, False
+    _, stripped_all = blank(command)
+    parts = list(segments(command))
+    for n, (_, end, raw, stripped) in enumerate(parts):
+        nearest = parts[n + 1] if n + 1 < len(parts) and parts[n + 1][0] == end + 1 else None
         if PR_BODY_EDIT.search(stripped):
             found.add("pr_body_edit")
         if BRANCH_CLEANUP.search(stripped):
@@ -637,11 +825,24 @@ def reach_acts(command):
         if lands(stripped):
             found.add("merge")
         if not API_POST.search(stripped):
-            if FEEDBACK_READ.search(raw):
+            following = nearest[2] if nearest and stripped_all[end] == "|" else None
+            if VIEW_READ.search(raw):
                 found.add("feedback_read")
+            elif REST_READ.search(raw):
+                if quiet_rest(raw, following):
+                    quiet = True
+                else:
+                    found.add("feedback_read")
+            if OTHER_READ.search(raw) and not quiet_rest(raw, following, OTHER_READ):
+                loud = True
             threads = threads or bool(THREADS_READ.search(raw))
         runs_gh = runs_gh or bool(GH_COMMAND.search(stripped) or GH_SUBSTITUTED.search(raw))
     if threads and runs_gh:
+        if quiet_threads(command):
+            quiet = True
+        else:
+            found.add("feedback_read")
+    if quiet and loud:
         found.add("feedback_read")
     return found
 

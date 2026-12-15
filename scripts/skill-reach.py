@@ -118,7 +118,8 @@ ACTS = {
     "pilot_check": "the first edit of a test, fixture, probe or grader file: a Write or Edit of its path, or a "
                    "shell redirect, tee, cp or mv onto it",
     "feedback_read": "a shell command reading a pull request's review comments or threads: gh api on its pulls "
-                     "comments or reviews, gh pr view --comments, or a command running gh that names reviewThreads",
+                     "comments or reviews, gh pr view --comments, or a command running gh that names reviewThreads; "
+                     "a count, a jq filter that yields no body, or a thread query naming no body is no read",
     "feedback_asked": "a typed request to work through review feedback",
     "review_asked": "a typed request to review a pull request or branch",
     "session_start": "cmux new-workspace, or the desktop app's start-session tool",

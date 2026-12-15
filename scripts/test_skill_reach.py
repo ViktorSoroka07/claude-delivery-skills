@@ -455,7 +455,9 @@ def acts(store):
     store.add("flow", [tool("Workflow", script="a")])
     store.add("started", [tool("mcp__ccd_session__start_session", title="a")])
     store.add("threads", [bash("gh api repos/o/r/pulls/7/comments")])
-    store.add("queried", [bash("gh api graphql -f query='{ reviewThreads { id } }'")])
+    store.add("queried", [bash("gh api graphql -f query='{ reviewThreads { comments { nodes { body } } } }'")])
+    store.add("counted", [bash("gh api graphql -f query='{ reviewThreads { isResolved } }' --jq length"),
+                          bash("gh api repos/o/r/pulls/7/comments --jq length")])
     store.add("posted", [bash("gh pr comment 7 --body hi")])
     store.add("pr", [bash("gh pr create --fill"), bash("gh pr edit 7 --title t")])
     store.add("tidy", [bash("git -C /r branch -d old")])
@@ -472,7 +474,7 @@ def acts(store):
     expect("each act is found by its own detector", done, list(got.values()),
            ["1", "2", "2", "1", "2", "1", "1", "1", "1", "1"])
     expect("every conversation is the brief's skill's act", done,
-           reach(done, ("tracking-open-asks", "conversation")), ["12", "-", "0 (0%)", "-"])
+           reach(done, ("tracking-open-asks", "conversation")), ["13", "-", "0 (0%)", "-"])
 
 
 LANDINGS = "landing-merged-work", "merge+branch_cleanup"

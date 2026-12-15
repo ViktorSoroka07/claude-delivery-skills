@@ -5156,10 +5156,72 @@ in @@ the reviews endpoint, paged @@ Bash @@ gh api repos/o/r/pulls/5/reviews --
 in @@ the review comments piped to a filter @@ Bash @@ gh api repos/o/r/pulls/5/comments | jq '.[].body'
 in @@ the comments of a pull request in its view @@ Bash @@ gh pr view 5 --comments
 in @@ the comments of a pull request among other flags @@ Bash @@ gh pr view 5 --repo o/r --json comments --comments
-in @@ a GraphQL query for the review threads, in quotes @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }'
-in @@ a query held in a variable, run by gh in the same command @@ Bash @@ Q='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }'; gh api graphql -f query="$Q"
-in @@ a query piped to gh @@ Bash @@ echo '{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ id } } } } }' | gh api graphql -F query=@-
-in @@ a query run by gh in a substitution inside quotes @@ Bash @@ echo "open: $(gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ isResolved } } } } }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)]|length')"
+in @@ a GraphQL query for the review threads' comment bodies, in quotes @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ comments(first:9){ nodes{ body } } } } } } }'
+in @@ a query held in a variable, run by gh in the same command @@ Bash @@ Q='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ comments(first:9){ nodes{ body } } } } } } }'; gh api graphql -f query="$Q"
+in @@ a query piped to gh @@ Bash @@ echo '{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ comments(first:9){ nodes{ bodyText } } } } } } }' | gh api graphql -F query=@-
+in @@ a query run by gh in a substitution inside quotes @@ Bash @@ echo "open: $(gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ comments(first:1){ nodes{ bodyHTML } } } } } } }' --jq '.data.repository.pullRequest.reviewThreads.nodes|length')"
+in @@ a thread query read from a file, its fields unseen @@ Bash @@ gh api graphql -F query=@threads.graphql --jq '.data.repository.pullRequest.reviewThreads.nodes|length'
+in @@ a thread query fetching a comment's edit history @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ comments(first:9){ nodes{ userContentEdits(first:5){ nodes{ diff } } } } } } } } }'
+none @@ a thread query fetching only whether each thread is resolved @@ Bash @@ gh api graphql -f query='query{repository(owner:"o",name:"r"){pullRequest(number:2361){headRefOid reviewThreads(first:50){nodes{isResolved}}}}}' --jq '.data.repository.pullRequest|"\(.headRefOid[0:10]) unresolved"'
+none @@ a thread query fetching only each comment's author and link @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ isResolved comments(first:20){ nodes{ author{login} url } } } } } } }'
+none @@ a count of open threads run by gh in a substitution inside quotes @@ Bash @@ echo "open: $(gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:50){ nodes{ isResolved } } } } }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)]|length')"
+none @@ a thread query held in a variable, fetching ids only @@ Bash @@ Q='{ pullRequest(number:5){ reviewThreads(first:9){ nodes{ id } } } }'; gh api graphql -f query="$Q"
+none @@ the review comments' times, filtered by jq @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[]|select(.user.login=="bot")|.created_at'
+none @@ a count of the review comments @@ Bash @@ gh api repos/o/r/pulls/51/comments --paginate --jq length
+none @@ a count of the reviews behind a piped jq @@ Bash @@ gh api repos/o/r/pulls/51/reviews | jq length
+none @@ the review comments' places, as objects @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[] | {id, path, line: .original_line}'
+none @@ the reviews' states, as text @@ Bash @@ gh api repos/o/r/pulls/51/reviews -q '.[] | "\(.id) \(.state)"'
+none @@ the review comments' ids, as a table @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '[.[]|.id]|@tsv'
+in @@ the review comments' bodies through --jq @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[].body'
+in @@ the review comments filtered whole @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[]|select(.user.login=="bot")'
+in @@ the review comments as objects that hold the body @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[] | {id, body}'
+in @@ the reviews as text that holds the body @@ Bash @@ gh api repos/o/r/pulls/51/reviews --jq '.[] | "\(.id) \(.body_text)"'
+in @@ the review comments' bodies through a piped jq @@ Bash @@ gh api repos/o/r/pulls/51/comments | jq -r '.[].body'
+in @@ the review comments counted after an or-list, the read itself whole @@ Bash @@ gh api repos/o/r/pulls/51/comments || jq length
+in @@ the bodies mapped and taken first @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq 'map(.body)|first'
+in @@ a filter whose quotes do not close @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[].id
+in @@ a thread query held in a variable set by an earlier command @@ Bash @@ gh api graphql -f query="$Q" --jq '.data.repository.pullRequest.reviewThreads.nodes|length'
+in @@ the review comments whole through --jq @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[]'
+in @@ the bodies gathered in brackets @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '[.[]|.body]'
+in @@ an object whose value is the body under another key @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq '.[] | {id, text: .body}'
+in @@ a read piped into a help run, a count of another file after it @@ Bash @@ gh api repos/o/r/pulls/51/comments | head --help; jq length saved.json
+in @@ a status query beside a thread query read from a file @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:9){ nodes{ isResolved } } } } }' && gh api graphql -F query=@reviewThreads.graphql
+in @@ a read, then a count of a saved file in the next command @@ Bash @@ gh api repos/o/r/pulls/51/comments; jq length saved.json
+none @@ the reviews' states and times as a list @@ Bash @@ gh api repos/o/r/pulls/51/reviews --jq '.[]|select(.user.login=="'$L'")|[.state,.submitted_at]|tostring'
+in @@ a list that holds the body @@ Bash @@ gh api repos/o/r/pulls/51/reviews --jq '.[]|[.state,.body]|tostring'
+in @@ a quiet listing of reviews beside one comment's body by its id @@ Bash @@ gh api repos/o/r/pulls/12/reviews --jq '.[].id'; gh api repos/o/r/pulls/comments/48 --jq .body
+in @@ a quiet listing of reviews beside an issue comment's body @@ Bash @@ gh api repos/o/r/pulls/12/reviews --jq '.[].state'; gh api repos/o/r/issues/12/comments --jq '.[].body[0:300]'
+in @@ a quiet listing of reviews beside a view of the comments as json @@ Bash @@ gh api repos/o/r/pulls/12/reviews --jq length && gh pr view 12 --json comments
+in @@ ids listed, then each comment's body read in a loop @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[].id' | while read id; do gh api repos/o/r/pulls/comments/$id --jq '.body'; done
+in @@ one review comment read by its id @@ Bash @@ gh api repos/o/r/pulls/comments/48
+in @@ the review comments of a pull request named by a variable @@ Bash @@ gh api repos/$R/pulls/$P/comments --jq '.[] | .body[0:120]'
+in @@ the body renamed in an object, then output @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[] | {id, text: .body} | .text'
+in @@ the body renamed by map, then interpolated @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq 'map({id, msg: .body}) | .[] | "\(.id): \(.msg)"'
+in @@ entries walked to their values @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[] | to_entries | .[].value'
+in @@ the body assigned to another field, then output @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[] | .user = .body | .user'
+in @@ a stage that is a select with more after it @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[] | select(.id) + {x: .body} | .x'
+in @@ two filters given, the second the body @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[].id' --jq '.[].body'
+in @@ the short flag glued to a body filter @@ Bash @@ gh api repos/o/r/pulls/12/comments -q'.[].body' | jq -r .id
+in @@ a piped jq given a library folder, then the body @@ Bash @@ gh api repos/o/r/pulls/12/comments | jq -L .lib '.[].body'
+in @@ a piped jq reading its filter from a file @@ Bash @@ gh api repos/o/r/pulls/12/comments | jq -f show.jq
+in @@ a quiet filter beside a template @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[].id' --template '{{range .}}{{.body}}{{end}}'
+in @@ a quiet filter with the response printed by verbose @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq length --verbose
+in @@ a quiet filter with the response printed by debug @@ Bash @@ GH_DEBUG=api gh api repos/o/r/pulls/12/comments --jq length
+in @@ a quiet thread query beside one read from a substitution @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:9){ nodes{ isResolved } } } } }'; gh api graphql -f query="$(cat q2.graphql)"
+in @@ a thread query whose body field is split by quoting @@ Bash @@ gh api graphql -f query='{ repository(owner:"o",name:"r"){ pullRequest(number:5){ reviewThreads(first:9){ nodes{ comments(first:9){ nodes{ bo'"dy"' } } } } } } }'
+in @@ a quiet thread query beside one read from an input file @@ Bash @@ gh api graphql -f query='{ pullRequest(number:5){ reviewThreads(first:9){ nodes{ isResolved } } } }'; gh api graphql --input q.json
+none @@ ids narrowed by select and ordered by sort_by @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '[.[] | select(.user.login=="bot")] | sort_by(.id) | .[] | .id'
+none @@ a count of an issue's comments inside a substitution in double quotes @@ Bash @@ printf "%s\n" "$(gh api repos/o/r/issues/7/comments --jq "[.[]|select(.user.login==\"bot\")]|length")"
+none @@ ids captured by a substitution @@ Bash @@ IDS=$(gh api repos/o/r/pulls/12/comments --jq '.[].id')
+in @@ a count and a body read in two substitutions of one command @@ Bash @@ printf "%s %s\n" "$(gh api repos/o/r/pulls/7/comments --jq length)" "$(gh api repos/o/r/pulls/8/comments --jq '.[].body')"
+none @@ counts of three reads in substitutions of one command @@ Bash @@ printf "%s %s\n" "$(gh api repos/o/r/pulls/7/comments --jq "[.[]|select(.user.login==\"$L\")]|length")" "$(gh api repos/o/r/pulls/7/reviews --jq length)"
+none @@ the reviews' authors and states joined as text, in a view @@ Bash @@ gh pr view 7 --json reviews,mergeStateStatus --jq '{r:[.reviews[]|.author.login+":"+.state], m:.mergeStateStatus}' && gh api repos/o/r/pulls/7/reviews --jq length
+in @@ a sum that holds the body @@ Bash @@ gh api repos/o/r/pulls/7/comments --jq '.[] | .user.login+": "+.body'
+in @@ a quiet thread query printed whole by verbose @@ Bash @@ gh api graphql -f query='{ pullRequest(number:5){ reviewThreads(first:9){ nodes{ isResolved } } } }' --verbose
+in @@ a piped jq reading its filter from a file whose name reads as a count @@ Bash @@ gh api repos/o/r/pulls/12/comments | jq -f length
+in @@ a select joined to an object that renames the body, then output @@ Bash @@ gh api repos/o/r/pulls/12/comments --jq '.[] | select(.id) + ({y: .body}) | .y'
+none @@ a count given with the joined flag @@ Bash @@ gh api repos/o/r/pulls/51/comments --jq=length
+none @@ the ids of one author's comments, the author passed to a piped jq @@ Bash @@ gh api repos/o/r/pulls/51/comments | jq --arg u bot '.[]|select(.user.login==$u)|.id'
 none @@ the word reviewThreads echoed, no gh in the command @@ Bash @@ echo "reviewThreads"
 none @@ a search of a source tree for reviewThreads @@ Bash @@ grep -rn reviewThreads src/
 none @@ a search of a file for reviewThreads, behind a pipe @@ Bash @@ sed -n 1,200p notes.md | grep -nE 'reviewThreads|replies'
@@ -5477,6 +5539,11 @@ pilot_shell_gate() { # $1 = switch word, $2 = its skill, $3 = what it stops, $4 
 pilot_shell_gate feedback addressing-review-feedback "this read of a pull request's comments, reviews or review threads" "gh api repos/o/r/pulls/5/comments" "gh pr view 5"
 pilot_shell_gate prbody writing-pr-descriptions "this edit of a pull request's title or description" "gh pr edit 5 --body x" "gh pr edit 5 --add-label x"
 pilot_shell_gate landing landing-merged-work "this merge or branch clean-up" "git merge feature && git branch -d feature" "git merge origin/main"
+out=$(gate_payload Bash ps-quiet '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments --jq length" toolu_ps_quiet_a | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback)
+empty "pilot feedback: a count of the review comments passes" "$out"
+check "pilot feedback: the count leaves no state behind" "no" "$([ -e "$GSTATE/delivery-skills-gate/ps-quiet-main-feedback" ] && echo yes || echo no)"
+out=$(gate_payload Bash ps-quiet '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments --jq '.[].body'" toolu_ps_quiet_b | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback)
+contains "pilot feedback: a read of the bodies later in the same conversation is stopped" "$out" "$DENY"
 out=$(gate_payload Bash ps-other '' "$WORK/t-none.jsonl" "git merge feature" toolu_ps_other | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback,prbody)
 empty "pilot landing: a switch naming the other pull request acts does not stop a merge" "$out"
 out=$(gate_payload Bash ps-two '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x && gh pr merge 5" toolu_ps_two | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody,landing)

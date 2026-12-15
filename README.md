@@ -424,7 +424,8 @@ instructions alone cannot:
     one nor one under the poster's own login, stopped until `verifying-before-sending` is
     loaded, `plan` adds a write to a plan, spec or findings document, stopped until
     `writing-plan-docs` is loaded, `feedback` adds a shell read of a pull request's review
-    comments or threads, stopped until `addressing-review-feedback` is loaded, `prbody` adds a
+    comments or threads that fetches their text - a count, or a thread query or `jq` filter
+    that names no body, passes - stopped until `addressing-review-feedback` is loaded, `prbody` adds a
     `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded,
     and `landing` adds a `gh pr merge` or `az repos pr` completion, other than one that only arms
     or disarms auto-merge, a `git merge` that is not left unfinished and names no trunk (`main`,
