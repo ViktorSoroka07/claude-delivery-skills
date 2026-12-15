@@ -12,7 +12,9 @@ sits on the stop, as start-without-model.py sits on the start.
 Read from the transcript, in file order, main thread only:
 
 - a start is a Bash call that types `claude` into a terminal multiplexer, read
-  by start-without-model.py's own detector, or the desktop app's start tool
+  by start-without-model.py's own detector, or a command there whose first word
+  DELIVERY_SKILLS_SESSION_LAUNCHERS names (space-separated: a launcher of the
+  user's own, which only the user's shell can resolve), or the desktop app's start tool
   with a proposal id or a user's ask; a proposal card (no proposal id, initiation
   "own_initiative" or "offer") is no start. The call counts once its result
   did not fail: a shell call that ran and exited non-zero - a trailing grep
@@ -46,6 +48,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARK = "delivery-skills delegate watch"
+LAUNCHERS = "DELIVERY_SKILLS_SESSION_LAUNCHERS"
 
 START_TOOL = "mcp__ccd_session__start_session"
 CLOSE_TOOLS = ("archive_session", "stop_session", "delete_session")
@@ -293,13 +296,28 @@ def say(fresh, count):
                    ", ".join("`%s`" % k for k in fresh), "it" if count == 1 else "them")
 
 
+def child_start(module, launchers, words):
+    """A session start as start-without-model reads one, or a command whose first word, past any
+    variables set in front and an `exec`, is a launcher the user named."""
+    start = module.session_start(words)
+    if start is not None or not launchers:
+        return start
+    while words and module.ASSIGNMENT.match(words[0]):
+        words = words[1:]
+    if words and words[0] == "exec":
+        words = words[1:]
+    return (False, words[1:]) if words and os.path.basename(words[0]) in launchers else None
+
+
 def main():
     payload = json.load(sys.stdin)
     path = payload.get("transcript_path") or ""
     if payload.get("stop_hook_active") or not os.path.isfile(path):
         return
     module = load("start-without-model")
-    starts = lambda command: module.bash_starts(command, module.session_start)  # noqa: E731
+    launchers = set(os.environ.get(LAUNCHERS, "").split())
+    starts = lambda command: module.bash_starts(  # noqa: E731
+        command, lambda words: child_start(module, launchers, words))
     tracker = Tracker(starts)
     with open(path, encoding="utf-8", errors="replace") as fh:
         for raw in fh:

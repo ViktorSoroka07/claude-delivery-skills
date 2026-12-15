@@ -807,7 +807,10 @@ instructions alone cannot:
     session started in a terminal pane reports to nobody, so its finish, or its
     question for the requester, is found only when the requester asks why
     nothing is tracking it. A start is a `claude` typed into a terminal
-    multiplexer, read by the start-without-model hook's own detector, or the
+    multiplexer, read by the start-without-model hook's own detector, a command
+    there whose first word `DELIVERY_SKILLS_SESSION_LAUNCHERS` names (a
+    space-separated list of launchers of your own that start a session, which
+    no hook can resolve), or the
     desktop app's start tool with a proposal id or the user's ask; a start whose
     result says its turn end comes back as a note is watched already. A child
     leaves when a later call closes its workspace, sends it `/exit`, or

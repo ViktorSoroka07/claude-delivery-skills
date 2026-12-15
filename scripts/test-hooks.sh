@@ -8861,6 +8861,15 @@ out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -n child-a\
 empty "unwatched hook does not count a start a hook refused" "$out"
 out=$(unwatched_run "[S('cmux send --workspace workspace:11 \"claude -p hello\"'), T()]")
 empty "unwatched hook does not count a headless run" "$out"
+LAUNCH='S("cmux new-workspace --name child-l --command \"launch-claude sonnet high -- \\\"brief\\\"\"", text="OK workspace:11")'
+out=$(unwatched_run "[$LAUNCH, T()]")
+empty "unwatched hook does not take an unnamed launcher for a session" "$out"
+out=$(DELIVERY_SKILLS_SESSION_LAUNCHERS="other-tool launch-claude" unwatched_run "[$LAUNCH, T()]")
+contains "unwatched hook counts a start through a launcher the user named" "$out" "\`11\`"
+out=$(DELIVERY_SKILLS_SESSION_LAUNCHERS="launch-claude" unwatched_run "[S('cmux send --workspace workspace:11 \"launch-claude-helper x\"'), T()]")
+empty "unwatched hook matches a launcher by its whole name" "$out"
+out=$(DELIVERY_SKILLS_SESSION_LAUNCHERS="launch-claude" unwatched_run "[$LAUNCH, B('wait-delegate.py --silence 600'), T()]")
+empty "unwatched hook stays silent when a launcher's child has a wait armed" "$out"
 out=$(unwatched_run "[side(), T()]")
 empty "unwatched hook does not count a subagent's start" "$out"
 out=$(unwatched_run "[$START_A, T(), H('\`child-a\`'), T()]")
