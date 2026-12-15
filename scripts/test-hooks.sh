@@ -5562,6 +5562,7 @@ out=$(gate_plan Bash pp-read '' "$WORK/t-pp-family.jsonl" "cat > $PA_PLAN <<'EOT
 x
 EOT" toolu_pp_c4)
 contains "pilot plan: a plan written later in the same conversation is still stopped" "$out" "$DENY"
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
 { pp_call toolu_pp_b1 Bash '{"command":"printf x > /tmp/bdraft.txt"}'
   pp_call toolu_pp_b2 Bash '{"command":"F=/tmp/vdraft.txt; printf x > $F"}'; } > "$WORK/t-pp-shell.jsonl"
 out=$(gate_plan Bash pp-shell '' "$WORK/t-pp-shell.jsonl" "cp /tmp/bdraft.txt $PA_PLAN" toolu_pp_c5)
