@@ -636,9 +636,10 @@ instructions alone cannot:
     state - `in_progress`, `queued`, `pending` - for the third time running, injects
     one line beside the result, once per compaction phase: every turn re-reads the
     whole context, so each check costs a whole-context turn, where one blocking wait
-    costs one - the tool's own (`gh run watch`, `gh pr checks --watch`), a loop with a
-    timeout in one call, or either run in the background, whose completion notice
-    wakes the session once. A skill sentence would not reach that moment:
+    costs one - for a `gh pr` query of a request on github.com the bundled `watch-pr.py`,
+    which also ends on a comment, a review or a waiting thread, and otherwise the tool's own
+    (`gh run watch`, `gh pr checks --watch`) or a loop with a timeout in one call, or either run
+    in the background, whose completion notice wakes the session once. A skill sentence would not reach that moment:
     `budgeting-agentic-work`, where it would sit, is not loaded while a session polls.
     A poll is re-typed between checks, so the query is its leading words up to the
     first flag or redirection, which carry the run or request number; a form that puts
