@@ -4644,9 +4644,10 @@ elif mode == "check":
         got = "in" if pilot_acts.check_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
         report(got == want, label, got)
 elif mode == "plan":
-    for want, label, tool, value in table_rows():
+    for want, label, tool, value, *written in table_rows():
         key = "command" if tool == "Bash" else "file_path"
-        got = "in" if pilot_acts.plan_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
+        here = written[0].split(",") if written else []
+        got = "in" if pilot_acts.plan_paths(tool, {key: value.replace("\\n", "\n")}, here) else "none"
         report(got == want, label, got)
 elif mode == "plan-pattern":
     reach = os.path.join(hooks, "..", "scripts", "skill-reach.py")
@@ -5123,16 +5124,48 @@ in @@ an analysis file @@ Write @@ research/analysis-q3.md
 in @@ a Windows path @@ Write @@ C:\work\widgets\docs\plans\x.md
 in @@ a redirect onto a plan @@ Bash @@ echo more >> docs/plans/x.md
 in @@ a heredoc into a findings file @@ Bash @@ cat > notes/review-findings-3.md <<'EOT'\nbody\nEOT
-in @@ a copy onto a plan @@ Bash @@ cp /tmp/draft.md docs/plans/x.md
-in @@ a copy into a plans folder @@ Bash @@ cp -t docs/plans/ /tmp/draft.md
+in @@ a copy onto a plan of a draft this conversation wrote @@ Bash @@ cp /tmp/draft.md docs/plans/x.md @@ /tmp/draft.md
+in @@ a copy into a plans folder of a draft this conversation wrote @@ Bash @@ cp -t docs/plans/ /tmp/draft.md @@ /tmp/draft.md
 in @@ tee onto a spec @@ Bash @@ printf 'x' | tee SPEC.md
-in @@ a move onto a plan @@ Bash @@ mv /tmp/draft.md docs/plans/x.md
+in @@ a move onto a plan of a draft written here under another folder @@ Bash @@ mv /tmp/draft.md docs/plans/x.md @@ /work/draft.md
 in @@ tee after an and-list @@ Bash @@ true && tee -a docs/plans/x.md < /tmp/a
-in @@ a copy behind an assignment @@ Bash @@ LC_ALL=C cp /tmp/a docs/plans/x.md
-in @@ a copy inside a loop @@ Bash @@ for f in a; do cp $f docs/plans/x.md; done
-in @@ a copy after then @@ Bash @@ if true; then cp /tmp/a docs/plans/x.md; fi
+in @@ a copy behind an assignment @@ Bash @@ LC_ALL=C cp /tmp/a docs/plans/x.md @@ /tmp/a
+in @@ a copy inside a loop, its source a loop variable @@ Bash @@ for f in a; do cp $f docs/plans/x.md; done
+in @@ a copy after then @@ Bash @@ if true; then cp /tmp/a docs/plans/x.md; fi @@ /tmp/a
 in @@ tee under sudo @@ Bash @@ printf x | sudo tee SPEC.md
-in @@ a git move onto a plan @@ Bash @@ git mv old.md docs/plans/x.md
+in @@ a git move onto a plan of a file written here @@ Bash @@ git mv old.md docs/plans/x.md @@ old.md
+in @@ a plan written under an ungated name, then copied into place @@ Bash @@ cp notes/draft.txt docs/plans/x.md @@ /repo/notes/draft.txt,/repo/src/a.py
+in @@ a draft written earlier in the same command, then copied @@ Bash @@ cat > notes.txt <<'EOT'\nbody\nEOT\ncp notes.txt docs/plans/x.md
+in @@ a draft redirected, then copied in an and-list @@ Bash @@ printf x > /tmp/n.txt && cp /tmp/n.txt SPEC.md
+in @@ a draft redirected through a variable, then copied @@ Bash @@ F=/tmp/n.txt; printf x > $F && cp /tmp/n.txt SPEC.md
+in @@ a copy whose source is a variable the command never sets @@ Bash @@ cp $DRAFT docs/plans/x.md
+in @@ a copy whose sources are a glob @@ Bash @@ cp /tmp/reader-*.md docs/plans/q/
+in @@ a copy whose source is a substitution @@ Bash @@ cp "$(ls -t *.md | head -1)" docs/plans/x.md
+in @@ a dump of a file this conversation wrote @@ Bash @@ cat /tmp/notes.txt > docs/plans/x.md @@ /tmp/notes.txt
+in @@ a dump through cat with a flag @@ Bash @@ cat -n docs/a.md > docs/plans/x.md
+in @@ a dump of a whole commit @@ Bash @@ git show HEAD > docs/plans/x.md
+in @@ a dump of a tree @@ Bash @@ git show HEAD: > docs/plans/x.md
+in @@ a dump changed on its way through a pipe @@ Bash @@ git show HEAD:docs/a.md | sed s/a/b/ > docs/plans/x.md
+in @@ a dump of a blob whose name this conversation wrote elsewhere @@ Bash @@ git show origin/main:docs/specs/x-design.md > /tmp/spec.md @@ /other/x-design.md
+in @@ a dump through a cat reading its standard input @@ Bash @@ cat - > docs/plans/x.md
+none @@ a copy of a plan another session wrote, named by a variable the command sets @@ Bash @@ P=~/.claude/plans/learned-harness.md; ls -la $P && cp $P plan-pinned.md @@ /repo/src/a.py,plan-pinned-old.md
+in @@ authored lines and an existing file printed by one group @@ Bash @@ (echo '# Plan: new feature'; echo; cat ~/notes/existing.md) > docs/plans/feature-plan.md
+in @@ a heredoc and an existing file printed by one group @@ Bash @@ (cat <<'EOT'\n# Plan\nEOT\ncat existing.md) > docs/plans/p.md
+in @@ a loop's output redirected onto a plan @@ Bash @@ for f in a.md b.md; do cat $f; done > docs/plans/p.md
+in @@ cat reading its standard input by path @@ Bash @@ cat /dev/stdin <<'EOT' > docs/plans/p.md\n# Plan\nEOT
+in @@ a template copied, then filled in place in the same command @@ Bash @@ cp docs/plans/TEMPLATE.md docs/plans/x-plan.md && sed -i '' 's/TITLE/New feature/' docs/plans/x-plan.md
+in @@ a source variable set twice, the draft the second time @@ Bash @@ SRC=docs/plans/TEMPLATE.md; if [ -f /tmp/draft.md ]; then SRC=/tmp/draft.md; fi; cp $SRC docs/plans/p.md
+in @@ a source variable set twice, the second quoted @@ Bash @@ SRC=TEMPLATE.md\nSRC="/tmp/draft.md"\ncp "$SRC" docs/plans/p.md
+in @@ a git show whose verb is glued to a quote @@ Bash @@ git show"x" HEAD:draft.md > docs/plans/p.md
+in @@ a draft written here with another case of its name @@ Bash @@ cp /tmp/draft.md docs/plans/p.md @@ /tmp/Draft.md
+none @@ a copy of an attachment the person gave @@ Bash @@ cp ~/.cache/tool/attachments/b3c9.md plan-pinned.md 2>&1
+none @@ a copy into a plans folder by -t of a plan another session wrote @@ Bash @@ cp -t docs/plans/ ~/.claude/plans/a.md
+none @@ a copy into a plans folder by its trailing slash of a plan another session wrote @@ Bash @@ cp ~/.claude/plans/a.md docs/plans/
+none @@ a move of a document this conversation did not write @@ Bash @@ git mv docs/old-notes.md docs/plans/x.md
+none @@ a dump of a spec from the target branch @@ Bash @@ git show origin/main:docs/specs/x-design.md > /tmp/spec.md
+none @@ a dump of a spec named by a variable, twice in an or-list @@ Bash @@ S=docs/specs/x-design.md; git show origin/main:$S > /tmp/spec.md 2>/dev/null || git show origin/main:$S > scratch/spec.main.md
+none @@ a dump of a plan behind -C @@ Bash @@ git -C repo show HEAD:docs/plans/x.md > /tmp/plan.md
+none @@ two existing specs joined by cat @@ Bash @@ cat docs/specs/a.md docs/specs/b.md > /tmp/specs.md
 none @@ a search for the word git mv @@ Bash @@ grep -n 'git mv' docs/plans/x.md docs/plans/y.md
 none @@ a search for the word tee @@ Bash @@ grep -n tee docs/plans/x.md
 none @@ a search for the word cp @@ Bash @@ grep cp docs/plans/x.md
@@ -5509,6 +5542,35 @@ contains "pilot plan: a write stopped for two acts is called a write" "$out" "de
 contains "pilot plan: a write stopped for two acts is told to make the write again" "$out" "then make the write again"
 lacks "pilot plan: a write stopped for two acts is not called a command" "$out" "this command"
 lacks "pilot plan: a write stopped for two acts is not told to run a command again" "$out" "run the command again"
+pp_call() { # $1 = tool use id, $2 = tool, $3 = its input as JSON; one transcript line holding that call
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"%s","name":"%s","input":%s}]}}\n' "$1" "$2" "$3"
+}
+pp_call toolu_pp_w Write '{"file_path":"/tmp/draft.txt","content":"x"}' > "$WORK/t-pp-draft.jsonl"
+out=$(gate_plan Bash pp-draft '' "$WORK/t-pp-draft.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c1)
+contains "pilot plan: a draft written here under an ungated name, then copied onto a plan, is stopped" "$out" "$DENY"
+mkdir -p "$WORK/t-pp-family/subagents"
+pp_call toolu_pp_x Read '{"file_path":"/tmp/other.txt"}' > "$WORK/t-pp-family.jsonl"
+pp_call toolu_pp_s Write '{"file_path":"/tmp/draft.txt","content":"x"}' > "$WORK/t-pp-family/subagents/agent-a1.jsonl"
+out=$(gate_plan Bash pp-family '' "$WORK/t-pp-family.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c2)
+contains "pilot plan: a draft a subagent of this conversation wrote, copied onto a plan, is stopped" "$out" "$DENY"
+out=$(gate_plan Bash pp-family-sub agent-a1 "$WORK/t-pp-family.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c2s)
+contains "pilot plan: the same copy made by the subagent itself is stopped" "$out" "$DENY"
+out=$(gate_plan Bash pp-read '' "$WORK/t-pp-family.jsonl" "cp /tmp/other.txt $PA_PLAN" toolu_pp_c3)
+empty "pilot plan: a copy of a file the conversation only read passes" "$out"
+check "pilot plan: the passed copy leaves no state behind" "no" "$([ -e "$GSTATE/delivery-skills-gate/pp-read-main-plan" ] && echo yes || echo no)"
+out=$(gate_plan Bash pp-read '' "$WORK/t-pp-family.jsonl" "cat > $PA_PLAN <<'EOT'
+x
+EOT" toolu_pp_c4)
+contains "pilot plan: a plan written later in the same conversation is still stopped" "$out" "$DENY"
+{ pp_call toolu_pp_b1 Bash '{"command":"printf x > /tmp/bdraft.txt"}'
+  pp_call toolu_pp_b2 Bash '{"command":"F=/tmp/vdraft.txt; printf x > $F"}'; } > "$WORK/t-pp-shell.jsonl"
+out=$(gate_plan Bash pp-shell '' "$WORK/t-pp-shell.jsonl" "cp /tmp/bdraft.txt $PA_PLAN" toolu_pp_c5)
+contains "pilot plan: a draft an earlier command redirected, copied onto a plan, is stopped" "$out" "$DENY"
+out=$(gate_plan Bash pp-shell2 '' "$WORK/t-pp-shell.jsonl" "cp /tmp/vdraft.txt $PA_PLAN" toolu_pp_c6)
+contains "pilot plan: a draft an earlier command wrote through a variable, copied onto a plan, is stopped" "$out" "$DENY"
+pp_call toolu_pp_self Bash '{"command":"git show origin/main:docs/specs/spec.md > spec.md"}' > "$WORK/t-pp-self.jsonl"
+out=$(gate_plan Bash pp-self '' "$WORK/t-pp-self.jsonl" "git show origin/main:docs/specs/spec.md > spec.md" toolu_pp_self)
+empty "pilot plan: a dump whose own call is already in the transcript passes" "$out"
 # Two acts of one skill name it once: the stop does not say that skill owns each, nor that none of them is loaded.
 out=$(gate_payload Bash pp9 '' "$WORK/t-none.jsonl" "gh pr create --title x --body y && gh pr edit 5 --body z" toolu_pp9 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody)
 contains "pilot prbody: a pull request and its description edit name their one skill once" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this pull request and this edit of a pull request's title or description, and this conversation has not loaded it. Call the Skill tool with it, follow it, then run the command again"

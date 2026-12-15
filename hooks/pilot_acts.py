@@ -499,8 +499,13 @@ PROBE = re.compile(r"(?:^|/)probes?/[^/]+$|(?:^|/)(?:[^/]*[-_.])?probe(?:[-_.][^
                    r"|(?:^|/)(?:check|verify)[-_][^/]*\.(?:py|sh|bash|[cm]?js|ts|rb)$")
 RECORD = re.compile(r"(?:^|/)results?/|(?:^|/)docs?/|\.github/workflows/|(?:^|/)node_modules/")
 WRITE = re.compile(r">>?\|?")
-COPY = re.compile(r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
-                  r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
+LEAD = r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
+COPY = re.compile(LEAD + r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
+DUMP = re.compile(LEAD + r"(?P<command>cat|git(?:\s+-C\s+\S+)?\s+show)(?=\s|$)")
+UNRESOLVED = re.compile(r"[$`*?\[\]{}]")
+GROUP_END = re.compile(r"[)}]\s*$")
+IN_PLACE = re.compile(r"\b(?:sed|perl)\b.*\s(?:-[a-zA-Z]*i\b|--in-place\b)")
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 TARGET_FLAG = re.compile(r"^--target-directory=")
 
 
@@ -514,36 +519,71 @@ def is_check_path(path):
                 or EVAL_INPUT.search(path) or PROBE.search(path))
 
 
-def written_paths(command):
-    """The paths a shell command creates or appends to: a redirect's target, tee's arguments,
-    and what cp or mv puts onto a path or into a directory."""
-    paths = []
-    for _, _, raw, stripped in segments(command):
+def command_words(raw, found):
+    """The words of the command `found` starts, up to its first redirect; None where they
+    do not split."""
+    try:
+        words = shlex.split(raw[found.start("command"):])
+    except ValueError:
+        return None
+    return words[:next((i for i, w in enumerate(words) if REDIRECTED.match(w)), len(words))]
+
+
+def dumped(raw, stripped):
+    """The files a cat, or the paths a git show of REV:PATH, prints for a redirect to write;
+    None where the segment prints anything else, its standard input among it."""
+    found = DUMP.search(stripped)
+    words = command_words(raw, found) if found else None
+    if not words:
+        return None
+    if words[0] == "git" and "show" not in words:
+        return None
+    args = words[words.index("show") + 1:] if words[0] == "git" else words[1:]
+    if not args or any(a.startswith(("-", "/dev/")) for a in args):
+        return None
+    if words[0] == "cat":
+        return args
+    paths = [a.split(":", 1)[1] for a in args if ":" in a]
+    return paths if len(paths) == len(args) else None
+
+
+def shell_writes(command):
+    """(target, sources, start) for each path a shell command creates or appends to: a
+    redirect's target, tee's arguments, and what cp or mv puts onto a path or into a
+    directory. `sources` names what a cp or mv takes, or what a redirected cat or git show
+    prints, and is None for a write of anything else; `start` is the segment's offset, where
+    its variables are read from."""
+    writes = []
+    for start, _, raw, stripped in segments(command):
+        printed = dumped(raw, stripped)
         for found in WRITE.finditer(stripped):
             rest = raw[found.end():].split(None, 1)
+            grouped = GROUP_END.search(stripped[:found.start()])
             if rest and not rest[0].startswith(("&", "(")):
-                paths.append(rest[0].strip("'\""))
+                writes.append((rest[0].strip("'\""), None if grouped else printed, start))
         copy = COPY.search(stripped)
-        if not copy:
+        words = command_words(raw, copy) if copy else None
+        if not words:
             continue
-        try:
-            words = shlex.split(raw[copy.start("command"):])
-        except ValueError:
-            continue
-        words = words[:next((i for i, w in enumerate(words) if REDIRECTED.match(w)), len(words))]
         args = [w for w in words[1:] if not w.startswith("-")]
         if words[0] == "tee":
-            paths += args
+            writes += [(a, None, start) for a in args]
             continue
         targets = [w.split("=", 1)[1] for w in words if TARGET_FLAG.match(w)]
         targets += [t for flag, t in zip(words, words[1:]) if flag == "-t"]
         if targets:
-            paths += [os.path.join(t, os.path.basename(a)) for t in targets for a in args if a not in targets]
+            writes += [(os.path.join(t, os.path.basename(a)), [a], start)
+                       for t in targets for a in args if a not in targets]
         elif len(args) >= 2 and args[-1].endswith("/"):
-            paths += [args[-1] + os.path.basename(a) for a in args[:-1]]
+            writes += [(args[-1] + os.path.basename(a), [a], start) for a in args[:-1]]
         elif len(args) >= 2:
-            paths.append(args[-1])
-    return paths
+            writes.append((args[-1], args[:-1], start))
+    return writes
+
+
+def written_paths(command):
+    """The paths a shell command creates or appends to."""
+    return [target for target, _, _ in shell_writes(command)]
 
 
 def check_paths(tool, given):
@@ -568,17 +608,86 @@ def is_plan_path(path):
     return bool(PLAN_DOC.search(path.replace("\\", "/")))
 
 
-def plan_paths(tool, given):
-    """The plan documents a Write, an Edit or a shell command writes."""
+def resolved(command, stripped, word, start):
+    """A path as the shell reads it, its variables taken from the command's own assignments;
+    None where a variable, glob or substitution is left that the command does not show."""
+    for name in re.findall(r"\$\{?(\w+)", word):
+        if len(re.findall(r"(?<![\w$])%s=" % re.escape(name), command)) > 1:
+            return None
+    path = os.path.expanduser(expanded(command, stripped, word, start))
+    return None if not path or UNRESOLVED.search(path) else path
+
+
+def shell_targets(command):
+    """Each shell write's target as the shell reads it, or as written where it cannot be."""
+    unfenced, stripped = blank(command)
+    return [resolved(unfenced, stripped, t, s) or t for t, _, s in shell_writes(command)]
+
+
+def written_here(transcripts, skip=None):
+    """The paths a conversation's transcripts show it writing, refused attempts among them: a
+    Write, Edit or NotebookEdit's path and each shell write's target. The call `skip` names is
+    left out, being the one asked about."""
+    paths = []
+    for transcript in transcripts:
+        try:
+            with open(transcript, encoding="utf-8", errors="replace") as fh:
+                lines = [line for line in fh if '"tool_use"' in line]
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                content = (json.loads(line).get("message") or {}).get("content")
+            except (ValueError, AttributeError):
+                continue
+            for block in content if isinstance(content, list) else ():
+                if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("id") == skip:
+                    continue
+                given = block.get("input") if isinstance(block.get("input"), dict) else {}
+                if block.get("name") == "Bash":
+                    paths += shell_targets(str(given.get("command") or ""))
+                elif block.get("name") in WRITE_TOOLS:
+                    paths.append(str(given.get("file_path") or given.get("notebook_path") or ""))
+    return [p for p in paths if p]
+
+
+def touches(source, paths):
+    """Whether a source may be one of `paths`: an unreadable one may be any, a readable one is
+    one where its file name is, read without case as a macOS or Windows disk reads it."""
+    def name(path):
+        return os.path.basename(path.replace("\\", "/").rstrip("/")).lower()
+    return source is None or any(name(p) == name(source) for p in paths)
+
+
+def plan_paths(tool, given, written=()):
+    """The plan documents a Write, an Edit or a shell command writes. A shell copy, move or
+    dump whose every source already existed writes none, since its text is no new writing:
+    `written` holds the paths the conversation wrote, or is a callable returning them, read
+    only where such a copy lands on a plan path; a source that may be one of them, or one
+    the command itself wrote first, keeps the copy a write, as does an in-place edit of the
+    copy in the same command."""
     if not isinstance(given, dict):
         return []
     if tool in ("Write", "Edit"):
-        paths = [str(given.get("file_path") or "")]
-    elif tool == "Bash":
-        paths = written_paths(str(given.get("command") or ""))
-    else:
+        path = str(given.get("file_path") or "")
+        return [path] if path and is_plan_path(path) else []
+    if tool != "Bash":
         return []
-    return [p for p in paths if p and is_plan_path(p)]
+    command = str(given.get("command") or "")
+    unfenced, stripped = blank(command)
+    plans, earlier, here = [], [], None
+    edited = [raw for _, _, raw, s in segments(command) if IN_PLACE.search(s)]
+    for target, sources, start in shell_writes(command):
+        if sources is not None and any(os.path.basename(target) in raw for raw in edited):
+            sources = None
+        if target and is_plan_path(target):
+            if sources is not None and here is None:
+                here = list(written() if callable(written) else written)
+            if sources is None or any(touches(resolved(unfenced, stripped, s, start), here + earlier)
+                                      for s in sources):
+                plans.append(target)
+        earlier.append(resolved(unfenced, stripped, target, start) or target)
+    return plans
 
 
 # ---- a pull request's feedback, description and landing ----------------------------------------------

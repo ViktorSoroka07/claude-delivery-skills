@@ -38,6 +38,8 @@ the gate finds no load and stops once per act, and never blocks.
 Fails open on any error, and wherever the stop cannot be recorded: a stop not
 remembered repeats on every retry, which is a block.
 """
+import functools
+import glob
 import json
 import os
 import re
@@ -201,14 +203,19 @@ def pilot_comment(payload, transcript):
 
 def pilot_plan(payload):
     """["plan"] where the call writes a file whose name holds plan, spec, findings or analysis, or one under a plans or specs folder, and only where
-    DELIVERY_SKILLS_PILOT_ACTS names the act. The path alone decides: no lookup, and the act's
-    state and the skill's load are read by `verdict`."""
+    DELIVERY_SKILLS_PILOT_ACTS names the act. The path decides, and for a shell copy or dump the
+    paths the conversation's transcripts show it writing, its subagents' among them: no lookup,
+    and the act's state and the skill's load are read by `verdict`."""
     if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS"):
         return []
     import pilot_acts
     if "plan" not in pilot_acts.enabled(os.environ):
         return []
-    return ["plan"] if pilot_acts.plan_paths(payload.get("tool_name"), payload.get("tool_input")) else []
+    main = payload.get("transcript_path") or ""
+    base = main[:-len(".jsonl")] if main.endswith(".jsonl") else main
+    family = [main] + sorted(glob.glob(os.path.join(glob.escape(base), "subagents", "*.jsonl"))) if main else []
+    written = functools.partial(pilot_acts.written_here, family, payload.get("tool_use_id"))
+    return ["plan"] if pilot_acts.plan_paths(payload.get("tool_name"), payload.get("tool_input"), written) else []
 
 
 def pilot_pull_request(payload):

@@ -422,7 +422,9 @@ instructions alone cannot:
     `DELIVERY_SKILLS_PILOT_ACTS=comment` adds one more act to it, a `gh` comment or review on
     an item someone else opened, or a new issue in a repository that is neither the working
     one nor one under the poster's own login, stopped until `verifying-before-sending` is
-    loaded, `plan` adds a write to a plan, spec or findings document, stopped until
+    loaded, `plan` adds a write to a plan, spec or findings document - a shell copy, move or
+    dump (`cat`, `git show REV:PATH`) of one that already existed passes, unless a source
+    shares its file name with a file the conversation or its subagents wrote - stopped until
     `writing-plan-docs` is loaded, `feedback` adds a shell read of a pull request's review
     comments or threads that fetches their text - a count, or a thread query or `jq` filter
     that names no body, passes - stopped until `addressing-review-feedback` is loaded, `prbody` adds a
