@@ -819,8 +819,8 @@ instructions alone cannot:
     its work to a successor say so in one line. Replayed over 575 kept
     coordinator transcripts it speaks 14 times, each on a session that had
     started another and left it unread: 6 with a child still running or its
-    report unread, 8 at a hand-off to a successor. The rule lives in the hook:
-    `coordinating-sessions` holds no step that arms a wait on each child.
+    report unread, 8 at a hand-off to a successor. `coordinating-sessions` holds
+    the step the line asks for, under "A child's silence is not news".
   - **Uncommitted changes** — at the end of a turn, names the tracked files left
     uncommitted, so a backlog entry lands in a commit of its own as soon as it is
     written and no stray change is left for a later session to explain or step
