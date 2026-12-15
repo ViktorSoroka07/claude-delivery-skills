@@ -18,8 +18,19 @@ exists"), it sleeps through a delegate that wrote its report somewhere else,
 through a question that reached only a log, and through a pane that went idle on
 a question. The script holds the list of exits so the coordinator does not design
 it each time: the briefed report, a log line that names a question, a change in a
-status command's output, a pane that stops showing its working mark, a pane that
-never starts, a pane that is gone, a silence bound, an overall bound.
+status command's output, a change in a count command's numbers, a pane that stops
+showing its working mark, a pane that never starts, a pane that is gone, a silence
+bound, an overall bound.
+
+## A count, not a state, for an event that repeats
+
+A runtime's state fields say where a task is, not what happened to it: a plan
+resubmitted after a steer leaves "plan, awaiting review" exactly as it was, and a
+wait on that string sleeps through the resubmission. `--count-cmd` takes whole
+numbers only and refuses anything else at its first read, so a state cannot be
+passed where a count belongs; the caller counts the rows of each event instead.
+`--count-from` takes the counts the caller last read, since a wait started after
+the event would otherwise take the event for its baseline.
 
 ## The silence bound is mandatory
 
@@ -45,6 +56,10 @@ path alone never sees and a pane's idle mark ends. `a_ruling_the_pane_never_pick
 is a ruling typed into a pane that was already idle: an idle read at the start is
 the baseline, so the exit is armed by a busy mark seen, or ends as its own event
 after a grace.
+
+`a_plan_resubmitted_under_an_unchanged_status` and
+`a_plan_resubmitted_before_the_wait_began` are the same resubmission, read by a
+count, and read after it had already landed.
 
 `a_log_that_was_replaced` is a runtime that rotates its log by renaming a fresh
 file over it: a fresh file longer than the old offset has its first lines read

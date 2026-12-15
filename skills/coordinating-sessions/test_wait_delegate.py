@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("WAIT_DELEGATE_SCRIPT") or os.path.join(HERE, "wait-delegate.py")
 
 EXPECTED_EXITS = [
-    "REPORT", "QUESTION", "STATUS", "IDLE", "NEVER-BUSY", "GONE", "SILENT", "TIMEOUT",
+    "REPORT", "QUESTION", "STATUS", "COUNT", "IDLE", "NEVER-BUSY", "GONE", "SILENT", "TIMEOUT",
     "UNREADABLE", "BAD-USAGE",
 ]
 INTERVAL = "0.1"
@@ -71,6 +71,7 @@ class Child:
         self.log = os.path.join(self.root, "task.log")
         self.screen = os.path.join(self.root, "screen.txt")
         self.status = os.path.join(self.root, "status.txt")
+        self.count = os.path.join(self.root, "count.txt")
         self.report = os.path.join(self.root, "briefed", "report.md")
         self.reads = os.path.join(self.root, "reads.txt")
         self.timeline = []
@@ -93,6 +94,9 @@ class Child:
     def set_status(self, seconds, text):
         return self.at(seconds, lambda: write(self.status, text))
 
+    def set_count(self, seconds, text):
+        return self.at(seconds, lambda: write(self.count, text))
+
     def drop_screen(self, seconds):
         return self.at(seconds, lambda: os.remove(self.screen))
 
@@ -101,6 +105,9 @@ class Child:
 
     def status_cmd(self):
         return "cat '%s'" % self.status
+
+    def count_cmd(self):
+        return "cat '%s'" % self.count
 
     def run(self, *args, patience=25):
         """Start the script, play the timeline from the moment it reports its baselines read (a start
@@ -229,6 +236,41 @@ def a_status_change(r):
     run = c.run("--silence", "30", "--status-cmd", c.status_cmd())
     r.exit("a change in the status command's output ends the wait", run, "STATUS")
     r.check("it names both states", "in-progress -> review" in run.out, run.out)
+
+
+@test
+def a_plan_resubmitted_under_an_unchanged_status(r):
+    # A task revised its plan after a steer: one more plan-submitted row in its log, and its state
+    # fields read "plan|awaiting-review" before and after, so a wait on them sleeps through it.
+    c = Child()
+    c.set_status(0, "plan|awaiting-review")
+    c.set_count(0, "1 0\n")
+    c.set_count(0.4, "2 0\n")
+    run = c.run("--silence", "30", "--count-cmd", c.count_cmd(), "--status-cmd", c.status_cmd())
+    r.exit("a count that rises ends the wait", run, "COUNT")
+    r.check("it names both readings", "1 0 -> 2 0" in run.out, run.out)
+    c = Child()
+    c.set_status(0, "plan|awaiting-review")
+    c.set_count(0, "2|0\n")
+    c.set_count(0.4, "2|0\n")
+    run = c.run("--silence", "1.2", "--count-cmd", c.count_cmd())
+    r.exit("counts that do not move are quiet", run, "SILENT")
+
+
+@test
+def a_plan_resubmitted_before_the_wait_began(r):
+    # The steer went out, the task revised its plan within seconds, and only then was the wait started:
+    # its first read already holds the new row, so a baseline taken there sleeps through it.
+    c = Child()
+    c.set_count(0, "2 0\n")
+    run = c.run("--silence", "30", "--count-from", "1 0", "--count-cmd", c.count_cmd())
+    r.exit("counts already past the ones last seen end the wait at once", run, "COUNT")
+    r.check("it names the counts last seen and the ones read", "1 0 -> 2 0" in run.out, run.out)
+    r.check("at once, not at a later read", run.elapsed < 3, run.elapsed)
+    c = Child()
+    c.set_count(0, "1 0\n")
+    run = c.run("--silence", "1.2", "--count-from", "1 0", "--count-cmd", c.count_cmd())
+    r.exit("counts still at the ones last seen are quiet", run, "SILENT")
 
 
 @test
@@ -426,6 +468,23 @@ def an_unreadable_source(r):
     c.at(0.4, lock_log)
     run = c.run("--silence", "30", "--log", c.log)
     r.exit("a log that cannot be read is unreadable, with its name", run, "UNREADABLE", 1)
+    c = Child()
+    c.set_count(0, "1\n")
+    c.set_count(0.4, "plan\n")
+    run = c.run("--silence", "30", "--count-cmd", c.count_cmd())
+    r.exit("a count command that stops printing numbers is unreadable after three reads", run, "UNREADABLE", 1)
+
+
+@test
+def a_count_command_that_prints_a_state(r):
+    for label, text in (("a status word", "plan|awaiting-review\n"), ("numbers beside a word", "plan 2\n"),
+                        ("nothing", "")):
+        c = Child()
+        c.set_count(0, text)
+        run = c.run("--silence", "30", "--count-cmd", c.count_cmd(), patience=10)
+        r.exit("%s at the start is refused" % label, run, "BAD-USAGE", 2)
+        r.check("the refusal says to print counts (%s)" % label, "count" in run.out and "number" in run.out,
+                run.out)
 
 
 # --- the refusals --------------------------------------------------------------
@@ -444,6 +503,9 @@ def arguments_are_checked_before_the_first_read(r):
         ("a screen with no busy pattern", ["--silence", "5", "--screen-cmd", c.screen_cmd()]),
         ("a question with no log", ["--silence", "5", "--question", "x", "--status-cmd", "true"]),
         ("a log and a log command", ["--silence", "5", "--log", c.log, "--log-cmd", "true"]),
+        ("counts last seen with no count command", ["--silence", "5", "--count-from", "1", "--log", c.log]),
+        ("counts last seen that are not numbers", ["--silence", "5", "--count-from", "plan", "--count-cmd",
+                                                   "echo 1"]),
         ("a question that is not a regex", ["--silence", "5", "--log", c.log, "--question", "("]),
         ("a busy pattern that is not a regex", ["--silence", "5", "--screen-cmd", c.screen_cmd(), "--busy", "("]),
         ("a silence that is not a number", ["--silence", "soon", "--log", c.log]),

@@ -3,7 +3,8 @@
 
     wait-delegate.py --silence SECONDS [--timeout SECONDS] [--interval SECONDS]
                      [--report PATH] [--log FILE | --log-cmd COMMAND] [--question REGEX]
-                     [--status-cmd COMMAND] [--alive-cmd COMMAND]
+                     [--status-cmd COMMAND] [--count-cmd COMMAND [--count-from COUNTS]]
+                     [--alive-cmd COMMAND]
                      [--screen-cmd COMMAND --busy REGEX [--idle-polls N] [--grace SECONDS]]
     wait-delegate.py --print-exit-vocab
 
@@ -11,13 +12,24 @@ Each source is optional, and at least one is required. The first line printed, o
 every source has been read for its baseline, is `watching: ...`; the last is
 `EXIT <NAME> ...`, and the lines between say what was seen. Exit status: 0 when an
 event, the silence bound or the time bound ended the wait, 1 when a source could
-not be read, 2 on a refusal before any read.
+not be read, 2 on a refusal: of the arguments, or of a count command that prints no
+counts.
 
 --silence is mandatory and has no default: a wait with no bound on quiet sleeps
 through a delegate that stopped on a question and logged nothing. Quiet is no
-new complete line in --log (or a new line in --log-cmd's output), no change in --status-cmd's output and no change in
+new complete line in --log (or a new line in --log-cmd's output), no change in --status-cmd's or --count-cmd's output and no change in
 --screen-cmd's text once its digits and the lines --busy matches are removed (a
-spinner's clock, glyph and verb are not activity). Run the script in the background, so its exit wakes the session.
+spinner's clock, glyph and verb are not activity).
+
+--count-cmd prints whole numbers only, one per event the wait is for (rows of a
+plan submitted, of a question asked), and the wait ends when any of them moves.
+A state word is refused there: an event that repeats, such as a plan resubmitted
+after a steer, leaves the state exactly as it was. --count-from gives the counts
+last seen before the wait was started; a first read that differs ends the wait,
+so an event that landed between that look and the start is not taken for the
+baseline.
+
+Run the script in the background, so its exit wakes the session.
 """
 
 import argparse
@@ -29,7 +41,7 @@ import subprocess
 import sys
 import time
 
-EVENTS = ("REPORT", "QUESTION", "STATUS", "IDLE", "NEVER-BUSY", "GONE")
+EVENTS = ("REPORT", "QUESTION", "STATUS", "COUNT", "IDLE", "NEVER-BUSY", "GONE")
 BOUNDS = ("SILENT", "TIMEOUT")
 REFUSALS = ("BAD-USAGE",)
 FAILURES = ("UNREADABLE",)
@@ -43,6 +55,7 @@ SHOWN_CHARS = 300
 LONGEST_SILENCE = 7200
 DIGITS = re.compile(r"\d+")
 SPACE = re.compile(r"\s+")
+COUNTS = re.compile(r"\s*\d+(?:[\s|,]+\d+)*\s*")
 
 
 class Stop(Exception):
@@ -66,6 +79,15 @@ def run(command):
     except (subprocess.TimeoutExpired, OSError):
         return False, ""
     return proc.returncode == 0, proc.stdout.decode("utf-8", "replace")
+
+
+def counts(text):
+    """The numbers a count command printed, or None where it printed anything else."""
+    return tuple(int(n) for n in DIGITS.findall(text)) if COUNTS.fullmatch(text) else None
+
+
+def spelled(numbers):
+    return " ".join(map(str, numbers))
 
 
 def signature(screen, busy=None):
@@ -94,6 +116,8 @@ class Watch:
         self.alive_failures = 0
         self.status0 = None
         self.status_failures = 0
+        self.counts0 = None
+        self.count_failures = 0
         self.screen_sig = None
         self.screen_failures = 0
         self.idle_polls = 0
@@ -104,6 +128,16 @@ class Watch:
             if not ok:
                 raise Stop("UNREADABLE", "--status-cmd cannot be run now: %s" % args.status_cmd, 1)
             self.status0 = out.strip()
+        if args.count_cmd:
+            ok, out = run(args.count_cmd)
+            if not ok:
+                raise Stop("UNREADABLE", "--count-cmd cannot be run now: %s" % args.count_cmd, 1)
+            first = counts(out)
+            if first is None:
+                raise Stop("BAD-USAGE", "--count-cmd printed %r, not whole numbers: print the number of each "
+                           "event you wait for (a count of rows), not a state, which a repeated event "
+                           "leaves as it was" % shown(out), 2)
+            self.counts0 = counts(args.count_from) if args.count_from else first
         if args.log_cmd:
             ok, out = run(args.log_cmd)
             if not ok:
@@ -120,7 +154,7 @@ class Watch:
                 self.screen_failures = 1
 
     def sources(self):
-        names = ("report", "log", "log_cmd", "status_cmd", "alive_cmd", "screen_cmd")
+        names = ("report", "log", "log_cmd", "status_cmd", "count_cmd", "alive_cmd", "screen_cmd")
         return [name.replace("_cmd", "") for name in names if getattr(self.args, name)]
 
     # --- the sources ---------------------------------------------------------
@@ -227,6 +261,21 @@ class Watch:
         if out.strip() != self.status0:
             raise Stop("STATUS", "status changed: %s -> %s" % (shown(self.status0), shown(out)))
 
+    def poll_count(self):
+        if not self.args.count_cmd:
+            return
+        ok, out = run(self.args.count_cmd)
+        now = counts(out) if ok else None
+        if now is None:
+            self.count_failures += 1
+            if self.count_failures >= READ_FAILURES:
+                raise Stop("UNREADABLE", "--count-cmd failed or printed no counts %d times running"
+                           % self.count_failures, 1)
+            return
+        self.count_failures = 0
+        if now != self.counts0:
+            raise Stop("COUNT", "counts moved: %s -> %s" % (spelled(self.counts0), spelled(now)))
+
     def note_busy(self, screen):
         if self.busy.search(screen):
             self.busy_seen = True
@@ -269,10 +318,11 @@ class Watch:
             self.poll_log(now)
             self.poll_log_cmd(now)
             self.poll_status(now)
+            self.poll_count()
             self.poll_alive()
             self.poll_screen(now)
             if now - self.last_activity >= args.silence:
-                raise Stop("SILENT", "nothing new in %gs (no log line, status or screen change)"
+                raise Stop("SILENT", "nothing new in %gs (no log line, status, count or screen change)"
                            % (now - self.last_activity))
             if args.timeout and now - self.started >= args.timeout:
                 raise Stop("TIMEOUT", "the time bound of %gs ended the wait" % args.timeout)
@@ -295,7 +345,12 @@ def parser():
                    "a line it prints that it did not before is new")
     p.add_argument("--question", help="a regex; a new log line matching it ends the wait")
     p.add_argument("--alive-cmd", help="a command that succeeds while the delegate's runtime is up")
-    p.add_argument("--status-cmd", help="a command printing the delegate's state; a change ends the wait")
+    p.add_argument("--status-cmd", help="a command printing the delegate's state; a change ends the wait "
+                   "(an event that repeats leaves a state as it was: use --count-cmd for those)")
+    p.add_argument("--count-cmd", help="a command printing whole numbers, a count of each event waited for; "
+                   "a change in any ends the wait")
+    p.add_argument("--count-from", help="the counts last seen, as --count-cmd prints them; a first read that "
+                   "differs ends the wait")
     p.add_argument("--screen-cmd", help="a command printing the delegate's screen")
     p.add_argument("--busy", help="a regex a screen matches while the delegate works")
     p.add_argument("--idle-polls", type=int, default=4, help="reads with no busy mark that mean idle (default 4)")
@@ -318,12 +373,18 @@ def refuse(args):
         return "--screen-cmd and --busy go together"
     if args.question and not (args.log or args.log_cmd):
         return "--question reads --log or --log-cmd, and neither is given"
+    if args.count_from is not None and not args.count_cmd:
+        return "--count-from gives the counts --count-cmd last printed, and --count-cmd is not given"
+    if args.count_from is not None and counts(args.count_from) is None:
+        return "--count-from is whole numbers, as --count-cmd prints them"
     if args.log and args.log_cmd:
         return "--log and --log-cmd are two ways to read one log: give one"
     if args.idle_polls < 1 or args.grace <= 0:
         return "--idle-polls is at least 1 and --grace above 0"
-    if not (args.report or args.log or args.log_cmd or args.status_cmd or args.alive_cmd or args.screen_cmd):
-        return "no source to wait on: give --report, --log, --log-cmd, --status-cmd, --alive-cmd or --screen-cmd"
+    if not (args.report or args.log or args.log_cmd or args.status_cmd or args.count_cmd or args.alive_cmd
+            or args.screen_cmd):
+        return ("no source to wait on: give --report, --log, --log-cmd, --status-cmd, --count-cmd, --alive-cmd "
+                "or --screen-cmd")
     for name in ("question", "busy"):
         try:
             re.compile(getattr(args, name) or "", re.M)
