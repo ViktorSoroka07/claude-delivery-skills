@@ -167,7 +167,7 @@ settled after it; two sessions writing one branch; a build run on a larger model
 named for it because no model was passed; a child asking for a successor at a third of its
 window; a "ready" reported over a head that had not moved. The skill governs what only a
 long-lived peer has — the settled design as the brief, rulings forwarded in the requester's
-words on both channels, reports checked against the branch, one writer per branch, windows
+words on both channels, each question asked in one place, reports checked against the branch, one writer per branch, windows
 read from the harness's measure, hand-overs through a shared note, the landing handed to a
 small fresh session when a large coordinator would otherwise wait past its cache, denials
 surfaced rather than routed around — and says what to do where the harness cannot start, read or measure
