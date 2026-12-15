@@ -31,8 +31,8 @@ baseline.
 
 Start the script as the shell tool's background task, so its exit wakes the
 session; a run started with `&` inside a call that returns is handed to the
-system's first process, and it ends at once on DETACHED, since its exit would
-reach no one.
+system's first process, and it ends on DETACHED at its next read, since its
+exit would reach no one.
 """
 
 import argparse
