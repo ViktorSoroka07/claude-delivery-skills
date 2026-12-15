@@ -818,7 +818,8 @@ instructions alone cannot:
     multiplexer, read by the start-without-model hook's own detector, a command
     there whose first word `DELIVERY_SKILLS_SESSION_LAUNCHERS` names (a
     space-separated list of launchers of your own that start a session, which
-    no hook can resolve), or the
+    no hook can resolve, each by its bare name, since a path typed before it is
+    dropped and a path in the list matches nothing), or the
     desktop app's start tool with a proposal id or the user's ask; a start whose
     result says its turn end comes back as a note is watched already. A child
     leaves when a later call closes its workspace, sends it `/exit`, or
