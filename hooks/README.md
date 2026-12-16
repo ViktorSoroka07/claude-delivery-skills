@@ -1,3 +1,10 @@
+# Hooks
+
+The plugin's hooks are run by the harness at fixed moments of a session; nobody
+invokes them. The [README](../README.md) says what the set is for; this page
+holds one entry per hook: the moment it fires, what it reads, what it does, the
+skill it backs and the switch that turns it off where one exists.
+
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
@@ -246,7 +253,7 @@
     so a user's `CLAUDE.md` no longer needs a copy — they travel
     with the plugin. It also makes a fresh conversation's first tool call a load of
     `tracking-open-asks`, since how a message ends is work no request names. The
-    text is [`hooks/session-brief.md`](hooks/session-brief.md).
+    text is [`hooks/session-brief.md`](session-brief.md).
   - **Cold return** — stops a prompt the person typed, once, when it would wake a
     session of 150k tokens or more whose prompt cache has expired, and says the
     price: the whole context written back at the cache-write rate, about twenty
