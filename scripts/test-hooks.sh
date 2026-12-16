@@ -9587,6 +9587,21 @@ check "launcher fails as a bare python3 does where no name runs a Python" 49 $rc
 contains "launcher leaves the missing Python's own error for the person to read" "$out" "Python was not found"
 out=$(printf '{"prompt":"hello"}' | CLAUDE_PLUGIN_ROOT="$L/root" sh -c "$(command_for h.py)" 2>&1)
 contains "launcher starts the hook on a machine whose python3 runs" "$out" "ran:hello"
+reader() { # $1 = file; a name that runs no Python and reads whatever input it is handed
+  printf '#!/bin/sh\ncat >/dev/null\nexit 49\n' > "$1"; chmod +x "$1"
+}
+mkdir -p "$L/reads3" "$L/reads" "$L/both"
+reader "$L/reads3/python3"; wrapper "$L/reads3/python"
+out=$(launch "$L/root" h.py "$L/reads3")
+contains "launcher keeps the hook's input from a python3 that reads its own" "$out" "ran:hello"
+placeholder "$L/reads/python3"; reader "$L/reads/python"; wrapper "$L/reads/py"
+out=$(launch "$L/root" h.py "$L/reads")
+contains "launcher keeps the hook's input from a python that reads its own" "$out" "ran:hello"
+wrapper "$L/both/python3"
+printf '#!/bin/sh\necho "ran under python"\n' > "$L/both/python"; chmod +x "$L/both/python"
+out=$(launch "$L/root" h.py "$L/both")
+contains "launcher starts the hook as python3 where python runs too" "$out" "ran:hello"
+lacks "launcher never prefers python to a python3 that runs" "$out" "ran under python"
 out=$(launch "$L/bare" h.py "$L/stub" "$L/real"); rc=$?
 check "a plugin folder without the launcher leaves the command silent, as one without the hook does" 0 $rc
 empty "a plugin folder without the launcher prints nothing" "$out"
