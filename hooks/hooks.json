@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/comment-discipline.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/comment-discipline.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -16,22 +16,22 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landed-branch.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landed-branch.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/poll-watch.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/poll-watch.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/long-wait.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/long-wait.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/thread-unread.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/thread-unread.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -43,12 +43,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landed-branch.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landed-branch.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/long-wait.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/long-wait.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -60,27 +60,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/comment-discipline-commit.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/comment-discipline-commit.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/hard-wrapped-body.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/hard-wrapped-body.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/commit-body-reference.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/commit-body-reference.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/hooks-path-missing.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/hooks-path-missing.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/fixup-unfolded.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/fixup-unfolded.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -90,7 +90,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -100,7 +100,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/unwritable-report.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/unwritable-report.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -110,7 +110,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/findings-folder.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/findings-folder.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -120,7 +120,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/start-without-model.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/start-without-model.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/read-tree-unentered.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/read-tree-unentered.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -140,7 +140,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/wait-pattern.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/wait-pattern.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -152,7 +152,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/session-brief.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/session-brief.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -163,42 +163,42 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/uncommitted-changes.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/uncommitted-changes.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/handover-width.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/handover-width.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/table-command.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/table-command.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/open-asks-drift.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/open-asks-drift.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/unverified-major.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/unverified-major.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/review-sized.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/review-sized.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landing-sweep.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landing-sweep.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/delegate-unwatched.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/delegate-unwatched.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -209,7 +209,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/report-not-written.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/report-not-written.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]
@@ -220,17 +220,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/cold-return.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/cold-return.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/context-meter.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/context-meter.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landing-sweep.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\"",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/landing-sweep.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
             "timeout": 10
           }
         ]

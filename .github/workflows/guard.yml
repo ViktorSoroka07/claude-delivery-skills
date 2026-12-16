@@ -149,7 +149,7 @@ jobs:
       # differ in what they report: an unpinned step fails lines a newer
       # local copy passes, and fails an unchanged tree when the image moves.
       - name: ShellCheck the guard scripts
-        run: pipx run --spec shellcheck-py==0.11.0.1 shellcheck .githooks/pre-commit scripts/*.sh evals/fixtures/*.sh evals/*/fixture.sh skills/*/*.sh
+        run: pipx run --spec shellcheck-py==0.11.0.1 shellcheck .githooks/pre-commit scripts/*.sh hooks/*.sh evals/fixtures/*.sh evals/*/fixture.sh skills/*/*.sh
 
       # The hooks and the eval graders are Python with no type checker; ruff's
       # defaults and its bug-pattern rules catch an unused loop variable or a

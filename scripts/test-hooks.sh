@@ -9418,6 +9418,66 @@ check "registration runs wait pattern before a Bash call and a Monitor" 0 $?
 }
 wait_pattern_rows
 
+# shellcheck disable=SC2016  # the scripts and the command written here are for another shell to expand
+launcher_rows() {
+L="$WORK/launcher"
+mkdir -p "$L/root/hooks" "$L/bare/hooks" "$L/stub" "$L/real" "$L/none" "$L/two"
+cp "$ROOT/hooks/run-python.sh" "$L/root/hooks/run-python.sh"
+printf 'import json, sys\nprint("ran:" + json.load(sys.stdin)["prompt"])\n' > "$L/root/hooks/h.py"
+printf 'import sys\nsys.exit(2)\n' > "$L/root/hooks/block.py"
+cp "$L/root/hooks/h.py" "$L/bare/hooks/h.py"
+placeholder() { # $1 = file; a name on PATH that runs no Python, as the Store's python3 on Windows
+  printf '#!/bin/sh\necho "Python was not found" >&2\nexit 49\n' > "$1"; chmod +x "$1"
+}
+wrapper() { # $1 = file; the real interpreter under another name
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$PY" > "$1"; chmod +x "$1"
+}
+placeholder "$L/stub/python3"
+wrapper "$L/real/python"
+placeholder "$L/none/python3"; placeholder "$L/none/python"; placeholder "$L/none/py"
+placeholder "$L/two/python3"; wrapper "$L/two/py"
+printf '#!/bin/sh\n[ "$1" = "-c" ] && exit 1\necho "ran under the wrong python"\n' > "$L/two/python"; chmod +x "$L/two/python"
+command_for() { # $1 = hook file; the command hooks.json registers for the meter, aimed at that file
+  "$PY" -c 'import json, sys
+for groups in json.load(open(sys.argv[1]))["hooks"].values():
+    for group in groups:
+        for hook in group["hooks"]:
+            if "context-meter.py" in hook["command"]:
+                print(hook["command"].replace("context-meter.py", sys.argv[2]))
+                sys.exit(0)
+sys.exit(1)' "$ROOT/hooks/hooks.json" "$1"
+}
+launch() { # $1 = plugin root, $2 = hook file, the rest = folders put first on PATH, spelled as the shell does: a drive form's colon would split the entry
+  root=$1; hook=$2; shift 2; first=
+  for d in "$@"; do first="$first$(cd "$d" && pwd):"; done
+  printf '{"prompt":"hello"}' | CLAUDE_PLUGIN_ROOT="$root" PATH="$first$PATH" sh -c "$(command_for "$hook")" 2>&1
+}
+
+out=$(launch "$L/root" h.py "$L/stub" "$L/real")
+contains "launcher passes a python3 that runs nothing and starts the hook as python, input intact" "$out" "ran:hello"
+lacks "launcher keeps the placeholder's error out of the hook's output" "$out" "Python was not found"
+launch "$L/root" block.py "$L/stub" "$L/real" >/dev/null
+check "launcher hands a blocking hook's exit code through" 2 $?
+out=$(launch "$L/root" h.py "$L/two")
+contains "launcher passes a python that is not Python 3 and starts the hook as py" "$out" "ran:hello"
+lacks "launcher never runs the hook under a python that is not Python 3" "$out" "wrong python"
+out=$(launch "$L/root" h.py "$L/none"); rc=$?
+check "launcher fails as a bare python3 does where no name runs a Python" 49 $rc
+contains "launcher leaves the missing Python's own error for the person to read" "$out" "Python was not found"
+out=$(printf '{"prompt":"hello"}' | CLAUDE_PLUGIN_ROOT="$L/root" sh -c "$(command_for h.py)" 2>&1)
+contains "launcher starts the hook on a machine whose python3 runs" "$out" "ran:hello"
+out=$(launch "$L/bare" h.py "$L/stub" "$L/real"); rc=$?
+check "a plugin folder without the launcher leaves the command silent, as one without the hook does" 0 $rc
+empty "a plugin folder without the launcher prints nothing" "$out"
+
+"$PY" -c 'import json, sys
+commands = [hook["command"] for groups in json.load(open(sys.argv[1]))["hooks"].values() for group in groups for hook in group["hooks"]]
+tail = "; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\""
+sys.exit(0 if commands and all(c.endswith(tail) and "python3" not in c for c in commands) else 1)' "$ROOT/hooks/hooks.json"
+check "every registered command starts its hook through the launcher" 0 $?
+}
+launcher_rows
+
 if [ $owed -gt 0 ]; then
   echo "$owed row(s) UNMEASURED, the machine too loaded for their time budget; a run on a quiet machine is owed:$unmeasured"
 fi
