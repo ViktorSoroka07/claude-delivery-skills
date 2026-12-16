@@ -15,6 +15,50 @@ order, and what it refuses to skip. Every rule was paid for by a real incident; 
 catalog below tells you which problem each piece solves, so you can judge the set
 without reading every file.
 
+## Install
+
+As a plugin, from inside Claude Code:
+
+    /plugin marketplace add ViktorSoroka07/claude-delivery-skills
+    /plugin install delivery-skills@claude-delivery-skills
+
+Skills then invoke under the plugin namespace (`/delivery-skills:review-pr`), and the
+agents dispatch under it too (`delivery-skills:refute-verifier`) — a dispatch by bare
+name is refused as an unknown agent type. Alternatively, clone the repo as a subdirectory of
+your skills directory —
+
+    git clone https://github.com/ViktorSoroka07/claude-delivery-skills ~/.claude/skills/claude-delivery-skills
+
+— and Claude Code auto-loads it as a skills-directory plugin, updatable with
+`git pull` + `/reload-plugins`. Individual [`skills/<name>`](skills/) folders can also be copied
+into `~/.claude/skills/` or a project's `.claude/skills/` for bare-name use without
+the plugin machinery (the agents and the hooks then don't come along).
+
+Works best alongside:
+
+- the [superpowers](https://github.com/obra/superpowers) plugin — [`plan-feature`](skills/plan-feature/SKILL.md)
+  and [`implement-plan`](skills/implement-plan/SKILL.md) delegate design, plan-writing, execution, and completion
+  to its skills (`brainstorming`, `writing-plans`, `executing-plans`,
+  `subagent-driven-development`, `verification-before-completion`,
+  `finishing-a-development-branch`) or to a repo's own forks of them;
+- an authenticated platform CLI for [`review-pr`](skills/review-pr/SKILL.md) — `gh` (GitHub), `az` or a PAT
+  (Azure DevOps), or `glab` (GitLab) — the three platforms it carries earned
+  mechanics for;
+- the [humanizer](https://github.com/blader/humanizer) skill — the send-moment
+  pair checks whether outbound text is true and fits its reader;
+  [`writing-for-audiences`](skills/writing-for-audiences/SKILL.md) hands off to humanizer as the final register pass on
+  prose published under a person's name.
+
+Works on macOS, Linux, and Windows. The hooks are Python 3 scripts, started as
+`python3`, or as `python` or `py` where that name runs no Python 3 — a fresh
+Windows machine ships `python3` as a placeholder for the Store, and the installer
+from python.org provides the other two. One of the three has to run on the PATH
+the hooks get — on Windows, under the Git Bash that Git for Windows bundles, which
+carries no Python of its own. A machine with no Python 3 under any of them gets an
+error from every hook instead of its work, while the skills and agents still load.
+The guard scripts are POSIX sh, which Git Bash already provides, though most of
+them start Python as well. CI exercises all three.
+
 ## The map
 
 Four skills form the build chain and a fifth closes the work out after the merge; the other
@@ -415,50 +459,6 @@ agent reads it.
   descriptions are written for the reader who arrives after the branch is merged
   and the context is gone — so they state only what ran, and reference only what
   survives history rewrites.
-
-## Install
-
-As a plugin, from inside Claude Code:
-
-    /plugin marketplace add ViktorSoroka07/claude-delivery-skills
-    /plugin install delivery-skills@claude-delivery-skills
-
-Skills then invoke under the plugin namespace (`/delivery-skills:review-pr`), and the
-agents dispatch under it too (`delivery-skills:refute-verifier`) — a dispatch by bare
-name is refused as an unknown agent type. Alternatively, clone the repo as a subdirectory of
-your skills directory —
-
-    git clone https://github.com/ViktorSoroka07/claude-delivery-skills ~/.claude/skills/claude-delivery-skills
-
-— and Claude Code auto-loads it as a skills-directory plugin, updatable with
-`git pull` + `/reload-plugins`. Individual [`skills/<name>`](skills/) folders can also be copied
-into `~/.claude/skills/` or a project's `.claude/skills/` for bare-name use without
-the plugin machinery (the agents and the hooks then don't come along).
-
-Works best alongside:
-
-- the [superpowers](https://github.com/obra/superpowers) plugin — [`plan-feature`](skills/plan-feature/SKILL.md)
-  and [`implement-plan`](skills/implement-plan/SKILL.md) delegate design, plan-writing, execution, and completion
-  to its skills (`brainstorming`, `writing-plans`, `executing-plans`,
-  `subagent-driven-development`, `verification-before-completion`,
-  `finishing-a-development-branch`) or to a repo's own forks of them;
-- an authenticated platform CLI for [`review-pr`](skills/review-pr/SKILL.md) — `gh` (GitHub), `az` or a PAT
-  (Azure DevOps), or `glab` (GitLab) — the three platforms it carries earned
-  mechanics for;
-- the [humanizer](https://github.com/blader/humanizer) skill — the send-moment
-  pair checks whether outbound text is true and fits its reader;
-  [`writing-for-audiences`](skills/writing-for-audiences/SKILL.md) hands off to humanizer as the final register pass on
-  prose published under a person's name.
-
-Works on macOS, Linux, and Windows. The hooks are Python 3 scripts, started as
-`python3`, or as `python` or `py` where that name runs no Python 3 — a fresh
-Windows machine ships `python3` as a placeholder for the Store, and the installer
-from python.org provides the other two. One of the three has to run on the PATH
-the hooks get — on Windows, under the Git Bash that Git for Windows bundles, which
-carries no Python of its own. A machine with no Python 3 under any of them gets an
-error from every hook instead of its work, while the skills and agents still load.
-The guard scripts are POSIX sh, which Git Bash already provides, though most of
-them start Python as well. CI exercises all three.
 
 ## Opinionated defaults
 
