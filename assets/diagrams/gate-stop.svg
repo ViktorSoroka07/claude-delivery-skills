@@ -1,0 +1,56 @@
+<svg width="100%" viewBox="0 0 1100 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="What a skill-gate stop looks like, in three steps: the gate stops a commit once because the skill that owns commit messages is not loaded in the conversation, and the stop names the skill; the session loads the skill and rewrites the message where the skill changes it; the same commit then goes through, and the gate stands aside for every later commit in the conversation. On screen Claude Code draws the stop as a red hook error line, though nothing failed.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#9AA0A8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+
+<rect x="1" y="1" width="1098" height="368" rx="14" fill="#F7F6F3" stroke="#E2E0DB" stroke-width="1"/>
+<text x="28" y="36" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#8B877F" letter-spacing="1.2">A GATE STOP &#183; ONE COMMIT, STOPPED ONCE</text>
+
+<rect x="28" y="58" width="316" height="168" rx="8" fill="#FBEFDC" stroke="#B47B2B" stroke-width="0.6"/>
+<circle cx="55" cy="85" r="11" fill="#B47B2B"/>
+<text x="55" y="85.5" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="76" y="85" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#8A5A1D" dominant-baseline="central">The gate stops the commit</text>
+<rect x="44" y="108" width="284" height="36" rx="6" fill="#FFFFFF" stroke="#E2E0DB" stroke-width="1"/>
+<text x="58" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#9AA0A8" dominant-baseline="central">$</text>
+<text x="72.9" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#3A414D" dominant-baseline="central">git commit -m "&#8230;"</text>
+<text x="44" y="164" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#A2743A" dominant-baseline="central">The skill that owns commit messages is not loaded</text>
+<text x="44" y="180" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#A2743A" dominant-baseline="central">yet. The stop names it and asks for the act again.</text>
+<rect x="44" y="194" width="104" height="20" rx="10" fill="#FFFFFF" stroke="#B47B2B" stroke-width="0.6"/>
+<text x="96.0" y="204.5" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#8A5A1D" text-anchor="middle" dominant-baseline="central" letter-spacing="0.3">STOPPED ONCE</text>
+
+<line x1="350" y1="142" x2="384" y2="142" stroke="#9AA0A8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<rect x="392" y="58" width="316" height="168" rx="8" fill="#ECEEF2" stroke="#6B7280" stroke-width="0.6"/>
+<circle cx="419" cy="85" r="11" fill="#6B7280"/>
+<text x="419" y="85.5" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">2</text>
+<text x="440" y="85" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#3A414D" dominant-baseline="central">The session loads the skill</text>
+<rect x="408" y="108" width="284" height="36" rx="6" fill="#FFFFFF" stroke="#E2E0DB" stroke-width="1"/>
+<text x="422" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#9AA0A8" dominant-baseline="central">Skill</text>
+<text x="464.5" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#3A414D" dominant-baseline="central">writing-commit-messages</text>
+<text x="408" y="164" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#5B6472" dominant-baseline="central">It reads the skill, then rewrites the commit</text>
+<text x="408" y="180" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#5B6472" dominant-baseline="central">message where the skill changes it.</text>
+<rect x="408" y="194" width="100" height="20" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="0.6"/>
+<text x="458.0" y="204.5" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#3A414D" text-anchor="middle" dominant-baseline="central" letter-spacing="0.3">SKILL LOADED</text>
+
+<line x1="714" y1="142" x2="748" y2="142" stroke="#9AA0A8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<rect x="756" y="58" width="316" height="168" rx="8" fill="#E2F0ED" stroke="#2F7A6F" stroke-width="0.6"/>
+<circle cx="783" cy="85" r="11" fill="#2F7A6F"/>
+<text x="783" y="85.5" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">3</text>
+<text x="804" y="85" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#1C5A51" dominant-baseline="central">The same commit goes through</text>
+<rect x="772" y="108" width="284" height="36" rx="6" fill="#FFFFFF" stroke="#E2E0DB" stroke-width="1"/>
+<text x="786" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#9AA0A8" dominant-baseline="central">$</text>
+<text x="800.9" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#3A414D" dominant-baseline="central">git commit -m "&#8230;"</text>
+<text x="772" y="164" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#2F7A6F" dominant-baseline="central">The gate stands aside for every later commit</text>
+<text x="772" y="180" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#2F7A6F" dominant-baseline="central">in this conversation.</text>
+<rect x="772" y="194" width="70" height="20" rx="10" fill="#2F7A6F" stroke="#2F7A6F" stroke-width="0.6"/>
+<text x="807.0" y="204.5" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" letter-spacing="0.3">PASSES</text>
+
+<text x="28" y="262" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#8B877F" letter-spacing="1.2">ON SCREEN &#183; WHAT THE PERSON WATCHING SEES</text>
+<rect x="28" y="278" width="1044" height="64" rx="8" fill="#FFFFFF" stroke="#E2E0DB" stroke-width="1"/>
+<rect x="44" y="299" width="104" height="22" rx="11" fill="#FBE9E4" stroke="#B4533B" stroke-width="0.6"/>
+<circle cx="59" cy="310" r="3.5" fill="#C2553B"/>
+<text x="70" y="310.5" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#8A3A26" dominant-baseline="central">hook error</text>
+<text x="166" y="300" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#3A414D" dominant-baseline="central">Claude Code draws each stop as a red error line, though nothing failed.</text>
+<text x="166" y="320" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#807C74" dominant-baseline="central">It is a pause while the session loads the skill. A subagent is a conversation of its own: its first commit is stopped once too.</text>
+</svg>
