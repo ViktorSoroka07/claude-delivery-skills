@@ -1510,12 +1510,19 @@ only by rewriting history.
    author identities, not just the working tree. A clean `git status` proves
    nothing about history.
 2. `sh scripts/generate-inventory.sh` - after adding or removing a skill,
-   agent, or hook. It rewrites the canonical inventory statements in the README
-   and both plugin manifests from the tree, and CI fails when they are stale.
+   agent, or hook, or changing a hook's registration or docstring. It rewrites
+   the canonical inventory statements in the README and both plugin manifests
+   from the tree, and CI fails when they are stale.
    The trigger index follows the order of the README's catalog ("What each
    skill solves"), so a new skill needs its catalog entry first: a skill the
    catalog does not name fails the generator rather than landing at the end of
-   the table.
+   the table. The table at the top of `hooks/README.md` is built the same way:
+   a row for each hook file a command in `hooks/hooks.json` runs, which is
+   also what the hook count counts, its purpose the first sentence of that
+   file's docstring with its opening label (`Stop hook:`,
+   `PreToolUse hook (Bash):`) dropped. A new hook needs a `### ` heading naming
+   its file first; a heading naming a hook no command runs, and a command that
+   runs no `hooks/*.py`, fail the generator too.
 3. `sh scripts/check-refs.sh` - verifies the tree's internal references
    resolve, that no skill body names a positional argument the loader
    rewrites, and that each replay case's `history.jsonl` is byte-identical to

@@ -5,12 +5,55 @@ invokes them. The [README](../README.md) says what the set is for; this page
 holds one entry per hook: the moment it fires, what it reads, what it does, the
 skill it backs and the switch that turns it off where one exists.
 
+<!-- hooks -->
+
+| Hook | Fires on | What it does |
+|---|---|---|
+| [`comment-discipline.py`](#write-time-comment-disciplinepy) | PostToolUse (`Edit\|Write`) | Warn when an edit adds narrative code comments. |
+| [`comment-discipline-commit.py`](#commit-time-comment-discipline-commitpy) | PreToolUse (`Bash`) | Warn when a commit's staged diff adds narrative comments. |
+| [`landed-branch.py`](#landed-branch-landed-branchpy) | PostToolUse (`Bash`), PostToolUseFailure (`Bash`) | Warn when a command lands a branch on its target. |
+| [`hard-wrapped-body.py`](#hard-wrapped-body-hard-wrapped-bodypy) | PreToolUse (`Bash`) | Warn when a body about to be sent to a forge is hard-wrapped or carries a token the forge deletes. |
+| [`commit-body-reference.py`](#commit-body-reference-commit-body-referencepy) | PreToolUse (`Bash`) | Warn when a commit body carries a `#` before a word where commitlint lints it. |
+| [`hooks-path-missing.py`](#hooks-path-missing-hooks-path-missingpy) | PreToolUse (`Bash`) | Warn when a commit or push is about to run with its configured hooks missing. |
+| [`fixup-unfolded.py`](#fix-up-unfolded-fixup-unfoldedpy) | PreToolUse (`Bash`) | Warn when a push, `gh pr create` or `gh pr ready` is about to publish fix-up commits. |
+| [`skill-gate.py`](#skill-gate-skill-gatepy) | PreToolUse (`Bash\|Write\|Edit\|Agent\|Task`) | Stop an act once until the skill that owns it is loaded. |
+| [`unwritable-report.py`](#unwritable-report-unwritable-reportpy) | PreToolUse (`Agent\|Task`) | Stop a dispatch once when its brief tells the agent to write a file the agent will not be able to write. |
+| [`report-not-written.py`](#report-not-written-report-not-writtenpy) | SubagentStop | Send an agent back, once, when its brief told it to write its report to a file and it is about to return without having tried. |
+| [`start-without-model.py`](#start-without-model-start-without-modelpy) | PreToolUse (`Bash\|mcp__ccd_session__start_session`) | Refuse a call that starts another Claude Code session without naming its model. |
+| [`read-tree-unentered.py`](#read-tree-unentered-read-tree-unenteredpy) | PreToolUse (`Agent\|Task`) | Stop a review's dispatch while the session stands outside the worktree the review reads. |
+| [`findings-folder.py`](#findings-folder-findings-folderpy) | PreToolUse (`Write\|Bash`) | Stop a new findings file once when it is headed for a later folder of review-pr's chain while an earlier one is set. |
+| [`wait-pattern.py`](#wait-pattern-wait-patternpy) | PreToolUse (`Bash\|Monitor`) | Keep a wait on a process from matching itself, and from never ending. |
+| [`session-brief.py`](#session-brief-session-briefpy) | SessionStart (`startup\|clear\|compact`) | Inject the plugin's standing rules as session context. |
+| [`cold-return.py`](#cold-return-cold-returnpy) | UserPromptSubmit | Stop the person's prompt once when it would wake a large session whose prompt cache has expired. |
+| [`context-meter.py`](#context-meter-context-meterpy) | UserPromptSubmit | Inject how far this session is into its context window. |
+| [`poll-watch.py`](#poll-watch-poll-watchpy) | PostToolUse (`Bash`) | Say once per phase that polling a run costs a turn per check. |
+| [`thread-unread.py`](#thread-unread-thread-unreadpy) | PostToolUse (`Bash`) | Say once per item that a tracker read left its comments unread. |
+| [`long-wait.py`](#long-wait-long-waitpy) | PostToolUse (`Bash`), PostToolUseFailure (`Bash`) | Tell a subagent once that a wait outlasted its prompt cache. |
+| [`landing-sweep.py`](#landing-sweep-landing-sweeppy) | Stop, UserPromptSubmit | At a turn's end, hand the session the lines elsewhere that still say what its change to a rule file replaced. |
+| [`open-asks-drift.py`](#open-asks-drift-open-asks-driftpy) | Stop | Hand the model the numbers its list of open items reused or dropped since the last list it showed. |
+| [`unverified-major.py`](#unverified-major-unverified-majorpy) | Stop | Hand a review back once when its findings file holds a major finding and no second reader ran. |
+| [`review-sized.py`](#review-sized-review-sizedpy) | Stop | Hand a review back once when its readers were not dispatched for a change past review-pr's size threshold by its all-lines count. |
+| [`delegate-unwatched.py`](#delegate-unwatched-delegate-unwatchedpy) | Stop | Tell a session that started another session, and stops with no wait armed on it, that nothing will wake it when the child finishes or asks. |
+| [`uncommitted-changes.py`](#uncommitted-changes-uncommitted-changespy) | Stop | Name the tracked files a turn leaves uncommitted. |
+| [`handover-width.py`](#hand-over-width-handover-widthpy) | Stop | Warn when the turn's final message hands over a command line too wide to copy whole. |
+| [`table-command.py`](#table-command-table-commandpy) | Stop | Warn when the turn's final message puts a command inside a table cell. |
+
+<!-- /hooks -->
+
+### Write-time: `comment-discipline.py`
+
   - **Write-time** — fires the moment an edit adds a narrative-comment tell
     ("Regression:", "used to", "harmless because"); backs `writing-code-comments`.
+
+### Commit-time: `comment-discipline-commit.py`
+
   - **Commit-time** — reads the staged diff when a commit is about to run, so the
     same tells are caught however the file was authored — shell heredocs and
     generator scripts never pass through the edit tools. Both comment hooks skip
     prose files.
+
+### Landed-branch: `landed-branch.py`
+
   - **Landed-branch** — fires the close-out reminder the moment a command lands a
     branch, a merge through any of the three forge CLIs (not one that only
     armed auto-merge or joined a merge queue), a local merge the repository
@@ -19,6 +62,9 @@ skill it backs and the switch that turns it off where one exists.
     merge that stopped on a conflict, or only brought in what the branch's
     upstream already held, lands nothing and stays silent; backs
     `landing-merged-work`.
+
+### Hard-wrapped body: `hard-wrapped-body.py`
+
   - **Hard-wrapped body** — reads a pull request or issue body, a comment on
     either, a review's body or a closing comment, the moment the command sends
     it, from a body file, a substitution over one, a heredoc or a quoted literal,
@@ -36,6 +82,9 @@ skill it backs and the switch that turns it off where one exists.
     paragraph in a work-item field stays silent, since that field reflows. The
     wrapping check backs `writing-pr-descriptions`; the token rule lives in the
     hook alone.
+
+### Commit-body reference: `commit-body-reference.py`
+
   - **Commit-body reference** — in a repository whose messages commitlint lints,
     reads a commit's message the moment the command runs, from each `-m`, a heredoc
     inside one, or a `-F` file or heredoc, and warns on a `#` before a word in the
@@ -43,6 +92,9 @@ skill it backs and the switch that turns it off where one exists.
     issue reference or a footer token and starts the footer there, and a repository
     holding `footer-leading-blank` at error level refuses a message that has no
     footer; backs `writing-commit-messages`.
+
+### Hooks path missing: `hooks-path-missing.py`
+
   - **Hooks path missing** — the moment a commit or push runs, in the directory a `cd`
     or `-C` gives it, reads `core.hooksPath` against the root of that worktree and
     warns where the path does not exist, or where a hook file the index tracks for
@@ -54,6 +106,9 @@ skill it backs and the switch that turns it off where one exists.
     a path that is not a directory, such as `/dev/null`. The rule lives in the hook
     alone: no skill is loaded at every commit and push, the one moment a missing hook
     can be seen.
+
+### Fix-up unfolded: `fixup-unfolded.py`
+
   - **Fix-up unfolded** — the moment a `git push`, `gh pr create` or `gh pr ready`
     runs, in the directory a `cd` or `-C` gives it, reads the commits it would publish
     - those no remote-tracking ref holds, or for `gh pr ready` those the default
@@ -65,6 +120,9 @@ skill it backs and the switch that turns it off where one exists.
     of tags only or a delete, and reads any other refspec as a plain push of `HEAD`. It
     does not call the forge for the repository's allowed merge methods, and a push the
     user types at the prompt with `!` is not a tool call, so no hook reads it.
+
+### Skill gate: `skill-gate.py`
+
   - **Skill gate** — stops a commit, a pull request create (`gh` or `az`), a write
     into the session's memory directory, or a subagent dispatch until
     the conversation has loaded the skill that owns it: `writing-commit-messages`,
@@ -116,6 +174,9 @@ skill it backs and the switch that turns it off where one exists.
     no trunk (`main`, `master`, `develop`, `dev`, `trunk`), no ref under `origin/`, `upstream/`
     or `remotes/`, no upstream and no `HEAD` (or a ref from it), `FETCH_HEAD` or `ORIG_HEAD`, or a `git branch -d` or `-D`, stopped until
     `landing-merged-work` is loaded; it is off unless the variable is set, and it switches on a pilot that is not yet judged.
+
+### Unwritable report: `unwritable-report.py`
+
   - **Unwritable report** — stops a subagent dispatch whose brief tells the agent to
     write a file the agent will not be able to write, and says to ask for the report
     in the reply, closed by an end line so a cut shows. Nothing checks a brief
@@ -145,6 +206,9 @@ skill it backs and the switch that turns it off where one exists.
     folder mark or slash opening it and no backslash in its first word), a version
     it cannot read and a write the environment's permissions refuse all pass. Backs
     `delegating-to-subagents`.
+
+### Report not written: `report-not-written.py`
+
   - **Report not written** — at a subagent's stop, sends the agent back once
     where its brief told it to write its report to a file, the file does not
     exist, and neither a call the agent made nor its reply names the file: the
@@ -167,6 +231,9 @@ skill it backs and the switch that turns it off where one exists.
     handed its report back through the harness's hand-back tool, and a reply
     that is the harness's own error or a user's interruption; it never points
     at another way to write. Backs `delegating-to-subagents`.
+
+### Start without model: `start-without-model.py`
+
   - **Start without model** — refuses a call that starts another Claude Code session
     without naming its model: the desktop app's session-start tool with its `model`
     field empty, or a terminal multiplexer's `cmux send`, `send-panel` or `--command`
@@ -182,6 +249,9 @@ skill it backs and the switch that turns it off where one exists.
     subagent's model comes from its agent definition and is left to
     `delegating-to-subagents`. It refuses rather than warns because a warning
     arrives after the session has started. Backs `coordinating-sessions`.
+
+### Read tree unentered: `read-tree-unentered.py`
+
   - **Read tree unentered** — stops a review's dispatch of the plugin's reviewer,
     skeptic or mutation agent while the session stands outside the worktree the
     review reads: `review-pr` is loaded, the brief names a linked worktree of the
@@ -204,6 +274,9 @@ skill it backs and the switch that turns it off where one exists.
     about to stop and stops the next, and its own stop counts only once the stopped call's
     result carries this hook's words, repeated until it does, up to three stops in all.
     Backs `review-pr`.
+
+### Findings folder: `findings-folder.py`
+
   - **Findings folder** — stops a review's new findings file, once, when it is
     headed for a later folder of the chain review-pr names its findings folder by
     (`DELIVERY_SKILLS_REVIEW_DIR`, else `XDG_STATE_HOME`'s subfolder, else the
@@ -222,6 +295,9 @@ skill it backs and the switch that turns it off where one exists.
     wins. It under-reports: a variable a session's shell sets for itself, a path
     assigned only under a condition, a folder a `cd` it cannot follow moves to,
     and a write inside `sh -c` or an interpreter all pass. Backs `review-pr`.
+
+### Wait pattern: `wait-pattern.py`
+
   - **Wait pattern** — before a shell call or a Monitor, puts the first letter of each
     `pgrep -f` or `pkill -f` pattern the command writes out plain in brackets
     (`pgrep -f scripts/run-suite.sh` becomes `pgrep -f '[s]cripts/run-suite.sh'`), because
@@ -245,6 +321,9 @@ skill it backs and the switch that turns it off where one exists.
     43 conversations, and 198 deadline-less background loops, 187 of them shells; a
     hand reading of 20 of each found no false hit. `DELIVERY_SKILLS_WAIT_PATTERN=0` in the
     environment of the session turns both checks off.
+
+### Session brief: `session-brief.py`
+
   - **Session brief** — at session start, and again after a clear or a compaction,
     injects the standing rules that hold across every task: writing for people, one
     best fix per finding, re-derive what you promote, memory stays minimal, zero
@@ -254,6 +333,9 @@ skill it backs and the switch that turns it off where one exists.
     with the plugin. It also makes a fresh conversation's first tool call a load of
     `tracking-open-asks`, since how a message ends is work no request names. The
     text is [`hooks/session-brief.md`](session-brief.md).
+
+### Cold return: `cold-return.py`
+
   - **Cold return** — stops a prompt the person typed, once, when it would wake a
     session of 150k tokens or more whose prompt cache has expired, and says the
     price: the whole context written back at the cache-write rate, about twenty
@@ -272,6 +354,9 @@ skill it backs and the switch that turns it off where one exists.
     prompt sent again would be stopped too. A cache the server drops before its
     lifetime is out cannot be seen ahead. `DELIVERY_SKILLS_COLD_RETURN_TOKENS` sets
     the size, and `0` turns it off.
+
+### Context meter: `context-meter.py`
+
   - **Context meter** — on each prompt past 70% of the context window, injects one
     line naming how far into the window the session has run, so it reaches a seam and
     hands over rather than starting another task. A session has no view of its own
@@ -326,6 +411,9 @@ skill it backs and the switch that turns it off where one exists.
     `~/.local/state/delivery-skills/`). It says nothing where the first call's
     usage or request shape was not kept. `DELIVERY_SKILLS_STARTUP_BUDGET` sets the
     budget in tokens, and `0` turns the line off.
+
+### Poll watch: `poll-watch.py`
+
   - **Poll watch** — after a forge query (`gh`, `az` or `glab`) answers with a pending
     state - `in_progress`, `queued`, `pending` - for the third time running, injects
     one line beside the result, once per compaction phase: every turn re-reads the
@@ -353,6 +441,9 @@ skill it backs and the switch that turns it off where one exists.
     over 675 kept session transcripts, it spoke five times: four at a run checked
     three times while it was still running, and once early, after three pushes whose
     new runs were each checked once.
+
+### Thread unread: `thread-unread.py`
+
   - **Thread unread** — after a shell call that reads a tracker item's description
     without the comments under it (`gh issue view` and its `--json` body forms, a
     `gh api` read of one issue, `glab issue view`, `az boards work-item show`, a
@@ -373,6 +464,9 @@ skill it backs and the switch that turns it off where one exists.
     could still say what the item carried at the time: 58 had at least one comment,
     which went unread, and 56 had none, mostly after reads of chosen JSON fields,
     whose output holds no count to be silent on.
+
+### Long wait: `long-wait.py`
+
   - **Long wait** — after a shell call in a subagent that ran longer than its prompt
     cache lasts (five minutes, an hour where its writes were made for one), at a
     context of 100k tokens or more, injects one line per agent: the next call re-reads
@@ -405,6 +499,9 @@ skill it backs and the switch that turns it off where one exists.
     Whether an agent slices its next wait once told a replay cannot show; on one live
     run of a small model given two 320-second waits it cut the second into 240 seconds
     and 80.
+
+### Landing sweep: `landing-sweep.py`
+
   - **Landing sweep** — at the end of a turn that changed a rule file (a `SKILL.md`,
     `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `CONTRIBUTING.md` or
     `README.md`, a contract directly under `agents/`, a `.md` under
@@ -444,6 +541,9 @@ skill it backs and the switch that turns it off where one exists.
     searched. So its silence does not prove every copy current. Outside a git repository
     it searches the text documents under the working directory, or, for a changed file
     outside that directory, that file alone.
+
+### Open-asks drift: `open-asks-drift.py`
+
   - **Open-asks drift** — at the end of a turn whose final message closes with the
     list of open items, compares that list with the last one the session showed and
     hands the model two things: a number that held one item and now holds another,
@@ -467,6 +567,9 @@ skill it backs and the switch that turns it off where one exists.
     question and 2 the same one reworded past a shared word; of 20 unsaid leaves,
     19 were items gone with no line saying how, 8 of them never answered, and 1 was
     a pair of rows that were themselves the notice of a leave.
+
+### Unverified major: `unverified-major.py`
+
   - **Unverified major** — at the end of a turn that wrote a review's findings
     file holding a major finding, hands the review back once when no second
     reader ran: review-pr's Pass 2 skips its verifier only on an inline diff
@@ -483,6 +586,9 @@ skill it backs and the switch that turns it off where one exists.
     review agent still runs, where review-pr was never loaded, on a later round
     whose only major an earlier round verified, and on a rewrite of a file an
     earlier session wrote, as posting does. Backs `review-pr`.
+
+### Review sized: `review-sized.py`
+
   - **Review sized** — at the end of a turn that wrote a review's findings file,
     hands the review back once when its Pass 1 readers were not dispatched for a
     change past the skill's threshold by the diff's own count. review-pr reads a
@@ -504,6 +610,9 @@ skill it backs and the switch that turns it off where one exists.
     not to dispatch, and 11 where generated plan output made the count; over the
     11 review turns the 30-day transcript store holds it speaks twice, both on
     generated output. Backs `review-pr`.
+
+### Delegate unwatched: `delegate-unwatched.py`
+
   - **Delegate unwatched** — at the end of a turn in a session that started
     another, names once each child it is stopping with no wait armed on: a
     session started in a terminal pane reports to nobody, so its finish, or its
@@ -527,11 +636,17 @@ skill it backs and the switch that turns it off where one exists.
     started another and left it unread: 6 with a child still running or its
     report unread, 8 at a hand-off to a successor. `coordinating-sessions` holds
     the step the line asks for, under "A child's silence is not news".
+
+### Uncommitted changes: `uncommitted-changes.py`
+
   - **Uncommitted changes** — at the end of a turn, names the tracked files left
     uncommitted, so a backlog entry lands in a commit of its own as soon as it is
     written and no stray change is left for a later session to explain or step
     around. It speaks once per set of paths, because the end of every turn is the
     same moment as the end of the session.
+
+### Hand-over width: `handover-width.py`
+
   - **Hand-over width** — at the end of a turn, reads the final message and warns on
     a command line wider than 120 columns, in a fenced block that is unlabelled or
     names a shell, or in an inline span opening with `! `, because a command copied
@@ -540,6 +655,9 @@ skill it backs and the switch that turns it off where one exists.
     The rule lives in the hook alone: `tracking-open-asks` puts a command the
     requester must run on their list but says nothing of how wide it may be, since
     a sentence there would load into every session to guard one moment.
+
+### Table command: `table-command.py`
+
   - **Table command** — at the end of a turn, reads each table in the final message
     and warns on a command inside a cell - an inline code span opening with `! ` or a
     common command word and an argument - because a cell wraps a command at its

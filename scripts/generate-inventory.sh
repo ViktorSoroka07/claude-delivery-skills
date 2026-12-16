@@ -1,13 +1,15 @@
 #!/bin/sh
 # Regenerates the canonical component-inventory statements (README marker
 # region, the README's agent and hook bullet headings, plugin.json
-# description, marketplace.json plugin description) from
-# the tree, so the counts are never hand-written. String surgery only - a
-# json round-trip is not byte-stable against this repo's compact formatting.
+# description, marketplace.json plugin description, and the table of hooks
+# in hooks/README.md) from the tree, so the counts are never hand-written.
+# String surgery only - a json round-trip is not byte-stable against this
+# repo's compact formatting.
 # Optional $1 = tree root. CI pairs this with 'git diff --exit-code'.
 set -u
 ROOT=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 exec python3 - "$ROOT" <<'PYEOF'
+import ast
 import json
 import os
 import re
@@ -34,9 +36,33 @@ agents = sorted(f for f in os.listdir(os.path.join(root, "agents"))
                 if f.endswith(".md"))
 with open(os.path.join(root, "hooks", "hooks.json")) as fh:
     hooks_cfg = json.load(fh)
-hooks = len({h.get("command")
-             for ev in hooks_cfg.get("hooks", {}).values()
-             for m in ev for h in m.get("hooks", [])})
+
+HOOK_FILE = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/hooks/([\w.-]+\.py)")
+
+
+def hook_events():
+    """Each hook file a command in hooks.json runs, with the events and
+    matchers it is registered under. These files are both the hook count and
+    the rows of the hooks table, so the two cannot disagree; a module in
+    hooks/ that no command runs is a helper and is in neither."""
+    events = {}
+    for event, matchers in hooks_cfg.get("hooks", {}).items():
+        for m in matchers:
+            for hk in m.get("hooks", []):
+                found = HOOK_FILE.search(hk.get("command", ""))
+                if not found:
+                    sys.exit("hooks/hooks.json: a %s command names no "
+                             "hooks/*.py: %s" % (event, hk.get("command")))
+                where = events.setdefault(found.group(1), [])
+                label = "%s (`%s`)" % (event, m["matcher"]) if m.get("matcher") else event
+                if label not in where:
+                    where.append(label)
+    return events
+
+
+registered = hook_events()
+hooks = len(registered)
+
 
 def noun(n, singular):
     return "%s %s%s" % (word(n), singular, "" if n == 1 else "s")
@@ -144,6 +170,53 @@ surgery(
     "README.md",
     r"(?s)<!-- triggers -->.*?<!-- /triggers -->",
     lambda m: "<!-- triggers -->\n\n| Reach for it when | Skill |\n|---|---|\n%s\n\n<!-- /triggers -->" % rows,
+    False,
+)
+def purpose(name):
+    """The first sentence of the hook's docstring, less its leading
+    'X hook (...):' label, which the event column already carries."""
+    with open(os.path.join(root, "hooks", name)) as fh:
+        doc = ast.get_docstring(ast.parse(fh.read()))
+    if not doc:
+        sys.exit("hooks/%s: no docstring to take the table's purpose from" % name)
+    text = " ".join(doc.split("\n\n")[0].split())
+    text = re.split(r"(?<=\.)\s", text, maxsplit=1)[0]
+    text = re.sub(r"^[A-Za-z ]+ hooks?(?: \([^)]*\))?:\s*", "", text)
+    return text[:1].upper() + text[1:]
+
+
+def slug(heading):
+    """GitHub's anchor for a heading: lower case, punctuation other than
+    '-' and '_' dropped, each space a hyphen."""
+    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+
+
+def cell(text):
+    """A '|' inside a table cell ends the cell unless it is escaped."""
+    return text.replace("|", "\\|")
+
+
+hooks_md = os.path.join(root, "hooks", "README.md")
+with open(hooks_md) as fh:
+    hooks_text = fh.read()
+headings = re.findall(r"(?m)^### (.*?`([\w.-]+\.py)`.*)$", hooks_text)
+by_file = {f: hd for hd, f in headings}
+if len(by_file) != len(headings):
+    sys.exit("hooks/README.md: a hook is named by more than one '### ' heading")
+missing = sorted(set(registered) - set(by_file))
+if missing:
+    sys.exit("hooks/README.md: no '### ' heading names: %s" % ", ".join(missing))
+stale = sorted(set(by_file) - set(registered))
+if stale:
+    sys.exit("hooks/README.md: a heading names a hook hooks.json does not "
+             "run: %s" % ", ".join(stale))
+hook_rows = "\n".join(
+    "| [`%s`](#%s) | %s | %s |" % (f, slug(hd), cell(", ".join(registered[f])), cell(purpose(f)))
+    for hd, f in headings)
+surgery(
+    "hooks/README.md",
+    r"(?s)<!-- hooks -->.*?<!-- /hooks -->",
+    lambda m: "<!-- hooks -->\n\n| Hook | Fires on | What it does |\n|---|---|---|\n%s\n\n<!-- /hooks -->" % hook_rows,
     False,
 )
 print("inventory: %d skills, %d agents, %d hooks" % (s, a, h))

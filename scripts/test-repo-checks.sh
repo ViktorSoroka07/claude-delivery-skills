@@ -29,8 +29,9 @@ mkplugin() { # a minimal valid plugin tree the checks accept
   printf 'how\n' > "$P/skills/demo/references/how.md"
   printf 'agent\n' > "$P/agents/helper.md"
   printf '{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"python3 \\"${CLAUDE_PLUGIN_ROOT}/hooks/h.py\\""}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 \\"${CLAUDE_PLUGIN_ROOT}/hooks/h2.py\\""}]}]}}\n' > "$P/hooks/hooks.json"
-  printf 'x\n' > "$P/hooks/h.py"
-  printf 'y\n' > "$P/hooks/h2.py"
+  printf '"""PostToolUse hook (Edit): warn on a demo edit. A second sentence."""\n' > "$P/hooks/h.py"
+  printf '"""PreToolUse hook (Bash): stop a demo\ncommand once.\n\nDetail."""\n' > "$P/hooks/h2.py"
+  printf '# Hooks\n\n<!-- hooks -->\n<!-- /hooks -->\n\n### Demo edit: `h.py`\n\nentry\n\n### Demo stop: `h2.py`\n\nentry\n' > "$P/hooks/README.md"
   printf '# Demo\n\nplugin - <!-- inventory -->one skills, one agent types, and two warn-only hooks<!-- /inventory --> - end. [link](skills/demo/SKILL.md)\n[ext](https://example.com/x) and prose with `](` then capture to `)` here.\n\n- **Five agent types** ([`agents/`](agents/)) - stale.\n- **Nine hooks** ([`hooks/`](hooks/)) - stale.\n\n<!-- triggers -->\n<!-- /triggers -->\n' > "$P/README.md"
   printf '{\n  "name": "demo",\n  "description": "One skills, one agents, and one warn-only hooks that harden the path from idea to merged PR - tail."\n}\n' > "$P/.claude-plugin/plugin.json"
   printf '{\n  "name": "demo-mkt",\n  "description": "no counts here",\n  "plugins": [\n    {\n      "name": "demo",\n      "description": "One skills, one agents, and one warn-only hooks that harden the path from idea to merged PR."\n    }\n  ]\n}\n' > "$P/.claude-plugin/marketplace.json"
@@ -257,6 +258,84 @@ mkdir -p "$WORK/t10/skills/orphan"
 printf -- '---\nname: orphan\ndescription: Use when orphaned\n---\nbody\n' > "$WORK/t10/skills/orphan/SKILL.md"
 sh "$GEN" "$WORK/t10" >/dev/null 2>&1
 check "a skill missing from the catalog fails the generator" 1 $?
+
+# 10c. The hooks table in hooks/README.md: one row per hook file a command in
+#      hooks.json runs, in the order of the page's headings, with its events,
+#      its matcher and the first sentence of its docstring.
+grep -q '^| \[`h.py`\](#demo-edit-hpy) | PostToolUse (`Edit`) | Warn on a demo edit. |$' "$WORK/t6/hooks/README.md"
+check "hook row carries its anchor, event, matcher and purpose" 0 $?
+grep -q '^| \[`h2.py`\](#demo-stop-h2py) | PreToolUse (`Bash`) | Stop a demo command once. |$' "$WORK/t6/hooks/README.md"
+check "a purpose wrapped over two docstring lines is one line" 0 $?
+
+grep -q '^| \[`h.py`\](#demo-edit-hpy) | PostToolUse (`Edit`), Stop | ' "$WORK/t6a/hooks/README.md"
+check "a hook on two events is one row listing both" 0 $?
+
+mkplugin t10c
+printf '# Hooks\n\n<!-- hooks -->\n<!-- /hooks -->\n\n### Demo-stop now: `h2.py`\n\nentry\n\n### Demo edit: `h.py`\n\nentry\n' > "$WORK/t10c/hooks/README.md"
+sh "$GEN" "$WORK/t10c" >/dev/null 2>&1
+grep -o '^| \[`h2\?.py`\](#[a-z0-9-]*)' "$WORK/t10c/hooks/README.md" | tr -d '\n' | grep -qxF '| [`h2.py`](#demo-stop-now-h2py)| [`h.py`](#demo-edit-hpy)'
+check "rows follow the headings' order, and an anchor keeps a heading's hyphen" 0 $?
+
+mkplugin t10k
+python3 - "$WORK/t10k/hooks/hooks.json" <<'PYEOF'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+hk = cfg["hooks"]["PostToolUse"][0]["hooks"]
+hk.append({"type": "command", "command": hk[0]["command"] + " --again"})
+json.dump(cfg, open(sys.argv[1], "w"))
+PYEOF
+sh "$GEN" "$WORK/t10k" >/dev/null 2>&1
+grep -q 'two hooks' "$WORK/t10k/.claude-plugin/plugin.json"
+check "two commands running one file count as one hook, as the table does" 0 $?
+grep -q '^| \[`h.py`\](#demo-edit-hpy) | PostToolUse (`Edit`) | ' "$WORK/t10k/hooks/README.md"
+check "one file under one event and matcher twice lists that event once" 0 $?
+
+mkplugin t10l
+sed 's|python3 \\"${CLAUDE_PLUGIN_ROOT}/hooks/h2.py\\"|sh run.sh|' "$WORK/t10l/hooks/hooks.json" > "$WORK/t10l/J"
+mv "$WORK/t10l/J" "$WORK/t10l/hooks/hooks.json"
+sh "$GEN" "$WORK/t10l" 2>&1 | grep -q 'a PreToolUse command names no hooks/\*.py'
+check "a command that runs no hooks/*.py fails the generator by name" 0 $?
+
+mkplugin t10d
+printf '"""Shared helpers, run by no command."""\n' > "$WORK/t10d/hooks/helper.py"
+sh "$GEN" "$WORK/t10d" >/dev/null 2>&1
+check "a helper module with no heading passes" 0 $?
+grep -q 'helper.py' "$WORK/t10d/hooks/README.md"
+check "a helper module gets no row" 1 $?
+
+mkplugin t10e
+sed '/^### Demo stop/d' "$WORK/t10e/hooks/README.md" > "$WORK/t10e/R"
+mv "$WORK/t10e/R" "$WORK/t10e/hooks/README.md"
+sh "$GEN" "$WORK/t10e" >/dev/null 2>&1
+check "a hook with no heading fails the generator" 1 $?
+
+mkplugin t10f
+printf '\n### Gone: `gone.py`\n\nentry\n' >> "$WORK/t10f/hooks/README.md"
+sh "$GEN" "$WORK/t10f" 2>&1 | grep -q 'heading names a hook hooks.json does not run: gone.py'
+check "a heading for a hook hooks.json does not run fails the generator by name" 0 $?
+
+mkplugin t10g
+printf '\n### Demo again: `h.py`\n\nentry\n' >> "$WORK/t10g/hooks/README.md"
+sh "$GEN" "$WORK/t10g" >/dev/null 2>&1
+check "a hook named by two headings fails the generator" 1 $?
+
+mkplugin t10h
+sed 's/<!-- hooks -->//;s/<!-- \/hooks -->//' "$WORK/t10h/hooks/README.md" > "$WORK/t10h/R"
+mv "$WORK/t10h/R" "$WORK/t10h/hooks/README.md"
+sh "$GEN" "$WORK/t10h" >/dev/null 2>&1
+check "missing hooks-table markers fail the generator" 1 $?
+
+mkplugin t10i
+sed 's/"matcher":"Edit"/"matcher":"Edit|Write"/' "$WORK/t10i/hooks/hooks.json" > "$WORK/t10i/J"
+mv "$WORK/t10i/J" "$WORK/t10i/hooks/hooks.json"
+sh "$GEN" "$WORK/t10i" >/dev/null 2>&1
+grep -qF 'PostToolUse (`Edit\|Write`)' "$WORK/t10i/hooks/README.md"
+check "a pipe in a matcher is escaped so the row keeps its cells" 0 $?
+
+mkplugin t10j
+printf 'x = 1\n' > "$WORK/t10j/hooks/h2.py"
+sh "$GEN" "$WORK/t10j" 2>&1 | grep -q 'hooks/h2.py: no docstring'
+check "a hook with no docstring fails the generator by name" 0 $?
 
 # 11. The eval-trend fold. Each case writes a throwaway results directory and
 #     reads back the one line the rule under test decides.
