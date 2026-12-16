@@ -123,8 +123,8 @@ jobs:
       - name: History scan (structural patterns only)
         run: sh scripts/scan-history.sh
 
-  # `release` does not need this job: git-sync's suite has not yet passed on
-  # Windows, so a red run here reports without holding a release.
+  # `release` does not need this job: a red run here reports without holding
+  # a release.
   git-sync-windows:
     runs-on: windows-latest
     defaults:
