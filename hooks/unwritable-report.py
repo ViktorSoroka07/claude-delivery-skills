@@ -34,7 +34,11 @@ stopped again, up to STOPS stops in all.
 Under-reports on purpose: a role whose definition is not found or not read
 cleanly, one defined on the command line or in managed settings, a file the
 brief names without telling the agent to write it, a version it cannot read,
-and a write refused by the environment's permissions are all let through.
+and a write refused by the environment's permissions are all let through. So is
+a path with a space that nothing bounds: unquoted with the space in its file
+name, before a lower-case word, after a word ending like a sentence or with no
+drive letter, or quoted with no anchor or slash opening it and no backslash in
+its first word.
 Fails open on any error, and wherever the stop cannot be recorded: a stop not
 remembered repeats on every retry, which is a block.
 """
@@ -67,10 +71,34 @@ FILES_READ = 300
 DEFINITION_READ = 8000
 STOPS = 3
 
-DRIVE = re.compile(r"[A-Za-z]:[\\/]")
-PATH = (r"[\"*(]*(?:`(?P<quoted>[^`\n]+)`"
-        r"|(?<![\w:/.])(?P<bare>[A-Za-z]:[\\/](?:[^\s`'\"<>|;,()*:/\\]+[\\/])*[^\s`'\"<>|;,()*:/\\]*\.[A-Za-z0-9]{1,6}(?![\w/]|\\\S)"
-        r"|(?:~|\.{1,3})?/?(?:[^\s`'\"<>|;,()*:/]+/)*[^\s`'\"<>|;,()*:/]*\.[A-Za-z0-9]{1,6}(?![\w/])))")
+# How a path begins where no prose or command does: a drive, a variable's
+# folder, a dot folder, the home folder or a UNC host.
+ANCHOR = r"(?:[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|\\\\|%\w+%[\\/]|\$env:\w+[\\/])"
+ANCHORED = re.compile(ANCHOR)
+# A backslash in the first word, an escaped extension dot aside, in a string
+# holding nothing a Windows name cannot: a command has its space first.
+BACKSLASH_FOLDER = re.compile(r"^(?!.*[<>:\"|?*])[^\s\\]*[^\\\s]\\(?!\.[A-Za-z0-9]{1,6}$|[\s\\])")
+NAME = r"[^\s`'\"<>|;,()*:/\\]"
+# An unquoted path with a space has no end of its own. A file's name or a
+# sentence's stop before the space ends it, and so does a lower-case letter
+# after it.
+WORD = r"(?![^\s\\/]*(?:\.[A-Za-z0-9]{1,6}|[.!?]) )" + NAME + "+"
+FOLDER = r"(?:%s(?: (?-i:(?![a-z]))%s)*(?P=sep))" % (WORD, WORD)
+# Its extension starts with a letter, so that a version number is no file.
+SPACED = r"[A-Za-z]:(?P<sep>[\\/])" + FOLDER + "*" + NAME + r"*\.[A-Za-z][A-Za-z0-9]{0,5}(?![\w/]|\\\S)"
+# A flag, or a program followed by a space, makes quoted text a command.
+COMMAND = r"(?![^'\"\n]*(?: --?[A-Za-z]|\.(?:exe|bat|cmd|ps1|sh) ))"
+# Quoted text with a space is a path only where it opens with an anchor or a
+# slash, or has a backslash in its first word, and a comma makes it a list. An
+# apostrophe between two letters does not close it.
+MARKED = (r"(?P<mark>['\"])" + COMMAND +
+          r"(?=" + ANCHOR + r"|/|[^\s'\"]*\\|\S*?(?P=mark)(?!\w))"
+          r"(?P<marked>(?:[^'\"\n`<>|*?,;]|(?<=\w)'(?=\w))+?\.[A-Za-z0-9]{1,6})(?P=mark)(?!\w)")
+PATH = (r"(?:[*(]*" + MARKED +
+        r"|[\"*(]*(?:`(?P<quoted>[^`\n]+)`"
+        r"|(?<![\w:/.])(?P<bare>[A-Za-z]:[\\/](?:" + NAME + r"+[\\/])*" + NAME + r"*\.[A-Za-z0-9]{1,6}(?![\w/]|\\\S)"
+        r"|" + SPACED +
+        r"|(?:~|\.{1,3})?/?(?:[^\s`'\"<>|;,()*:/]+/)*[^\s`'\"<>|;,()*:/]*\.[A-Za-z0-9]{1,6}(?![\w/]))))")
 LEAD = (r"(?:^\s*|[^\w\s'`/._-]\s*|[.-]\s+"
         r"|\b(?:and|then|please|also|should|must|will|done|finished|finally|afterwards|end|first|next|lastly),?\s+)")
 PLACE = (r":?\s*(?:(?:the|a|this|that)\s+)?(?:(?:exact|following)\s+)?(?:(?:file|path|location)\b[^\n`/]{0,30}?:?\s*)?"
@@ -92,17 +120,24 @@ VERSION = re.compile(r"\d+(?:\.\d+)*")
 
 def a_file(path):
     """Whether what the brief names reads as a file: it ends in an extension,
-    is no address, and where it has no folder in it (a drive letter opens
-    one) the extension is two letters or more in one case, which a dotted
-    name in prose is not."""
+    is no address, and where no slash and no anchor shows a folder, the
+    extension is in one case and two letters or more, which a dotted name in
+    prose is not. A backslash folder allows one letter."""
     extension = EXTENSION.search(path)
-    folder = "/" in path or bool(DRIVE.match(path))
-    if not extension or "://" in path or (" " in path and not folder):
+    folder = "/" in path or bool(ANCHORED.match(path))
+    backslashed = bool(BACKSLASH_FOLDER.search(path))
+    if not extension or "://" in path or (" " in path and not (folder or backslashed)):
         return False
     if folder:
         return True
     end = extension.group(1)
-    return len(end) >= 2 and (end == end.lower() or end == end.upper())
+    return (len(end) >= 2 or backslashed) and (end == end.lower() or end == end.upper())
+
+
+def base_name(path):
+    """The file's own name, split at either separator: the brief may be
+    written for another platform than the one reading it."""
+    return re.split(r"[\\/]", path)[-1]
 
 
 def files_to_write(brief):
@@ -117,7 +152,7 @@ def files_to_write(brief):
         before = CLAUSE.search(brief[max(0, start - CLAUSE_READ):start]).group(0)
         if REFUSED.search(before) or NOT_WRITTEN.match(told.group("what") or ""):
             continue
-        path = (told.group("quoted") or told.group("bare")).strip().rstrip(".:")
+        path = (told.group("quoted") or told.group("bare") or told.group("marked")).strip().rstrip(".:")
         if a_file(path) and path not in found:
             found.append(path)
     return found
@@ -301,7 +336,7 @@ def reason(payload):
     role = tool_input.get("subagent_type")
     role = role if isinstance(role, str) else ""
     tools = tools_of(role, payload)
-    named = [path for path in files if REFUSED_NAME.match(os.path.basename(path))]
+    named = [path for path in files if REFUSED_NAME.match(base_name(path))]
     named = named if named and refuses_named_files(payload) else []
     why, file, other_role = [], files[0], ""
     if tools is not None and not can_write(tools):

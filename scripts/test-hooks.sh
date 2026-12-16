@@ -6274,6 +6274,85 @@ contains "report hook reads a path that closes its line with a backslash" "$out"
 # shellcheck disable=SC1003  # the brief ends in a backslash on purpose
 out=$(brief b60 Explore 'Write the full notes to C:\work\notes.md\')
 contains "report hook reads a drive-letter path that closes its line with a backslash" "$out" "$DENY"
+while IFS='|' read -r what role file text; do
+  out=$(brief "b61-$what" "$role" "$text")
+  contains "report hook reads $what" "$out" "write ${BT}$file${BT}, and"
+done <<'ROWS'
+an unquoted path with a space in a folder|Explore|C:\\Users\\Jane Doe\\notes.md|Write the full notes to C:\Users\Jane Doe\notes.md and reply.
+an unquoted forward-slash path with a space|Explore|C:/Users/Jane Doe/notes.md|Write the full notes to C:/Users/Jane Doe/notes.md and reply.
+the whole of a spaced path after the word file|Explore|C:\\Users\\Jane Doe\\notes.md|Write the notes to the file C:\Users\Jane Doe\notes.md and reply.
+a path through a folder named in several words|Explore|C:\\Users\\al\\OneDrive - Contoso Ltd\\notes.md|Write the notes to C:\Users\al\OneDrive - Contoso Ltd\notes.md and reply.
+a single-quoted drive-letter path|Explore|C:\\work\\out\\notes.md|Write the notes to 'C:\work\out\notes.md' and reply.
+a single-quoted path with a space in its file name|Explore|C:\\out\\my notes.md|Write the notes to 'C:\out\my notes.md' and reply.
+a single-quoted path holding an apostrophe|Explore|C:\\Users\\O'Brien\\notes.md|Write the notes to 'C:\Users\O'Brien\notes.md' and reply.
+a single-quoted path with forward slashes|Explore|out/notes.md|Write the notes to 'out/notes.md' and reply.
+a double-quoted path with a space in its file name|Explore|C:\\out\\my notes.md|Write the notes to "C:\out\my notes.md" and reply.
+a backslash relative path with a one-letter extension|Explore|src\\main.c|Write the table to src\main.c and reply.
+a quoted backslash relative path with a space|Explore|docs\\My Notes.md|Write the notes to `docs\My Notes.md` and reply.
+a single-quoted backslash relative path with a space|Explore|docs\\My Notes.md|Write the notes to 'docs\My Notes.md' and reply.
+a quoted path under an environment variable|Explore|$env:USERPROFILE\\My Documents\\notes.md|Write the notes to "$env:USERPROFILE\My Documents\notes.md" and reply.
+a double-quoted path whose folder holds a dot before a space|Explore|C:\\Users\\john.smith jr\\notes.md|Write the notes to "C:\Users\john.smith jr\notes.md" and reply.
+a quoted path through a folder named with parentheses|Explore|C:\\Program Files (x86)\\app\\notes.md|Write the notes to 'C:\Program Files (x86)\app\notes.md' and reply.
+a double-quoted path under the root with a space|Explore|/tmp/My Docs/notes.md|Write the notes to "/tmp/My Docs/notes.md" and reply.
+a quoted path under a dot folder with a space|Explore|./My Docs/notes.md|Write the notes to './My Docs/notes.md' and reply.
+a quoted path under the home folder with a space|Explore|~/My Docs/notes.md|Write the notes to '~/My Docs/notes.md' and reply.
+a quoted path under a percent variable with a space|Explore|%USERPROFILE%/My Documents/notes.md|Write the notes to "%USERPROFILE%/My Documents/notes.md" and reply.
+a quoted network path with a space|Explore|\\\\server\\My Share\\notes.md|Write the notes to '\\server\My Share\notes.md' and reply.
+a quoted path in bold|Explore|C:\\out\\my notes.md|Write the notes to **'C:\out\my notes.md'** and reply.
+a quoted path after a possessive earlier in the sentence|Explore|x.md|Write the notes to the file in the users' folder 'x.md' and reply.
+a quoted path whose folder holds a dot before an apostrophe|Explore|C:\\o.k'd\\notes.md|Write the notes to 'C:\o.k'd\notes.md' and reply.
+a folder named in six words|Explore|C:\\OneDrive - Contoso Europe Ltd\\notes.md|Write the notes to C:\OneDrive - Contoso Europe Ltd\notes.md and reply.
+a folder named with a word the pattern flag would fold|Explore|C:\\Jane Inman\\notes.md|Write the notes to C:\Jane Inman\notes.md and reply.
+a quoted path through a dot folder before a spaced name|Explore|app\\.claude\\My Notes.md|Write the notes to "app\.claude\My Notes.md" and reply.
+the first of two files inside one pair of quotes|Explore|src\\a.py|Write "src\a.py, src\b.py" into the list.
+a refused name at the end of a drive-letter path|general-purpose|C:\\work\\out\\report.md|Write the account to C:\work\out\report.md and reply.
+a refused name at the end of a backslash relative path|general-purpose|out\\summary-x.md|Write the account to out\summary-x.md and reply.
+ROWS
+while IFS='|' read -r what text; do
+  out=$(brief "b62-$what" Explore "$text")
+  empty "report hook passes $what" "$out"
+done <<'ROWS'
+a drive folder followed by prose and a path|Save the raw output to C:\logs before editing src\app.py.
+a drive folder ending a sentence before a path|Save the raw output to C:\logs. Check Docs\app.py for the cause.
+a drive folder ending a question before a path|Save the raw output to C:\logs? Check Docs\app.py for the cause.
+a drive folder followed by a path with the other separator|Save each shot into C:\Shots Compare Src/app.py with it.
+an unquoted version number inside a spaced folder|Save the build to C:\My Docs\v1.0 Final\ when done.
+an unquoted folder whose own name ends in an extension|Save the cache to C:\My Docs\app.config\settings when done.
+a quoted command with a forward-slash path|Save 'python tools/gen.py' output before you change anything.
+a quoted git command|Save "git diff HEAD -- src/app.py" output before editing.
+a quoted command with a backslash path|Save `python tools\gen.py` output before you change anything.
+a single-quoted command with a backslash path|Save 'python tools\gen.py' output before you change anything.
+a quoted phrase naming a file|Write "see src/app.py" at the top of your reply.
+a quoted glob|Save '*.md' matches in your reply.
+a quoted redirection|Save 'ls src/ > files.txt' output in your reply.
+two possessives around a path|Save a shot into 'C:\out\my shots' beside the ones from app.js' old run.
+an escaped dot in a quoted pattern|Save `a\.c` matches in your reply.
+a quoted command that carries a flag|Save './build.sh --out dist/app.js' output for later.
+a quoted script with a one-dash flag|Save '.\build.ps1 -Config app.json' output for later.
+a quoted program with an argument|Save 'tools\gen.exe data.csv' output for later.
+a command told apart by its two-dash flag alone|Save './gradlew --init-script ci/init.gradle' output for later.
+a command told apart by its one-dash flag alone|Save '.\gradlew -c ci\settings.gradle' output for later.
+a glob under a backslash folder|Save `src\*.c` matches in your reply.
+a registry value named in mixed case|Write the value to HKCU\Software\App\Theme.Dark and reply.
+an account named with its domain|Create `DOMAIN\John.Smith` in the test directory.
+a quoted regex holding an escaped dot|Save `grep -c a\.c` output before you change anything.
+a quoted command that pipes into a backslash path|Save `type a.txt | sort > out\b.txt` output for later.
+ROWS
+out=$(brief b63 Explore 'Write the notes to C:\out\a.md and src\b.md.')
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "report hook ends a drive-letter path at its extension before further prose" "$out" 'write `C:\\out\\a.md`, and'
+out=$(brief b64 Explore 'Write the notes to C:\My Docs\a.md Beside Src\b.md.')
+# shellcheck disable=SC2016  # the stop's own backticks, matched literally
+contains "report hook ends a spaced path at its file's name before a capital" "$out" 'write `C:\\My Docs\\a.md`, and'
+# shellcheck disable=SC2016  # a brief that quotes its path in backticks
+out=$(brief b65 general-purpose 'Write the account to `//tmp/report.md` and reply.')
+contains "report hook reads the name behind a doubled leading slash" "$out" "$DENY"
+# shellcheck disable=SC1003  # the first separator is one backslash
+for slash in '\' /; do
+  out=$(brief "b66-$slash" Explore "Save a copy of the notes to C:${slash}bak as out${slash}notes.md.")
+  contains "report hook reads the path that follows a drive folder and prose, with $slash" "$out" "notes.md${BT}, and"
+  lacks "report hook does not run the drive folder into that path, with $slash" "$out" "bak as out"
+done
 gate_flag b1 'done' sub1
 out=$(brief b1 Explore "$TO_FILE" '' Agent sub1)
 contains "report hook keys a subagent's dispatch apart from its parent's" "$out" "$DENY"
@@ -6603,6 +6682,18 @@ t=$(agent_run r41 'Write your full notes to C:\work\out\notes-wb.md and reply wi
 out=$(back r41 "$t" "$REPLY_TEXT")
 contains "return hook sends back an agent that never wrote a backslash drive-letter file" "$out" "$BLOCK"
 contains "return hook names the backslash drive-letter file" "$out" 'C:\\work\\out\\notes-wb.md'
+t=$(agent_run r42 'Write your full report to C:\work\out\report-wc.md.')
+out=$(back r42 "$t" "$REPLY_TEXT")
+empty "return hook knows a refused name at the end of a backslash path" "$out"
+t=$(agent_run r44 'Write your notes to C:\logs. Check Docs\guide.md and reply.')
+out=$(back r44 "$t" "$REPLY_TEXT")
+empty "return hook asks for no file a brief's prose only runs together" "$out"
+t=$(agent_run r45 "Write your notes to 'see docs/guide.md' and reply.")
+out=$(back r45 "$t" "$REPLY_TEXT")
+empty "return hook asks for no file a brief's quoted phrase only mentions" "$out"
+t=$(agent_run r43 'Write your full notes to C:\work\a_b\notes-wd.md.' 'Write:{"file_path": "C:\\work\\a-b\\notes-wd.md", "content": "x"}')
+out=$(back r43 "$t" "$REPLY_TEXT")
+empty "return hook knows a backslash path's file by its name where the agent respelled the folder" "$out"
 t=$(agent_run r2 "Write your full notes to $RW/out/notes-b.md.")
 out=$(back r2 "$t" "$REPLY_TEXT" general-purpose "$WORK/t-refuses.jsonl" true)
 empty "return hook passes a stop a stop hook already sent back" "$out"

@@ -130,7 +130,7 @@ def named(texts, path):
     """Whether any of the texts names the file by its name: an agent that
     respells the folder - a hyphen for an underscore in a scratchpad path is
     common - still writes the file, under a path the brief does not hold."""
-    name = os.path.basename(path.rstrip("/")).strip(QUOTES)
+    name = re.split(r"[\\/]", path.rstrip("/"))[-1].strip(QUOTES)
     if not name:
         return True
     spelled = "|".join(re.escape(spelling) for spelling in {name, json.dumps(name)[1:-1]})
@@ -205,7 +205,7 @@ def main():
         where = resolved(file, cwd)
         if not where or os.path.exists(where) or named(calls + [reply], file):
             continue
-        if report.REFUSED_NAME.match(os.path.basename(file)) and not older_than_refusal(payload, report):
+        if report.REFUSED_NAME.match(report.base_name(file)) and not older_than_refusal(payload, report):
             continue
         missing.append(file)
     if not missing or not recorded(payload):

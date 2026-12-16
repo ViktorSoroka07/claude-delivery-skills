@@ -461,8 +461,11 @@ instructions alone cannot:
     most. It under-reports: a
     role defined on the command line or in managed settings, a definition it
     cannot read cleanly, a file the brief names with no writing verb before it, a
-    version it cannot read and a write the environment's permissions refuse all
-    pass. Backs `delegating-to-subagents`.
+    path with a space whose start or end the brief does not show (unquoted, with
+    the space in the file name or before a lower-case word; quoted, with no drive,
+    folder mark or slash opening it and no backslash in its first word), a version
+    it cannot read and a write the environment's permissions refuse all pass. Backs
+    `delegating-to-subagents`.
   - **Report not written** — at a subagent's stop, sends the agent back once
     where its brief told it to write its report to a file, the file does not
     exist, and neither a call the agent made nor its reply names the file: the
