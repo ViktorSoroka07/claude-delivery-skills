@@ -41,7 +41,7 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 # what it tests. Git's global and system config are shut out for the same reason.
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
-  DELIVERY_SKILLS_CONTEXT_WINDOW CLAUDE_CODE_AUTO_COMPACT_WINDOW DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
+  DELIVERY_SKILLS_CONTEXT_WINDOW CLAUDE_CODE_AUTO_COMPACT_WINDOW CLAUDE_CODE_DISABLE_1M_CONTEXT DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
   DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS DELIVERY_SKILLS_WAIT_PATTERN
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
@@ -1268,8 +1268,9 @@ meter() {
     CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK"
 }
 
-# The hook's own window variable left unset, the one the runner sets in its
-# place named on the call: `meter_bare NAME=value ...`.
+# The hook's own window variable left unset, and what stands in its place -
+# the runner's variables, a settings folder - named on the call:
+# `meter_bare NAME=value ...`.
 meter_bare() {
   env -u DELIVERY_SKILLS_STARTUP_BUDGET -u DELIVERY_SKILLS_CONTEXT_WINDOW "$@" \
     CLAUDE_PLUGIN_DATA="$WORK/meter-data" "$PY" "$METER_HOOK"
@@ -1277,6 +1278,10 @@ meter_bare() {
 
 usage_line() { # $1 = input tokens, $2 = cache-read tokens
   printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_read_input_tokens":%s}}}\n' "$1" "$2"
+}
+
+call_line() { # $1 = the model the record names, $2 = input tokens, $3 = cache-read tokens
+  printf '{"type":"assistant","message":{"model":"%s","usage":{"input_tokens":%s,"cache_read_input_tokens":%s}}}\n' "$1" "$2" "$3"
 }
 
 # 19. Context meter: reports the size the transcript's own usage numbers give,
@@ -1350,12 +1355,23 @@ contains "context meter names the compact window as the size" "$out" "of 400k to
 out=$(meter_payload "$WORK/quiet.jsonl" | meter_bare DELIVERY_SKILLS_CONTEXT_WINDOW=50000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 2>/dev/null)
 contains "context meter takes its own variable over the compact window" "$out" "82%"
 out=$(meter_payload "$WORK/loud.jsonl" | meter_bare 2>/dev/null)
-contains "context meter assumes 200k with neither variable set" "$out" "76% of its context window"
-contains "context meter names the default window as the size" "$out" "of 200k tokens"
-for bad in 0 -5 abc; do
-  out=$(meter_payload "$WORK/loud.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=$bad 2>/dev/null)
-  contains "context meter falls to 200k on a compact window of $bad" "$out" "of 200k tokens"
+empty "context meter names no window for a record that names no model, with neither variable set" "$out"
+call_line claude-fable-5-2 2000 298000 > "$WORK/fable-300.jsonl"
+for bad in 0 -5 abc 1m 200K 1.5M; do
+  out=$(meter_payload "$WORK/fable-300.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=$bad 2>/dev/null)
+  contains "context meter falls to the model's window on a compact window of $bad" "$out" "(300k of 400k tokens)"
 done
+usage_line 2000 373000 > "$WORK/compact-375.jsonl"
+out=$(meter_payload "$WORK/compact-375.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=500k 2>/dev/null)
+contains "context meter reads a compact window written in thousands" "$out" "75% of its context window (375k of 500k tokens)"
+out=$(meter_payload "$WORK/compact-375.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=' 500000 ' 2>/dev/null)
+contains "context meter reads a compact window padded with spaces" "$out" "(375k of 500k tokens)"
+usage_line 2000 748000 > "$WORK/compact-750.jsonl"
+out=$(meter_payload "$WORK/compact-750.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M 2>/dev/null)
+contains "context meter reads a compact window written in millions" "$out" "75% of its context window (750k of 1000k tokens)"
+usage_line 2000 73000 > "$WORK/compact-75.jsonl"
+out=$(meter_payload "$WORK/compact-75.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=200 2>/dev/null)
+contains "context meter reads a compact window under 100k as the CLI does, at 100k" "$out" "75% of its context window (75k of 100k tokens)"
 
 summary_line() {
   printf '{"type":"user","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"role":"user","content":"This session is being continued from a previous conversation."}}\n'
@@ -1562,10 +1578,115 @@ lacks "context meter gives no cost line inside the wind-down band" "$ctx" "$cost
 ctx=$(context_of "$(meter_payload "$WORK/seam.jsonl" | meter 2>/dev/null)")
 lacks "context meter gives no cost line past a window it assumed too small" "$ctx" "$cost_mark"
 
+# 21b. Context meter's window where neither variable names it: the user
+#      settings the CLI reads for the session's model, else the size the CLI
+#      compacts that model at by default. A model it does not know gets no
+#      window line of either kind: a window guessed too big is never seen.
+for model in claude-fable-5-2 claude-fable-5-1 claude-sonnet-5 claude-sonnet-5-5 claude-opus-4-7 claude-opus-5 claude-opus-5-5 claude-haiku-5-5 claude-opus-4-7-20260115; do
+  call_line "$model" 2000 298000 > "$WORK/family.jsonl"
+  out=$(meter_payload "$WORK/family.jsonl" | meter_bare 2>/dev/null)
+  contains "context meter takes 400k for $model" "$out" "75% of its context window (300k of 400k tokens)"
+done
+for model in claude-opus-4-6 claude-sonnet-4-6; do
+  call_line "$model" 2000 148000 > "$WORK/family.jsonl"
+  out=$(meter_payload "$WORK/family.jsonl" | meter_bare 2>/dev/null)
+  contains "context meter takes 200k for $model" "$out" "75% of its context window (150k of 200k tokens)"
+done
+for model in claude-opus-4-20250514 claude-opus-4-1-20250805 claude-opus-4-5 claude-sonnet-4-5-20250929 claude-haiku-4-5-20251001 claude-haiku-6 claude-3-5-sonnet-20241022 'claude-opus-4-6[1m]' us.anthropic.claude-opus-5-5 my-gateway-opus '<synthetic>'; do
+  for tokens in 148000 298000 898000; do
+    call_line "$model" 2000 "$tokens" > "$WORK/unknown.jsonl"
+    out=$(meter_payload "$WORK/unknown.jsonl" | meter_bare 2>/dev/null)
+    empty "context meter names no window for $model at $((tokens + 2000)) tokens" "$out"
+  done
+done
+printf '{"type":"assistant","message":{"model":7,"usage":{"input_tokens":2000,"cache_read_input_tokens":298000}}}\n' > "$WORK/unknown.jsonl"
+out=$(meter_payload "$WORK/unknown.jsonl" | meter_bare 2>/dev/null)
+empty "context meter names no window where the model is not text" "$out"
+{ prompt_line "ship it"; call_line my-gateway-opus 2000 400000; said_line 'Committed. When ready: ! git push -u origin feature/x'; } > "$WORK/unknown-seam.jsonl"
+ctx=$(context_of "$(meter_payload "$WORK/unknown-seam.jsonl" | meter_bare 2>/dev/null)")
+contains "context meter gives the cost line for a model it does not know" "$ctx" "$cost_mark"
+lacks "context meter names no window beside the cost line for a model it does not know" "$ctx" "context window"
+ctx=$(context_of "$(meter_payload "$WORK/seam.jsonl" | meter_bare 2>/dev/null)")
+contains "context meter gives the cost line for a record that names no model" "$ctx" "$cost_mark"
+
+{ call_line claude-opus-4-6 2000 148000; call_line claude-fable-5-2 2000 298000; } > "$WORK/switched.jsonl"
+out=$(meter_payload "$WORK/switched.jsonl" | meter_bare 2>/dev/null)
+contains "context meter takes the model from the record it counted, not an earlier one" "$out" "(300k of 400k tokens)"
+{ call_line claude-fable-5-2 2000 298000; call_line my-gateway-opus 2000 298000; } > "$WORK/switched-away.jsonl"
+out=$(meter_payload "$WORK/switched-away.jsonl" | meter_bare 2>/dev/null)
+empty "context meter names no window where the record it counted names a model it does not know" "$out"
+{ call_line claude-fable-5-2 2000 298000; placeholder_line; } > "$WORK/model-placeholder.jsonl"
+out=$(meter_payload "$WORK/model-placeholder.jsonl" | meter_bare 2>/dev/null)
+contains "context meter takes the model from the record before a placeholder, not the placeholder's" "$out" "(300k of 400k tokens)"
+
+meter_settings() { # $1 = folder, $2 = settings.json text
+  mkdir -p "$1"
+  printf '%s' "$2" > "$1/settings.json"
+}
+meter_home() { # $1 = home folder; the rest as meter_bare's
+  h=$1
+  shift
+  meter_bare HOME="$h" USERPROFILE="$h" "$@"
+}
+call_line claude-opus-5-5 2000 448000 > "$WORK/opus-450.jsonl"
+call_line claude-opus-5-5 2000 298000 > "$WORK/opus-300.jsonl"
+meter_settings "$WORK/mh-both/.claude" '{"modelSettings":{"claude-opus-5-5":{"effortLevel":"high","autoCompactWindow":600000}},"autoCompactWindow":500000}'
+out=$(meter_payload "$WORK/opus-450.jsonl" | meter_home "$WORK/mh-both" 2>/dev/null)
+contains "context meter takes the model's own window from the user settings before the one for every model" "$out" "75% of its context window (450k of 600k tokens)"
+meter_settings "$WORK/mh-top/.claude" '{"modelSettings":{"claude-sonnet-5-5":{"autoCompactWindow":600000}},"autoCompactWindow":500000}'
+out=$(meter_payload "$WORK/opus-450.jsonl" | meter_home "$WORK/mh-top" 2>/dev/null)
+contains "context meter takes the user settings' window for every model where its model has none" "$out" "90% of its context window (450k of 500k tokens)"
+meter_settings "$WORK/mh-auto/.claude" '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":"auto"}},"autoCompactWindow":600000}'
+call_line claude-fable-5-2 2000 448000 > "$WORK/fable-450.jsonl"
+out=$(meter_payload "$WORK/fable-450.jsonl" | meter_home "$WORK/mh-auto" 2>/dev/null)
+contains "context meter takes the window for every model where the settings name only another model" "$out" "75% of its context window (450k of 600k tokens)"
+out=$(meter_payload "$WORK/opus-300.jsonl" | meter_home "$WORK/mh-auto" 2>/dev/null)
+contains "context meter takes the model's default where its own setting is auto, over the window for every model" "$out" "75% of its context window (300k of 400k tokens)"
+n=0
+for text in '{"autoCompactWindow":"auto"}' '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":0}}}' '{"autoCompactWindow":-1}' \
+            '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":true}},"autoCompactWindow":"600000"}' \
+            '{"modelSettings":["claude-opus-5-5"],"autoCompactWindow":null}' '{"modelSettings":{"claude-opus-5-5":600000}}' \
+            '{not json' '[600000]' ''; do
+  n=$((n+1))
+  meter_settings "$WORK/mh-odd-$n/.claude" "$text"
+  out=$(meter_payload "$WORK/opus-300.jsonl" | meter_home "$WORK/mh-odd-$n" 2>/dev/null)
+  contains "context meter falls to the model's default on settings of $text" "$out" "(300k of 400k tokens)"
+done
+meter_settings "$WORK/mh-cfg/.claude" '{"autoCompactWindow":600000}'
+meter_settings "$WORK/meter-config" '{"autoCompactWindow":500000}'
+out=$(meter_payload "$WORK/opus-450.jsonl" | meter_home "$WORK/mh-cfg" CLAUDE_CONFIG_DIR="$WORK/meter-config" 2>/dev/null)
+contains "context meter reads the settings in CLAUDE_CONFIG_DIR where it is set, not the home's" "$out" "(450k of 500k tokens)"
+out=$(meter_payload "$WORK/opus-300.jsonl" | meter_home "$WORK/mh-cfg" CLAUDE_CONFIG_DIR="$WORK/no-such-config" 2>/dev/null)
+contains "context meter falls to the model's default where CLAUDE_CONFIG_DIR holds no settings" "$out" "(300k of 400k tokens)"
+out=$(meter_payload "$WORK/opus-450.jsonl" | meter_home "$WORK/mh-cfg" CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000 2>/dev/null)
+contains "context meter takes the compact window over the user settings" "$out" "(450k of 500k tokens)"
+printf '{"type":"assistant","message":{"model":["claude-opus-5-5"],"usage":{"input_tokens":2000,"cache_read_input_tokens":448000}}}\n' > "$WORK/list-model.jsonl"
+out=$(meter_payload "$WORK/list-model.jsonl" | meter_home "$WORK/mh-top" 2>/dev/null)
+contains "context meter takes the settings' window for every model where the model is not text" "$out" "(450k of 500k tokens)"
+
+call_line claude-fable-5-2 2000 148000 > "$WORK/fable-150.jsonl"
+for on in 1 true; do
+  out=$(meter_payload "$WORK/fable-150.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=$on 2>/dev/null)
+  contains "context meter holds the model at 200k with the 1M context off ($on)" "$out" "75% of its context window (150k of 200k tokens)"
+done
+out=$(meter_payload "$WORK/fable-150.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=0 2>/dev/null)
+empty "context meter keeps the model's own default with the 1M context switch at 0" "$out"
+out=$(meter_payload "$WORK/fable-150.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=1 CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000 2>/dev/null)
+contains "context meter caps a compact window at 200k with the 1M context off" "$out" "(150k of 200k tokens)"
+out=$(meter_payload "$WORK/fable-150.jsonl" | meter_home "$WORK/mh-cfg" CLAUDE_CODE_DISABLE_1M_CONTEXT=1 2>/dev/null)
+contains "context meter caps a settings window at 200k with the 1M context off" "$out" "(150k of 200k tokens)"
+out=$(meter_payload "$WORK/fable-150.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=1 DELIVERY_SKILLS_CONTEXT_WINDOW=1000000 2>/dev/null)
+empty "context meter's own variable is not capped by the 1M context switch" "$out"
+call_line my-gateway-opus 2000 148000 > "$WORK/unknown-150.jsonl"
+out=$(meter_payload "$WORK/unknown-150.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=1 2>/dev/null)
+empty "context meter names no window for a model it does not know with the 1M context off" "$out"
+ctx=$(context_of "$(meter_payload "$WORK/unknown-seam.jsonl" | meter_bare CLAUDE_CODE_DISABLE_1M_CONTEXT=1 2>/dev/null)")
+contains "context meter gives the cost line for a model it does not know with the 1M context off" "$ctx" "$cost_mark"
+
 # 21e0. Context meter's off switch: the hook's own variable at 0 silences the
 #      window lines and the cost line, for a runner whose sessions have no
 #      person to receive a hand-over. Only that variable does it: a zero
-#      compact window falls to the default, above. The start-up line has its
+#      compact window falls through to the settings and the model, above. The start-up line has its
 #      own switch and is not this one's.
 usage_line 2000 148000 > "$WORK/off-150.jsonl"
 out=$(meter_payload "$WORK/off-150.jsonl" | meter 0 2>/dev/null)

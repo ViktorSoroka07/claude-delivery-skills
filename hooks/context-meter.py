@@ -10,19 +10,24 @@ estimate of the file's length.
 Fails open: any error emits nothing and the prompt goes through unannotated.
 
 The window itself cannot be read from the transcript - the same model id runs
-with different windows - so it is assumed: the hook's own variable, else the
-size the CLI compacts at (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which a runner
-that loads no user settings still sets for its sessions), else 200k. The
-assumption is checked: a session that has passed the size is not running
+with different windows - so it is resolved as Claude Code resolves the size it
+compacts at: the hook's own variable, else `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
+(which a runner that loads no user settings still sets for its sessions), else
+a number in the user settings for the counted call's model or for every model,
+else the size Claude Code compacts that model at by default;
+`CLAUDE_CODE_DISABLE_1M_CONTEXT` holds all but the hook's own variable to 200k.
+A model it does not know gets no window line: a window guessed too small shows
+itself once the session passes it, one guessed too big never does. The
+resolution is checked: a session that has passed the size is not running
 inside it, whether the window is larger or the compaction has not come. Past
 that point the percentage is meaningless, and saying so is the only honest
 thing the hook can do; telling such a session to wind down is a false alarm on
 every prompt it sends.
 
-Below the wind-down band, a session past a fixed size whose last turn pushed,
-handed a push over or opened a request is told once per phase what each turn
-now costs: every turn re-reads the whole context, and that turn is the point
-where the work is durable enough to write a brief and compact.
+Below the wind-down band, or with no window known, a session past a fixed size
+whose last turn pushed, handed a push over or opened a request is told once per
+phase what each turn now costs: every turn re-reads the whole context, and that
+turn is the point where the work is durable enough to write a brief and compact.
 
 `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the window lines and the cost line,
 for sessions no person reads a hand-over from; the start-up line has its own
@@ -42,12 +47,18 @@ from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
 from transcript import phase, told  # noqa: E402
 import startup_load  # noqa: E402
 
-DEFAULT_WINDOW = 200000
+AUTO_WINDOW = 400000
+NARROW_WINDOW = 200000
+COMPACT_FLOOR = 100000
 THRESHOLD = 0.70
 COST_TOKENS = 300000
 
 HANDED = re.compile(r"!\s*git push\b")
 GIT_PUSH = git_verb("push")
+MODEL_ID = re.compile(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?")
+SIZE = re.compile(r"(\d+)(k|M)?")
+SIZE_UNIT = {None: 1, "k": 1000, "M": 1000000}
+TRUTHY = ("1", "true", "yes", "on")
 
 MISCALIBRATED = (
     "delivery-skills context meter: this session has passed %s tokens while the meter "
@@ -78,16 +89,54 @@ COST = (
 )
 
 
-def window():
+def compact_window():
+    match = SIZE.fullmatch(os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip())
+    size = int(match.group(1)) * SIZE_UNIT[match.group(2)] if match else 0
+    return max(size, COMPACT_FLOOR) if size > 0 else None
+
+
+def settings_window(model):
+    folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    try:
+        with open(os.path.join(folder, "settings.json"), encoding="utf-8") as fh:
+            settings = json.load(fh)
+    except Exception:
+        return None
+    if not isinstance(settings, dict):
+        return None
+    per_model = settings.get("modelSettings")
+    own = per_model.get(model) if isinstance(per_model, dict) and isinstance(model, str) else None
+    for scope in (own, settings):
+        size = scope.get("autoCompactWindow") if isinstance(scope, dict) else None
+        if size == "auto":
+            return None
+        if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+            return size
+    return None
+
+
+def family_window(model):
+    match = MODEL_ID.fullmatch(model) if isinstance(model, str) else None
+    if not match:
+        return None
+    family, version = match.group(1), (int(match.group(2)), int(match.group(3) or 0))
+    if (family == "fable" or (family == "sonnet" and version >= (5, 0))
+            or (family == "opus" and version >= (4, 7)) or (family, version) == ("haiku", (5, 5))):
+        return AUTO_WINDOW
+    if family in ("opus", "sonnet") and version == (4, 6):
+        return NARROW_WINDOW
+    return None
+
+
+def window(model):
     try:
         return int(os.environ["DELIVERY_SKILLS_CONTEXT_WINDOW"])
     except Exception:
         pass
-    try:
-        compact = int(os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
-    except Exception:
-        return DEFAULT_WINDOW
-    return compact if compact > 0 else DEFAULT_WINDOW
+    size = compact_window() or settings_window(model) or family_window(model)
+    if size and os.environ.get("CLAUDE_CODE_DISABLE_1M_CONTEXT", "").strip().lower() in TRUTHY:
+        return min(size, NARROW_WINDOW)
+    return size
 
 
 INPUT_COUNTERS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -108,14 +157,15 @@ def window_tokens(usage):
     return sum(usage.get(k) or 0 for k in INPUT_COUNTERS) if tokens is None else tokens
 
 
-def context_tokens(path):
+def last_call(path):
     for event in phase(path):
-        usage = (event.get("message") or {}).get("usage")
+        message = event.get("message") or {}
+        usage = message.get("usage")
         # The placeholder an API error leaves reads zero: reporting it silences the meter at the prompt after the error.
         tokens = window_tokens(usage) if isinstance(usage, dict) else 0
         if tokens:
-            return tokens
-    return 0
+            return tokens, message.get("model")
+    return 0, None
 
 
 def is_prompt(event):
@@ -167,13 +217,13 @@ def main():
     path = payload.get("transcript_path") or ""
     if not path or not os.path.isfile(path):
         return
-    limit = window()
-    tokens = context_tokens(path)
+    tokens, model = last_call(path)
+    limit = window(model)
     if limit == 0:
         context = None
-    elif tokens > limit:
+    elif limit is not None and tokens > limit:
         context = MISCALIBRATED % (thousands(tokens), thousands(limit))
-    elif tokens >= limit * THRESHOLD:
+    elif limit is not None and tokens >= limit * THRESHOLD:
         context = LINE % (
             round(100.0 * tokens / limit), thousands(tokens), thousands(limit))
     elif tokens >= COST_TOKENS and last_turn_is_a_seam(path) and not told(path, COST_MARK):

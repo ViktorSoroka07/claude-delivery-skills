@@ -596,28 +596,40 @@ instructions alone cannot:
     meter, which is why the rule that asked it to name a seam had to become a
     measurement. The size comes from the transcript's own usage numbers - the input of
     the turn's last main-model call, since a turn that consults an advisor records the main
-    model's call before the consult and the one after, and their sum reads about double -
-    against a 200k window unless `DELIVERY_SKILLS_CONTEXT_WINDOW` sets
-    another - set it where sessions run a larger window, since the transcript names
-    the model but not the window and the same model id runs with both. Where that is unset it takes the
-    size the CLI compacts at, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when that is a
-    positive number: a runner that loads no user settings still passes it to its
-    sessions. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the window lines and the
-    cost line below, for sessions with no person to receive a hand-over; a compact
-    window of `0` does not. Left unset there too, it warns from 70%
-    of the window it assumes, which is a session with most of its own window still
-    to run; once the session passes that window - the one fact that disproves the
-    assumption - it reports that the window is bigger than it assumes or a compaction is due and has
-    not come, rather than repeating an instruction built on a number just shown to be wrong. It reads
+    model's call before the consult and the one after, and their sum reads about double.
+    The transcript names the model but not the window, so the window is found the way
+    Claude Code finds the size it compacts at: `DELIVERY_SKILLS_CONTEXT_WINDOW` when
+    set; else `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when it is a positive token count,
+    plain or with `k` or `M` (`500k`, `1M`) and read as at least 100k, as the CLI
+    reads it - a runner that loads no user settings still passes it to its sessions;
+    else a number in the user settings (`settings.json` in `CLAUDE_CONFIG_DIR`, or in
+    `~/.claude`) under `modelSettings` for the model of the call it counted, then the
+    top-level `autoCompactWindow`, where a model's own `auto` takes that model's
+    default; else the default, 400k for the Fable models, Sonnet 5 and later, Haiku
+    5.5 and Opus 4.7 and later, and 200k for Opus 4.6 and Sonnet 4.6.
+    `CLAUDE_CODE_DISABLE_1M_CONTEXT` holds every source but the first to 200k. The
+    `--autocompact` flag and project, local or managed settings are not read. A model
+    id it does not read as one of those - an older model's, a gateway's alias, a
+    `[1m]` variant - gets no window line at all: a window guessed too small shows
+    itself once the session passes it, one guessed too large never does, so where
+    the window is unknown the meter says nothing of it; `DELIVERY_SKILLS_CONTEXT_WINDOW`
+    gives such a session its size. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the
+    window lines and the cost line below, for sessions with no person to receive a
+    hand-over; a compact window of `0` does not. It warns from 70% of the window,
+    which is a session with most of its own window still to run; once the session
+    passes that window - the one fact that disproves it - it reports that the window
+    is bigger than it assumes or a compaction is due and has not come, rather than
+    repeating an instruction built on a number just shown to be wrong. It reads
     only usage written since the last compaction, which keeps every earlier line,
-    and says nothing until the first turn after one. Below that 70%, past 300k
+    and says nothing until the first turn after one. Below that 70%, or with the
+    window unknown, past 300k
     tokens, it speaks once per compaction phase on the prompt after a turn that
     pushed, handed a push over as a `! git push` line or opened a pull request:
     every turn re-reads the whole context, so that durable point is where to write
     the next phase's brief and compact. At the prompt after the first turn
     that made a call it also reports what loaded before the first message, when the
     part this setup adds on top of Claude Code's own exceeds 20k tokens (a tenth of
-    the default window, kept as a fixed size because every turn re-reads it whatever
+    a 200k window, kept as a fixed size because every turn re-reads it whatever
     the window), naming the three largest parts: an instruction file by its path
     (the memory index by its name), the skill list (counted whole, the few skills Claude Code bundles among it,
     which its record does not tell apart), an MCP server (its tool schemas, its
