@@ -494,8 +494,14 @@ def an_unreadable_source(r):
     c.append_log(0, "a\n")
 
     def lock_log():
-        write(c.log, "b\n", "a")
-        os.chmod(c.log, 0)
+        # One rename makes the log both new and unreadable. Appending and then locking leaves a gap in
+        # which a poll reads the new line, and a poll after the lock finds nothing new to open: no read
+        # ever fails and the wait runs to its silence bound.
+        locked = c.log + ".locked"
+        fd = os.open(locked, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write("a\nb\n")
+        os.replace(locked, c.log)
 
     c.at(0.4, lock_log)
     run = c.run("--silence", "30", "--log", c.log)
