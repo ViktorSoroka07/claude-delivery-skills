@@ -3,7 +3,7 @@ name: implement-plan
 description: Use when a plan document already exists and the work should now be built — "implement this plan", "execute the plan", "go ahead with docs/plans/X.md" — or when continuing after plan-feature.
 argument-hint: "[plan path]"
 license: MIT
-compatibility: Delegates execution to the superpowers skill set (subagent-driven-development or executing-plans, verification-before-completion, finishing-a-development-branch) or a repo's own forks of them.
+compatibility: Delegates execution to the superpowers skill set (subagent-driven-development or executing-plans, verification-before-completion, finishing-a-development-branch) or a repo's own forks of them; with neither installed, it executes the plan itself.
 ---
 
 # Implement Plan
@@ -29,7 +29,7 @@ A plan that reads well can still rest on a false premise, and implementation wil
 
 ## Step 3 — Implement
 
-Call the Skill tool with the repo's `subagent-driven-development` (preferred where subagents are available) or `executing-plans`. Follow that skill's checkpoints exactly and stop where it says stop.
+Call the Skill tool with the repo's `subagent-driven-development` (preferred where subagents are available) or `executing-plans`. Follow that skill's checkpoints exactly and stop where it says stop. Where neither the repo nor the superpowers set has either skill, say so and execute the plan yourself: its tasks in order, each task's verification run as the plan states it and its output read before the next task starts, and each test the plan adds seen to fail before the code that makes it pass is written.
 
 Where what you build departs from a task's step — built in another shape than the step names — the body of the commit that departs names that step and why the shape you built still keeps the task's guarantees. Naming it in your report does not do this: once the plan is rewritten as the spec of what shipped and the report is gone, that body is the one place a reviewer learns the approved step was not built.
 
@@ -51,7 +51,7 @@ Five steps, in this order:
 
 1. **Rewrite the plan document as the spec of what shipped** — call the Skill tool with `writing-plan-docs` and follow its shipped-spec stage (strip checkboxes, re-tense to what landed, record what was and was not verified, no review history, no volatile counts). This happens **before** offering merge/PR options, not after.
 2. **State readiness from evidence.** "Ready to push" has one evidence: the repo's gates run from the repo root on the final committed tree with a clean status, including whatever the push itself will run, with the last line quoted. A run before the last edit or from a subdirectory, a hook that ran on an earlier commit, or a push the harness refused is not it, and the operator pushing into a failure is the symptom.
-3. **Call the Skill tool with the repo's `finishing-a-development-branch`.**
+3. **Call the Skill tool with the repo's `finishing-a-development-branch`.** Where neither the repo nor the superpowers set has it, put the integration choices to the user — merge locally, push and open a pull request, or keep the branch as it is — and take none until they choose.
 4. **Update the project memory** per `maintaining-project-memory` (it owns the write discipline — what memory holds, and the starter prompt a continuing session ends with). Refresh the `review-repo-nuances` entry (that exact name — it is the one `review-pr` and `implementation-gates` read) if this work changed gates, commands, or conventions, and record what a next session needs that the repo itself cannot tell it — what is parked, which decisions are provisional. In repos that do not commit plan documents, record in that same entry where this task's executed gates record lives — plan path, branch, the SHA the gates ran at — so a later review can audit the mutation table instead of re-running the sweep. Update existing memory files over creating duplicates.
 5. **Tell the user that review is a separate, billable decision:** `/review-pr` triages its axes, and a small diff may not warrant one at all.
 

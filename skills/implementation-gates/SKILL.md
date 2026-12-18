@@ -7,7 +7,7 @@ license: MIT
 
 # Implementation Gates
 
-**This skill does not run the repo's gates or police completion claims.** The repo's own `verification-before-completion` owns both — call the Skill tool with it rather than restating it here.
+**This skill does not run the repo's gates or police completion claims.** The repo's own `verification-before-completion` owns both — call the Skill tool with it rather than restating it here. Where neither the repo nor the superpowers set provides it, its core falls to this skill: run the repo's gate commands from the repo root, at the head, on a clean tree, and quote each one's last line before saying it passed; a run from before the last edit is not that evidence.
 
 What it adds is the step after: a suite that honestly, verifiably passes can still be too weak to catch the defect you just introduced. Both failures below shipped on a branch whose gates were green and truthfully reported.
 
@@ -18,7 +18,7 @@ Green is not the bar. **Would it have gone red** is the bar.
 
 ## Gate 1 — mutation sweep over what you just wrote
 
-The repo already mandates red-green: write the test, revert the fix, watch it fail. That covers **a regression test for a bug that existed**. It says nothing about new feature code, where there is no fix to revert — and that is where survivors live.
+Where the repo or the superpowers set has a test-driven-development skill, it mandates red-green: write the test, revert the fix, watch it fail. Where neither has one, that step falls to this gate, before the sweep: each regression test is run against the code without its fix and seen to fail there. Either way, red-green covers **a regression test for a bug that existed**. It says nothing about new feature code, where there is no fix to revert — and that is where survivors live.
 
 Ten to twelve mutations, targeted at the lines this change introduced. Not a whole-file sweep. A change adding no executable code under test — docs-only, config-only — runs none and records exactly that: not applicable, no executable target.
 

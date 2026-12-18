@@ -2,12 +2,12 @@
 name: delegating-to-subagents
 description: Use when handing work to subagents — writing dispatch briefs, partitioning parallel edits across agents, deciding whether a silent agent is stuck — and whenever anything a subagent produced is about to be used — an identifier wired into code, a diff committed, a finding acted on, a "done" accepted.
 license: MIT
-compatibility: Claude Code-native — assumes the Agent tool and subagent machinery. The decision to fan out belongs to the superpowers dispatch skills or a repo's own; this skill owns collision-safe partitioning and everything around and after the dispatch.
+compatibility: Claude Code-native — assumes the Agent tool and subagent machinery. The decision to fan out belongs to a repo's dispatch skills or the superpowers set's where one is installed; this skill owns collision-safe partitioning and everything around and after the dispatch.
 ---
 
 # Delegating to Subagents
 
-**This skill does not decide when to delegate** — the superpowers dispatch skills own that decision and the shape of a good brief; call the Skill tool with them rather than restating them here.
+**This skill does not decide when to delegate** — a repo's dispatch skills, or the superpowers set's, own that decision and the shape of a good brief where one is installed; call the Skill tool with them rather than restating them here. Where none is installed, the decision is the session's own, and everything below applies to the dispatch it makes.
 
 What it adds is what dispatch skills lack: collision-safe partitioning, and the discipline that a subagent's output is a **claim about work, not the work**. Every rule below is one where treating the output as fact shipped a defect or lost a session's worth of results — briefs that were followed into a bug, diffs committed with the agent's monologue in them, identifiers pasted from a report straight into runtime code, and reports that never arrived at all.
 
