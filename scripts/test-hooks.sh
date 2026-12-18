@@ -6991,6 +6991,9 @@ EOF
   (cd "$1" && git init -q -b main . && git config user.name Test && git config user.email test@example.com \
     && git add -A && git commit -qm init)
 }
+# The hook's wall-clock budget ends its git calls silently, and a row that is not about the budget then
+# reads an empty hand-off as a verdict. Only timed_stop and the budget-zero row run on the hook's own.
+SWEEP_ROW_BUDGET=120
 add_item() { # $1 = repository, then optionally a transcript and a prompt id
   "$PY" "$WORK/sweep_edit.py" "$1/skills/handoff/SKILL.md" \
     '3. **How to check the current state** - the command that shows it.\n' \
@@ -6999,14 +7002,14 @@ add_item() { # $1 = repository, then optionally a transcript and a prompt id
 }
 sweep_submit() { # $1 = cwd, $2 = session, $3 = prompt
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"%s","prompt_id":"%s","cwd":"%s"}' "$2" "$3" "$1" \
-    | TMPDIR="$SW" "$PY" "$SWEEP_HOOK"
+    | DELIVERY_SKILLS_SWEEP_BUDGET=$SWEEP_ROW_BUDGET TMPDIR="$SW" "$PY" "$SWEEP_HOOK"
 }
 stop_payload() { # $1 = cwd, $2 = session, $3 = prompt, $4 = stop_hook_active, $5 = transcript
   printf '{"hook_event_name":"Stop","session_id":"%s","prompt_id":"%s","cwd":"%s","stop_hook_active":%s,"transcript_path":"%s"}' \
     "$2" "$3" "$1" "${4:-false}" "${5:-}"
 }
 sweep_stop() { # stop_payload's arguments
-  stop_payload "$@" | TMPDIR="$SW" "$PY" "$SWEEP_HOOK"
+  stop_payload "$@" | DELIVERY_SKILLS_SWEEP_BUDGET=$SWEEP_ROW_BUDGET TMPDIR="$SW" "$PY" "$SWEEP_HOOK"
 }
 # A budget row passes only where the sweep finishes inside its wall-clock
 # budget, and a loaded machine spends that budget on the sweep waiting for a
