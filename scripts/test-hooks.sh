@@ -1342,6 +1342,11 @@ empty "context meter stays silent on a transcript with no usage" "$out"
 
 out=$(meter_payload "$WORK/quiet.jsonl" | DELIVERY_SKILLS_CONTEXT_WINDOW=50000 "$PY" "$METER_HOOK" 2>/dev/null)
 contains "context meter follows the window override" "$out" "82%"
+# The override is read as the compact variable is: a plain count, or with k or M.
+out=$(meter_payload "$WORK/loud.jsonl" | meter 200k 2>/dev/null)
+contains "context meter reads its own variable written in thousands" "$out" "76% of its context window (152k of 200k tokens)"
+out=$(meter_payload "$WORK/quiet.jsonl" | meter ' 50000 ' 2>/dev/null)
+contains "context meter reads its own variable padded with spaces" "$out" "82%"
 
 # Where the hook's own variable is unset, the window is the one the CLI
 # compacts at, which a runner sets for sessions that load no user settings.
@@ -1361,6 +1366,10 @@ for bad in 0 -5 abc 1m 200K 1.5M; do
   out=$(meter_payload "$WORK/fable-300.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=$bad 2>/dev/null)
   contains "context meter falls to the model's window on a compact window of $bad" "$out" "(300k of 400k tokens)"
 done
+for bad in -5 abc 1m 200K 1.5M; do
+  out=$(meter_payload "$WORK/fable-300.jsonl" | meter_bare DELIVERY_SKILLS_CONTEXT_WINDOW=$bad 2>/dev/null)
+  contains "context meter falls to the model's window on its own variable of $bad" "$out" "(300k of 400k tokens)"
+done
 usage_line 2000 373000 > "$WORK/compact-375.jsonl"
 out=$(meter_payload "$WORK/compact-375.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=500k 2>/dev/null)
 contains "context meter reads a compact window written in thousands" "$out" "75% of its context window (375k of 500k tokens)"
@@ -1369,6 +1378,8 @@ contains "context meter reads a compact window padded with spaces" "$out" "(375k
 usage_line 2000 748000 > "$WORK/compact-750.jsonl"
 out=$(meter_payload "$WORK/compact-750.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M 2>/dev/null)
 contains "context meter reads a compact window written in millions" "$out" "75% of its context window (750k of 1000k tokens)"
+out=$(meter_payload "$WORK/compact-750.jsonl" | meter 1M 2>/dev/null)
+contains "context meter reads its own variable written in millions" "$out" "75% of its context window (750k of 1000k tokens)"
 usage_line 2000 73000 > "$WORK/compact-75.jsonl"
 out=$(meter_payload "$WORK/compact-75.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=200 2>/dev/null)
 contains "context meter reads a compact window under 100k as the CLI does, at 100k" "$out" "75% of its context window (75k of 100k tokens)"

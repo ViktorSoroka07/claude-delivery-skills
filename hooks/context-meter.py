@@ -130,10 +130,9 @@ def family_window(model):
 
 
 def window(model):
-    try:
-        return int(os.environ["DELIVERY_SKILLS_CONTEXT_WINDOW"])
-    except Exception:
-        pass
+    match = SIZE.fullmatch(os.environ.get("DELIVERY_SKILLS_CONTEXT_WINDOW", "").strip())
+    if match:
+        return int(match.group(1)) * SIZE_UNIT[match.group(2)]
     size = compact_window() or settings_window(model) or family_window(model)
     if size and os.environ.get("CLAUDE_CODE_DISABLE_1M_CONTEXT", "").strip().lower() in TRUTHY:
         return min(size, NARROW_WINDOW)

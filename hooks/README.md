@@ -369,9 +369,9 @@ skill it backs and the switch that turns it off where one exists.
     model's call before the consult and the one after, and their sum reads about double.
     The transcript names the model but not the window, so the window is found the way
     Claude Code finds the size it compacts at: `DELIVERY_SKILLS_CONTEXT_WINDOW` when
-    it is a plain token count (`500k` there is not read and falls through to the
-    sources below); else `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when it is a positive token count,
-    plain or with `k` or `M` (`500k`, `1M`) and read as at least 100k, as the CLI
+    it is a token count, plain or with `k` or `M` (`500k`, `1M`; anything else falls
+    through to the sources below); else `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when it is a
+    positive token count written the same way and read as at least 100k, as the CLI
     reads it - a runner that loads no user settings still passes it to its sessions;
     else a number in the user settings (`settings.json` in `CLAUDE_CONFIG_DIR`, or in
     `~/.claude`) under `modelSettings` for the model of the call it counted, then the
