@@ -38,7 +38,8 @@ and a write refused by the environment's permissions are all let through. So is
 a path with a space that nothing bounds: unquoted with the space in its file
 name, before a lower-case word, after a word ending like a sentence or with no
 drive letter, or quoted with no anchor or slash opening it and no backslash in
-its first word.
+its first word. A folder whose name reads as a file's, `site.com Files`, is taken
+for the file, cutting the path there.
 Fails open on any error, and wherever the stop cannot be recorded: a stop not
 remembered repeats on every retry, which is a block.
 """

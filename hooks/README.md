@@ -202,8 +202,11 @@ skill it backs and the switch that turns it off where one exists.
     role defined on the command line or in managed settings, a definition it
     cannot read cleanly, a file the brief names with no writing verb before it, a
     path with a space whose start or end the brief does not show (unquoted, with
-    the space in the file name or before a lower-case word; quoted, with no drive,
-    folder mark or slash opening it and no backslash in its first word), a version
+    the space in the file name, before a lower-case word, after a word that ends
+    like a sentence, or with no drive letter opening the path; quoted, with no drive,
+    folder mark or slash opening it and no backslash in its first word; and a folder
+    whose name reads as a file's, `site.com Files` or `v1.2 Folder`, is taken for the
+    file itself, so the path is cut there), a version
     it cannot read and a write the environment's permissions refuse all pass. Backs
     `delegating-to-subagents`.
 
