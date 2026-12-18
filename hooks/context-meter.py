@@ -16,7 +16,8 @@ compacts at: the hook's own variable, else `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
 a number in the user settings for the counted call's model or for every model,
 else the size Claude Code compacts that model at by default;
 `CLAUDE_CODE_DISABLE_1M_CONTEXT` holds all but the hook's own variable to 200k.
-A model it does not know gets no window line: a window guessed too small shows
+With no variable or setting giving a size, a model it does not know gets no
+window line: a window guessed too small shows
 itself once the session passes it, one guessed too big never does. The
 resolution is checked: a session that has passed the size is not running
 inside it, whether the window is larger or the compaction has not come. Past

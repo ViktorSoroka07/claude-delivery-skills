@@ -366,7 +366,8 @@ skill it backs and the switch that turns it off where one exists.
     model's call before the consult and the one after, and their sum reads about double.
     The transcript names the model but not the window, so the window is found the way
     Claude Code finds the size it compacts at: `DELIVERY_SKILLS_CONTEXT_WINDOW` when
-    set; else `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when it is a positive token count,
+    it is a plain token count (`500k` there is not read and falls through to the
+    sources below); else `CLAUDE_CODE_AUTO_COMPACT_WINDOW` when it is a positive token count,
     plain or with `k` or `M` (`500k`, `1M`) and read as at least 100k, as the CLI
     reads it - a runner that loads no user settings still passes it to its sessions;
     else a number in the user settings (`settings.json` in `CLAUDE_CONFIG_DIR`, or in
@@ -375,16 +376,18 @@ skill it backs and the switch that turns it off where one exists.
     default; else the default, 400k for the Fable models, Sonnet 5 and later, Haiku
     5.5 and Opus 4.7 and later, and 200k for Opus 4.6 and Sonnet 4.6.
     `CLAUDE_CODE_DISABLE_1M_CONTEXT` holds every source but the first to 200k. The
-    `--autocompact` flag and project, local or managed settings are not read. A model
-    id it does not read as one of those - an older model's, a gateway's alias, a
-    `[1m]` variant - gets no window line at all: a window guessed too small shows
-    itself once the session passes it, one guessed too large never does, so where
-    the window is unknown the meter says nothing of it; `DELIVERY_SKILLS_CONTEXT_WINDOW`
-    gives such a session its size. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the
+    `--autocompact` flag and project, local or managed settings are not read. Where
+    no variable or setting above gives a size and the model id is not one of those -
+    an older model's, a gateway's alias, a `[1m]` variant - the session gets no
+    window line at all: a window guessed too small shows itself once the session
+    passes it, one guessed too large never does, so where the window is unknown the
+    meter says nothing of it; `DELIVERY_SKILLS_CONTEXT_WINDOW`, the compact variable or
+    a size in the user settings gives such a session its size. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the
     window lines and the cost line below, for sessions with no person to receive a
-    hand-over; a compact window of `0` does not. It warns from 70% of the window,
-    which is a session with most of its own window still to run; once the session
-    passes that window - the one fact that disproves it - it reports that the window
+    hand-over; a compact window of `0` does not. It warns from 70% of the window it
+    finds. Where that is smaller than the window the session really runs, the warning
+    comes early, so once the session passes the window
+    found - the one fact that shows it wrong - it reports that the window
     is bigger than it assumes or a compaction is due and has not come, rather than
     repeating an instruction built on a number just shown to be wrong. It reads
     only usage written since the last compaction, which keeps every earlier line,
