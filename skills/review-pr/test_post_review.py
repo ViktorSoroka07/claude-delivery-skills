@@ -25,6 +25,7 @@ FORGE = os.path.join(HERE, "fake_forge.py")
 ADO_HOST = "dev.azure.com"
 SENTINEL = "sentinel-token-not-a-secret"
 TOKEN_VAR = "AZURE_DEVOPS_EXT_PAT"
+TOOLS = ("gh", "curl")
 
 EXPECTED_VOCAB = [
     "MANIFEST-INVALID", "UNSUPPORTED-FORGE", "EMPTY", "NO-FRONTMATTER", "ALREADY-POSTED",
@@ -78,6 +79,7 @@ CREATED = []
 class Template:
     root = None
     clone = None
+    bin = None
     base = None
     head = None
     moved = None
@@ -116,6 +118,12 @@ def build_template():
     Template.moved = build_git(clone, "rev-parse", "HEAD")
     build_git(clone, "checkout", "-q", Template.head)
     Template.clone = clone
+    Template.bin = os.path.join(Template.root, "bin")
+    python = shlex.quote(sys.executable)
+    for tool in TOOLS:
+        write(os.path.join(Template.bin, tool),
+              "#!/bin/sh\nexec %s %s %s \"$@\"\n" % (python, shlex.quote(FORGE), tool))
+        os.chmod(os.path.join(Template.bin, tool), 0o755)
 
 
 # --- fixtures ----------------------------------------------------------------
@@ -141,11 +149,11 @@ class Fixture:
         shutil.copytree(Template.clone, self.clone, symlinks=True)
         for d in ("bin", "forge", "state", "tmp"):
             os.makedirs(os.path.join(self.root, d))
-        python = shlex.quote(sys.executable)
-        for tool in ("gh", "curl"):
-            write(os.path.join(self.root, "bin", tool),
-                  "#!/bin/sh\nexec %s %s %s \"$@\"\n" % (python, shlex.quote(FORGE), tool))
-            os.chmod(os.path.join(self.root, "bin", tool), 0o755)
+        # Linked, never written here: a fixture's thread that has a wrapper open for writing while another
+        # thread forks leaves the fork's child holding that descriptor until it execs, and the exec of the
+        # wrapper in that window fails with "Text file busy" (Linux; once seen in CI).
+        for tool in TOOLS:
+            os.link(os.path.join(Template.bin, tool), os.path.join(self.root, "bin", tool))
         write(os.path.join(self.root, "hostile.gitconfig"), HOSTILE_GIT_CONFIG)
         self.findings = os.path.join(self.root, "reviews", "r1.md")
         review = dict({"pr": "42", "reviewed_sha": Template.head}, **(review or {}))
