@@ -13,7 +13,8 @@ transcript's records alone, and the suite with invented rows; `Transcript` also
 takes a `table` of openers (rule c), which no tracked caller passes. `acts_of`
 reads each act behind the switch; the readers under it are the criterion alone
 and run whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
-its `plan_doc_write` act by, and the suite fails where the two differ. The pull request
+its `plan_doc_write` act by, and the suite fails where the two differ; the exemption of the config
+directory's `plans/` folder is the gate's alone, and the reach script still counts those writes. The pull request
 acts are defined here alone: `reach_acts` names them as the reach script does, which reads
 them from here, and the switch words `feedback`, `prbody` and `landing` stand for the
 reach acts they stop.
@@ -604,8 +605,32 @@ def check_paths(tool, given):
 PLAN_DOC = re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$|/(?:plans?|specs?)/(?:[^/]+/)*[^/]+\.md$", re.I)
 
 
+def real(path):
+    """A path with its separators unified, `~` expanded, dots and links resolved and its case
+    folded by the platform's own rule, so two spellings of one place compare equal."""
+    return os.path.normcase(os.path.realpath(os.path.expanduser(path.replace("\\", "/"))))
+
+
+DRIVE_PATH = re.compile(r"^[A-Za-z]:/")
+
+
+def in_config_plans(path):
+    """Whether a path lies under the Claude config directory's `plans/` folder, where the
+    harness keeps its plan-mode scratch file; the directory is $CLAUDE_CONFIG_DIR where that is
+    set and not empty, else ~/.claude. Only an absolute path counts: a relative one is read
+    against this process's directory, which a command may have left with `cd`."""
+    spelled = os.path.expanduser(path.replace("\\", "/"))
+    if not (os.path.isabs(spelled) or DRIVE_PATH.match(spelled)):
+        return False
+    try:
+        folder = real(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "plans"))
+        return real(path).startswith(folder + os.sep)
+    except (OSError, ValueError):
+        return False
+
+
 def is_plan_path(path):
-    return bool(PLAN_DOC.search(path.replace("\\", "/")))
+    return bool(PLAN_DOC.search(path.replace("\\", "/"))) and not in_config_plans(path)
 
 
 def resolved(command, stripped, word, start):

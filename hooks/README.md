@@ -160,7 +160,9 @@ skill it backs and the switch that turns it off where one exists.
     an item someone else opened, or a new issue in a repository that is neither the working
     one nor one under the poster's own login, stopped until `verifying-before-sending` is
     loaded, `plan` adds a write to a plan, spec, findings or analysis document, or to any
-    Markdown file under a `plan/`, `plans/`, `spec/` or `specs/` folder - a shell copy, move or dump (`cat`,
+    Markdown file under a `plan/`, `plans/`, `spec/` or `specs/` folder, except one under the Claude
+    config directory's own `plans/` folder (`$CLAUDE_CONFIG_DIR/plans/` where that is set, else
+    `~/.claude/plans/`), where the harness keeps its plan-mode file, which is skipped - a shell copy, move or dump (`cat`,
     `git show REV:PATH`) of one that already existed passes, unless a source shares its file
     name with a file the conversation, its subagents or the same command wrote, or is not a
     path the hook can read, such as a variable the command does not set, or the same command then edits the copy in

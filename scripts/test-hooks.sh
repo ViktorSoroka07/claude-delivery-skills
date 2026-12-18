@@ -4788,6 +4788,76 @@ elif mode == "plan-pattern":
     report(bool(found) and found.group(1) == pilot_acts.PLAN_DOC.pattern,
            "the gate's plan pattern is the reach script's, character for character", pilot_acts.PLAN_DOC.pattern)
     report(pilot_acts.PLAN_DOC.flags & re.I == re.I, "and matches without regard to case", pilot_acts.PLAN_DOC.flags)
+elif mode == "plan-config":
+    home = os.path.expanduser("~")
+    cfg = os.path.join(home, "alt-config")
+    win = "C:\\Users\\v\\.claude"
+    rows = [
+        # (verdict, label, config directory variable or None, path)
+        ("in", "a plan under docs/plans stops with no config variable", None, "docs/plans/x.md"),
+        ("in", "a spec under docs/specs stops with no config variable", None, "docs/specs/y.md"),
+        ("in", "a file named plan-v1.md elsewhere stops", None, "scratch/plan-v1.md"),
+        ("in", "a plan under docs/plans stops with a config variable set", cfg, "docs/plans/x.md"),
+        ("in", "the default plans folder stops where the variable names another", cfg, os.path.join(home, ".claude", "plans", "p.md")),
+        ("in", "a plans folder inside a project's own .claude stops", None, "/work/repo/.claude/plans/p.md"),
+        ("in", "a plans folder deeper in the config directory stops", None, os.path.join(home, ".claude", "skills", "s", "plans", "p.md")),
+        ("in", "a sibling folder that merely starts with plans stops", None, os.path.join(home, ".claude", "plans-old", "plan-p.md")),
+        ("in", "a path that climbs out of the plans folder stops", None, os.path.join(home, ".claude", "plans", "..", "x-plan.md")),
+        ("in", "a path that climbs into docs/plans from the folder stops", None, os.path.join(home, ".claude", "plans", "..", "..", "repo", "docs", "plans", "a.md")),
+        ("in", "a Windows path to a repository's docs/plans stops", None, "C:\\work\\widgets\\docs\\plans\\x.md"),
+        ("in", "a Windows config variable does not exempt a repository's plans", win, "C:\\work\\docs\\plans\\x.md"),
+        ("none", "the harness plan file passes with no config variable", None, os.path.join(home, ".claude", "plans", "learned-harness-kept-1.md")),
+        ("none", "a nested file in the harness plans folder passes", None, os.path.join(home, ".claude", "plans", "sub", "x-plan.md")),
+        ("none", "the harness plan file passes under the variable's folder", cfg, os.path.join(cfg, "plans", "learned-harness-kept-1.md")),
+        ("none", "a tilde path to the harness plan file passes", None, "~/.claude/plans/learned-harness-kept-1.md"),
+        ("none", "a Windows path to the plans folder passes under a Windows variable", win, "C:\\Users\\v\\.claude\\plans\\a-plan.md"),
+        ("none", "a network path under a network variable passes", "\\\\srv\\share\\.claude", "\\\\srv\\share\\.claude\\plans\\a-plan.md"),
+        ("none", "forward slashes into a Windows variable's folder pass", win, "C:/Users/v/.claude/plans/a-plan.md"),
+        ("none", "a path that climbs and returns into the plans folder passes", None, os.path.join(home, ".claude", "plans", "..", "plans", "x.md")),
+        ("in", "a plans folder whose path holds the default one's as its tail stops", None, "/elsewhere" + os.path.realpath(home) + "/.claude/plans/p.md"),
+        ("in", "a path holding a null byte stops, being unreadable", None, os.path.join(home, ".claude", "plans", "a\0b-plan.md")),
+    ]
+    import tempfile
+    scratch = tempfile.mkdtemp()
+    try:
+        os.makedirs(os.path.join(scratch, "real", "plans"))
+        os.symlink(os.path.join(scratch, "real"), os.path.join(scratch, "link"))
+        rows += [
+            ("none", "a variable naming a link passes a path through its target", os.path.join(scratch, "link"), os.path.join(scratch, "real", "plans", "x-plan.md")),
+            ("none", "a variable naming a folder passes a path through a link to it", os.path.join(scratch, "real"), os.path.join(scratch, "link", "plans", "x-plan.md")),
+        ]
+    except OSError:
+        pass
+    for want, label, var, path in rows:
+        if var is None:
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        else:
+            os.environ["CLAUDE_CONFIG_DIR"] = var
+        try:
+            got = "in" if pilot_acts.plan_paths("Write", {"file_path": path}, []) else "none"
+        except Exception as e:
+            got = "raised " + type(e).__name__
+        report(got == want, label, got)
+    os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    here = os.getcwd()
+    os.makedirs(os.path.join(home, ".claude", "plans"), exist_ok=True)
+    os.chdir(os.path.join(home, ".claude"))
+    try:
+        got = "in" if pilot_acts.plan_paths("Write", {"file_path": "plans/q3-plan.md"}, []) else "none"
+        report(got == "in", "a relative path stops from a working directory that is the config directory", got)
+        got = "in" if pilot_acts.plan_paths("Bash", {"command": "cd /work/repo && echo x > plans/q3-plan.md"}, []) else "none"
+        report(got == "in", "a relative shell target stops though the process sits in the config directory", got)
+    finally:
+        os.chdir(here)
+    harness = os.path.join(home, ".claude", "plans", "learned-harness-kept-1.md")
+    got = "in" if pilot_acts.plan_paths("Bash", {"command": "echo x > " + harness}, []) else "none"
+    report(got == "none", "a shell redirect onto the harness plan file passes", got)
+    got = "in" if pilot_acts.plan_paths("Edit", {"file_path": harness}, []) else "none"
+    report(got == "none", "an edit of the harness plan file passes", got)
+    os.environ["CLAUDE_CONFIG_DIR"] = ""
+    got = "in" if pilot_acts.plan_paths("Write", {"file_path": harness}, []) else "none"
+    report(got == "none", "an empty config variable reads as unset", got)
+    os.environ.pop("CLAUDE_CONFIG_DIR", None)
 elif mode in ("feedback", "prbody", "landing"):
     for want, label, tool, value in table_rows():
         got = "in" if pilot_acts.shell_words(tool, {"command": value.replace("\\n", "\n")}, {mode}) else "none"
@@ -5505,6 +5575,7 @@ pilot_rows comment-noaccounts "$PA/noaccounts-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
 pilot_rows plan "$PA/plan-rows.txt"
 pilot_rows plan-pattern /dev/null
+pilot_rows plan-config /dev/null
 pilot_rows feedback "$PA/feedback-rows.txt"
 pilot_rows prbody "$PA/prbody-rows.txt"
 pilot_rows landing "$PA/landing-rows.txt"
