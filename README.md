@@ -50,14 +50,15 @@ Works best alongside:
   prose published under a person's name.
 
 Works on macOS, Linux, and Windows. The hooks are Python 3 scripts, started as
-`python3`, or as `python` or `py` where that name runs no Python 3 — a fresh
+`python3`, or, where `python3` does not run, as whichever of `python` and `py` runs
+a Python 3 — a fresh
 Windows machine ships `python3` as a placeholder for the Store, and the installer
 from python.org provides the other two. One of the three has to run on the PATH
 the hooks get — on Windows, under the Git Bash that Git for Windows bundles, which
 carries no Python of its own. A machine with no Python 3 under any of them gets an
 error from every hook instead of its work, while the skills and agents still load.
 The guard scripts are POSIX sh, which Git Bash already provides, though most of
-them start Python as well. CI exercises all three.
+them start Python as well. CI runs on all three systems.
 
 ## The map
 
