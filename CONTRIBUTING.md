@@ -352,10 +352,12 @@ README section in the same commit.
 
 The exception is text the README does not write. The trigger index and the
 component inventory sit inside marker regions that `sh scripts/generate-inventory.sh`
-fills from the skill files, so they carry the owner's own sentences rather than a
-paraphrase of them, and CI fails when they are stale. Hand-editing inside a marker
-region is the drift the generator exists to prevent: change the skill's
-`description:` and regenerate.
+fills from the skill files; the table of hooks at the top of `hooks/README.md` sits
+in one it fills from `hooks/hooks.json`, the file's `### ` headings and each hook's
+docstring. So they carry
+the owner's own sentences rather than a paraphrase of them, and CI fails when they
+are stale. Hand-editing inside a marker region is the drift the generator exists to
+prevent: change the skill's `description:` or the hook's docstring and regenerate.
 
 ## Testing a wording change
 
@@ -1330,14 +1332,15 @@ thing it asked for in five of five reps.
 
 **The retirement test is the landing test run backwards.** The rule's text is
 whatever its landing commit added — to the skill that owns it, and to any copy
-in the brief's core line, an agent contract or the README paraphrase — and the
+in the brief's core line, an agent contract or the README paraphrase, or, for a
+hook, its entry in `hooks/README.md` — and the
 arm without the rule is the current tree with exactly that removed, in a
 worktree the hand run's `--plugin-dir` then points at. Where the landing commit
 carried two rules, which happens here, only the hunks of the one under test
 come out.
 
     git show <landing-commit> -- skills agents hooks/session-brief.md README.md \
-      | git apply -R --check
+      hooks/README.md | git apply -R --check
 
 **Expect that to refuse, and read the refusal as information.** Reversing a
 landing patch works only while nothing has rewritten the lines around it, and
