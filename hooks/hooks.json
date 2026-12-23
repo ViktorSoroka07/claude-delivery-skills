@@ -126,6 +126,16 @@
         ]
       },
       {
+        "matcher": "^mcp__.+__cmux_exec$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PLUGIN_ROOT}/hooks/start-without-model.py\"; l=\"${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh\"; [ -f \"$f\" ] && [ -f \"$l\" ] || exit 0; . \"$l\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Agent|Task",
         "hooks": [
           {

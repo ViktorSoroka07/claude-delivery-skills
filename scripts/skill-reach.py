@@ -59,6 +59,12 @@ conversation can be older than the rest of the store, so no warning does not mea
 whole. Keep a lever's "before" table at the time the lever lands. A conversation resumed or
 forked from another repeats its copied records, so its first acts are counted in both files.
 
+session_start was once `cmux new-workspace` and the desktop app's tool alone. It now counts every
+start session_starts.py reads, whatever date the transcript has, so a figure noted before the
+change is lower than the same window read today: read both sides of a comparison with one version,
+and with the same launchers named, since a start through a launcher the variable does not name is
+not seen.
+
 A neighbour is another skill whose own description claims the same act. OWNERS names them by
 hand, per row. --local TABLE.json adds what a public script cannot name, as a list of rows
 {"skill": ..., "acts": [...], "neighbours": [...], "lever": ...}: a row whose skill and acts
@@ -81,6 +87,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.join(HERE, os.pardir, "hooks")
 sys.path.insert(0, HOOKS)
 import pilot_acts  # noqa: E402
+import script_text  # noqa: E402
+import session_starts  # noqa: E402
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
 
 
@@ -99,6 +107,7 @@ PLUGIN = "delivery-skills"
 BRIEF = "delivery-skills is installed"
 DISPATCH = ("Agent", "Task")
 START_SESSION = "mcp__ccd_session__start_session"
+LAUNCHERS = frozenset(os.environ.get("DELIVERY_SKILLS_SESSION_LAUNCHERS", "").split())
 
 ACTS = {
     "conversation": "every conversation",
@@ -122,7 +131,9 @@ ACTS = {
                      "a count, a jq filter that yields no body, or a thread query naming no body is no read",
     "feedback_asked": "a typed request to work through review feedback",
     "review_asked": "a typed request to review a pull request or branch",
-    "session_start": "cmux new-workspace, or the desktop app's start-session tool",
+    "session_start": "a start session_starts.py reads, from a shell or through cmux's script tool, a launcher that "
+                     "DELIVERY_SKILLS_SESSION_LAUNCHERS names among them; any cmux new-workspace; or the desktop app's "
+                     "start-session tool",
     "dispatch": "a subagent dispatch (the Agent or Task tool)",
     "dispatch4": "a conversation's fourth subagent dispatch, or a workflow run",
     "memory_write": "a Write or Edit under a project's memory folder",
@@ -426,7 +437,11 @@ def tool_acts(name, given, held=None):
     if name == START_SESSION:
         return ("session_start",)
     if name == "Bash":
-        return shell_acts(str(given.get("command") or ""))
+        command = str(given.get("command") or "")
+        return shell_acts(command) | ({"session_start"} if session_starts.in_command(command, LAUNCHERS) else set())
+    if session_starts.SCRIPT_TOOL.fullmatch(str(name)):
+        script = script_text.read(str(given.get("script") or ""))
+        return ("session_start",) if session_starts.in_script(script, LAUNCHERS) else ()
     if name in ("Write", "Edit"):
         return file_acts(given, held)
     return ()

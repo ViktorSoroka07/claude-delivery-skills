@@ -19,7 +19,7 @@ skill it backs and the switch that turns it off where one exists.
 | [`skill-gate.py`](#skill-gate-skill-gatepy) | PreToolUse (`Bash\|Write\|Edit\|Agent\|Task`) | Stop an act once until the skill that owns it is loaded. |
 | [`unwritable-report.py`](#unwritable-report-unwritable-reportpy) | PreToolUse (`Agent\|Task`) | Stop a dispatch once when its brief tells the agent to write a file the agent will not be able to write. |
 | [`report-not-written.py`](#report-not-written-report-not-writtenpy) | SubagentStop | Send an agent back, once, when its brief told it to write its report to a file and it is about to return without having tried. |
-| [`start-without-model.py`](#start-without-model-start-without-modelpy) | PreToolUse (`Bash\|mcp__ccd_session__start_session`) | Refuse a call that starts another Claude Code session without naming its model. |
+| [`start-without-model.py`](#start-without-model-start-without-modelpy) | PreToolUse (`Bash\|mcp__ccd_session__start_session`), PreToolUse (`^mcp__.+__cmux_exec$`) | Refuse a call that starts another Claude Code session without naming its model. |
 | [`read-tree-unentered.py`](#read-tree-unentered-read-tree-unenteredpy) | PreToolUse (`Agent\|Task`) | Stop a review's dispatch while the session stands outside the worktree the review reads. |
 | [`findings-folder.py`](#findings-folder-findings-folderpy) | PreToolUse (`Write\|Bash`) | Stop a new findings file once when it is headed for a later folder of review-pr's chain while an earlier one is set. |
 | [`wait-pattern.py`](#wait-pattern-wait-patternpy) | PreToolUse (`Bash\|Monitor`) | Keep a wait on a process from matching itself, and from never ending. |
@@ -241,8 +241,14 @@ skill it backs and the switch that turns it off where one exists.
 
   - **Start without model** — refuses a call that starts another Claude Code session
     without naming its model: the desktop app's session-start tool with its `model`
-    field empty, or a terminal multiplexer's `cmux send`, `send-panel` or `--command`
-    text that runs `claude` with neither `--model` nor `ANTHROPIC_MODEL`. A session
+    field empty, or a start through a terminal multiplexer that names none: a `cmux
+    send`, `send-panel` or `--command` text that runs `claude` with neither `--model`
+    nor `ANTHROPIC_MODEL`, a `cmux agent new`, `agent start` or `agents chat new`, or
+    the same acts in a script its MCP tool runs (`agents_chat_new`, a start typed with
+    `terminal_input_write`, a new workspace whose `shell` or `argv` is one). The MCP
+    tool is matched as `cmux_exec` under any server name, since that name is the
+    user's own configuration. `session_starts.py` holds the one definition of a start,
+    which the delegate-unwatched hook and `scripts/skill-reach.py` share. A session
     started that way runs on its starter's model, and a coordinator runs on the
     dearest one, so a build meant for a smaller model runs on the largest and only
     the bill says so. The refusal asks for the model the requester named, or one
@@ -250,9 +256,11 @@ skill it backs and the switch that turns it off where one exists.
     names no model id, since the hook cannot know the session's tier. It passes the
     start tool's shapes its schema gives no model (a proposal's start, an offer
     card, a fork, a cloud session), help, headless and subcommand runs, a start
-    whose words a shell variable holds, and a launcher of the user's own; a
-    subagent's model comes from its agent definition and is left to
-    `delegating-to-subagents`. It refuses rather than warns because a warning
+    whose words a variable may expand to flags, one that names an agent or a settings
+    file of its own, a call that sets `ANTHROPIC_MODEL`, prose typed to a session,
+    a script it cannot read, another harness, a preset or a session whose settings are
+    copied, and a launcher of the user's own; a subagent's model comes from its
+    agent definition and is left to `delegating-to-subagents`. It refuses rather than warns because a warning
     arrives after the session has started. Backs `coordinating-sessions`.
 
 ### Read tree unentered: `read-tree-unentered.py`
@@ -625,24 +633,35 @@ skill it backs and the switch that turns it off where one exists.
     another, names once each child it is stopping with no wait armed on: a
     session started in a terminal pane reports to nobody, so its finish, or its
     question for the requester, is found only when the requester asks why
-    nothing is tracking it. A start is a `claude` typed into a terminal
-    multiplexer, read by the start-without-model hook's own detector, a command
+    nothing is tracking it. A start is what the start-without-model hook reads as
+    one, from a shell or in a script the multiplexer's MCP tool runs, a command
     there whose first word `DELIVERY_SKILLS_SESSION_LAUNCHERS` names (a
     space-separated list of launchers of your own that start a session, which
     no hook can resolve, each by its bare name, since a path typed before it is
     dropped and a path in the list matches nothing), or the
     desktop app's start tool with a proposal id or the user's ask; a start whose
-    result says its turn end comes back as a note is watched already. A child
-    leaves when a later call closes its workspace, sends it `/exit`, or
-    archives, stops or deletes its session. Any background command, Monitor,
-    wake-up or schedule still running counts as a wait, since the hook cannot
-    tell a loop that reads the child from a build. The line asks for one
+    result says its turn end comes back as a note is watched already. Work a
+    script sends to a session this one did not start counts as a child too, as
+    when a coordinator takes over another's workers, unless a prompt it was given
+    names that session: a message sent from a shell is how a worker reports, and
+    never counts. A child leaves when a later call closes its workspace, tab or
+    terminal, sends it `/exit` or `/quit`, or archives, stops or deletes its session. Any
+    background command, Monitor, wake-up or schedule still running counts as a
+    wait, the multiplexer's own background command and watch among them, since
+    the hook cannot tell a loop that reads the child from a build; a wait inside
+    a script ends with the call and counts for nothing. A loop over values the
+    script works out is read as one child, and a start or a close made through a
+    helper function's parameters is not seen. The line asks for one
     background command that ends on each event the session would act on and on
     a quiet bound, or for the child to be closed, and lets a session handing
     its work to a successor say so in one line. Replayed over 575 kept
     coordinator transcripts it speaks 14 times, each on a session that had
     started another and left it unread: 6 with a child still running or its
-    report unread, 8 at a hand-off to a successor. `coordinating-sessions` holds
+    report unread, 8 at a hand-off to a successor. Replayed again once it read
+    the multiplexer's MCP tool, over 197 transcripts of the days that tool was in
+    use, it speaks 38 times: 13 with a worker running, 1 on work handed to
+    sessions that already ran, 21 at a hand-off to a successor, 2 on a session
+    opened for the requester's own use and 1 on a one-prompt trial. `coordinating-sessions` holds
     the step the line asks for, under "A child's silence is not news".
 
 ### Uncommitted changes: `uncommitted-changes.py`

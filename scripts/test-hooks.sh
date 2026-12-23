@@ -42,7 +42,8 @@ export HOME USERPROFILE TMPDIR CLAUDE_PLUGIN_DATA XDG_STATE_HOME XDG_DATA_HOME X
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT \
   CLAUDE_CODE_REMOTE_MEMORY_DIR CLAUDE_COWORK_MEMORY_PATH_OVERRIDE DELIVERY_SKILLS_REVIEW_DIR \
   DELIVERY_SKILLS_CONTEXT_WINDOW CLAUDE_CODE_AUTO_COMPACT_WINDOW CLAUDE_CODE_DISABLE_1M_CONTEXT DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_COLD_RETURN_TOKENS \
-  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS DELIVERY_SKILLS_WAIT_PATTERN
+  DELIVERY_SKILLS_SWEEP_BUDGET DELIVERY_SKILLS_TREE_BUDGET DELIVERY_SKILLS_LONG_WAIT DELIVERY_SKILLS_PILOT_ACTS DELIVERY_SKILLS_WAIT_PATTERN \
+  DELIVERY_SKILLS_SESSION_LAUNCHERS
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
@@ -1120,13 +1121,410 @@ out=$(start_tool '{"initiation":"own_initiative","title":"t","prompt":"p","backg
 contains "start-model hook refuses a proposal with an empty model" "$out" '"permissionDecision": "deny"'
 out=$(start_tool '{"proposal_id":7,"initiation":"user_asked","context":"fresh","title":"t","prompt":"p","background":"b"}')
 contains "start-model hook refuses a proposal id that is not text" "$out" '"permissionDecision": "deny"'
-for tool in Bash mcp__ccd_session__start_session; do
+# The multiplexer's own agent commands, and its MCP tool, whose whole input is
+# one script. Passing rows first, as above.
+start_script() { # $1 = script, $2 = tool name
+  "$PY" -c 'import json,sys;print(json.dumps({"session_id":"m","tool_name":sys.argv[2],"tool_input":{"script":sys.argv[1]}}))' "$1" "${2:-mcp__cmux__cmux_exec}" \
+    | "$PY" "$MODEL_HOOK"
+}
+passes() { empty "start-model hook passes $1" "$(start_script "$2" "${3:-}")"; }
+refuses() { contains "start-model hook refuses $1" "$(start_script "$2" "${3:-}")" '"permissionDecision": "deny"'; }
+passes "a script's chat that names its model" 'await cmux.agents_chat_new({harness: "claude", model: "opus", name: "w", prompt: "p"});'
+passes "a script's chat whose model a variable holds" 'const m = pick(); await cmux.agents_chat_new({harness: "claude", model: m, prompt: "p"});'
+passes "a script's chat whose model is a shorthand" 'const model = pick(); await cmux.agents_chat_new({model, prompt: "p"});'
+passes "a script's chat whose arguments are spread in" 'await cmux.agents_chat_new({...base, prompt: "p"});'
+passes "a script's chat whose arguments are a variable" 'const o = {prompt: "p"}; o.model = "opus"; await cmux.agents_chat_new(o);'
+passes "a script's chat on another harness" 'await cmux.agents_chat_new({harness: "codex", prompt: "p"});'
+passes "a script's chat whose harness a variable holds" 'await cmux.agents_chat_new({harness: h, prompt: "p"});'
+passes "a script's typed start naming its model" 'await cmux.terminal_input_write({terminal: t, text: "cd /w && claude --model sonnet '\''go'\''\n"});'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+passes "a script's typed start whose model a variable holds" 'await cmux.terminal_input_write({terminal: t, text: `claude --model ${m} -n child\n`});'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+passes "a script's typed start whose words a call builds" 'await cmux.terminal_input_write({terminal: t, text: `claude ${JSON.stringify(prompt)}\n`});'
+passes "a script's start through a launcher of the user's own" 'await cmux.terminal_input_write({terminal: t, text: "launch-claude sonnet high -- \"go\"\n"});'
+passes "a script that types a server's command" 'const w = await cmux.workspace_create({name: "server", shell: "sh /w/launch-server.sh"});'
+passes "a script that only reads screens" 'return (await cmux.terminal_screen_read({terminal: "term_1"})).text;'
+passes "a start named inside a script's string" 'await cmux.agents_chat_send({target: "c", text: "run cmux.agents_chat_new({prompt: 1}) yourself"});'
+passes "a start named in a script's comment" '// await cmux.agents_chat_new({prompt: "p"});
+return 1;'
+passes "prose sent to a session with a start on a line of its own" 'await cmux.terminal_input_write({terminal: t, text: "Read the brief, then start your child like this:\nclaude -n child\n"});'
+passes "a script it cannot read" 'await cmux.agents_chat_new({prompt: "p'
+passes "a script's regular expression that holds a quote" 'const q = p.replace(/'\''/g, "x"); await cmux.agents_chat_new({model: "opus", prompt: q});'
+passes "another tool of the multiplexer's server" 'await cmux.agents_chat_new({prompt: "p"});' mcp__cmux__cmux_docs
+passes "prose opening with a small letter, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "read the brief, then start your child like this:\nclaude -n child\n"});'
+passes "prose opening with a sender in brackets, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "[coordinator] Read the brief and go on\nclaude -n child\n"});'
+passes "prose opening with a list's number, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "1. Read the brief\nclaude -n child\n"});'
+passes "prose opening with a heading, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "## The task at hand\nclaude -n child\n"});'
+passes "prose opening with bold words, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "**Task.** Read the brief\nclaude -n child\n"});'
+passes "prose opening with two verbs and a slash, with a start on a later line" 'await cmux.terminal_input_write({terminal: t, text: "Read/skim the brief, then go on\nclaude -n child\n"});'
+passes "a typed start whose prompt runs over lines and names the program" 'await cmux.terminal_input_write({terminal: t, text: "claude --model opus \"Do a.\nclaude --resume is not to be used\nDo c.\"\n"});'
+passes "a typed start behind an exported model" 'await cmux.terminal_input_write({terminal: t, text: "export ANTHROPIC_MODEL=opus\n"}); await cmux.terminal_input_write({terminal: t, text: "claude -n child\n"});'
+passes "a typed start whose agent's definition may name the model" 'await cmux.terminal_input_write({terminal: t, text: "claude --agent reviewer -n child\n"});'
+passes "a typed start whose settings may name the model" 'await cmux.terminal_input_write({terminal: t, text: "claude --settings=/w/child.json -n child\n"});'
+passes "a start typed into a file by a heredoc" 'await cmux.terminal_input_write({terminal: t, text: "cat > run.sh <<'\''E'\''\nclaude -n child\nE\n"});'
+passes "a typed start whose model stands past a redirect" 'await cmux.terminal_input_write({terminal: t, text: "claude -n child 2>&1 --model opus\n"});'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+passes "a parameter that shares a constant's name" 'const cmd = "claude"; const run = (t, cmd) => cmux.terminal_input_write({terminal: t, text: cmd + "\n"}); await run(a, `${cmd} --model opus`);'
+passes "a bare parameter that shares a constant's name" 'const cmd = "claude"; tasks.forEach(cmd => cmux.terminal_input_write({terminal: t, text: cmd}));'
+passes "a function's parameter that shares a constant's name" 'const model = ""; async function go(model) { await cmux.agents_chat_new({model, prompt: "p"}); }'
+passes "a loop's variable that shares a constant's name" 'const cmd = "claude"; for (const cmd in all) await cmux.terminal_input_write({terminal: t, text: cmd});'
+passes "a model a destructuring sets" 'let model = ""; ({model} = settings); await cmux.agents_chat_new({model, prompt: "p"});'
+passes "arguments added to after they are written out" 'const argv = ["claude", "-n", "x"]; if (m) argv.push("--model", m); await cmux.workspace_create({name: "w", argv});'
+refuses "a chat whose arguments a constant holds unchanged" 'const args = {harness: "claude", prompt: "p"}; await cmux.agents_chat_new(args);'
+refuses "a chat whose model is undefined" 'await cmux.agents_chat_new({model: undefined, prompt: "p"});'
+refuses "a new workspace whose arguments a constant holds unchanged" 'const argv = ["claude", "-n", "x"]; await cmux.workspace_create({name: "w", argv});'
+refuses "a typed start whose prompt holds a semicolon" 'await cmux.terminal_input_write({terminal: t, text: "claude -n child \"Read the brief; then report\"\n"});'
+refuses "a typed start whose prompt runs over lines" 'await cmux.terminal_input_write({terminal: t, text: "claude -n child \"Read the brief.\nThen report.\"\n"});'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+refuses "a typed start whose quoted prompt a variable holds" 'await cmux.terminal_input_write({terminal: t, text: `claude -n child "${prompt}"\n`});'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+refuses "a typed start whose name a variable holds" 'await cmux.terminal_input_write({terminal: t, text: `claude -n ${name} "go on"\n`});'
+refuses "a typed start run through env" 'await cmux.terminal_input_write({terminal: t, text: "env -u CLAUDECODE claude -n child\n"});'
+passes "a model a loop sets with no declaration of its own" 'let model = null; for (model of ["opus", "sonnet"]) await cmux.agents_chat_new({model, prompt: "p"});'
+passes "a method's parameter that shares a constant's name" 'const model = null; const o = {start(model) { return cmux.agents_chat_new({model, prompt: "p"}); }}; await o.start("opus");'
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+passes "arguments a template's code changes" 'const args = {prompt: "p"}; console.log(`${JSON.stringify(Object.assign(args, {model: "opus"}))}`); await cmux.agents_chat_new(args);'
+refuses "a typed start below a comment line" 'await cmux.terminal_input_write({terminal: t, text: "# worker a, the first\nclaude -n a \"Read b.md\"\n"});'
+refuses "a typed start below a command with a comment" 'await cmux.terminal_input_write({terminal: t, text: "cd /w # the tree, then start\nclaude -n a\n"});'
+refuses "a typed start below an echo that ends like a sentence" 'await cmux.terminal_input_write({terminal: t, text: "echo Starting worker a:\nclaude -n a\n"});'
+refuses "a typed start whose constant is a key elsewhere" 'const cmd = "claude -n a"; const sent = {}; sent[cmd] = true; await cmux.terminal_input_write({terminal: t, text: cmd});'
+refuses "a new workspace whose arguments' length is compared" 'const argv = ["claude", "-n", "x"]; if (argv.length == 3) await cmux.workspace_create({name: "w", argv});'
+refuses "a script's chat that names no model" 'const r = await cmux.agents_chat_new({harness: "claude", name: "w", prompt: "p"}); return r;'
+refuses "a script's chat that names an empty model" 'await cmux.agents_chat_new({model: "", prompt: "p"});'
+refuses "a script's chat behind a regular expression that holds a quote" 'const q = p.replace(/'\''/g, "x"); await cmux.agents_chat_new({prompt: q});'
+refuses "a script's chat under another server's name" 'await cmux.agents_chat_new({prompt: "p"});' mcp__my-mux__cmux_exec
+refuses "a script's typed start" 'await cmux.terminal_input_write({terminal: t, text: "cd /w && claude -n child\n"});'
+refuses "a script's typed start held in a constant" 'const cmd = "claude " + "-n child\n"; await cmux.terminal_input_write({terminal: t, text: cmd});'
+refuses "a new workspace whose shell is a start" 'await cmux.workspace_create({name: "w", shell: "claude -n child"});'
+refuses "a new workspace whose arguments are a start" 'await cmux.workspace_create({name: "w", argv: ["claude", "-n", "child"]});'
+contains "start-model hook names the script call's field" "$(start_script 'await cmux.agents_chat_new({prompt: "p"});')" "\`model\` field"
+contains "start-model hook names the typed start's flag" "$(start_script 'await cmux.terminal_input_write({text: "claude"});')" "--model <id>"
+out=$(printf '{"session_id":"m","tool_name":"mcp__cmux__cmux_exec","tool_input":{"script":7}}' | "$PY" "$MODEL_HOOK")
+empty "start-model hook passes a script that is not text" "$out"
+# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
+for cmd in \
+  'cmux agents chat new --model opus --name w -- "p"' \
+  'cmux agents chat new --harness codex --name w -- "p"' \
+  'cmux agents chat new $FLAGS --name w -- "p"' \
+  'cmux agents chat new --help' \
+  'cmux agents chat send 0a1b2c3d -- "start one with cmux agents chat new --name w"' \
+  'cmux agent new w -m claude/opus --cwd /w -- "p"' \
+  'cmux agent new w -m codex -- "p"' \
+  'cmux agent new w --preset reviewer -- "p"' \
+  'cmux agent new w -p reviewer -- "p"' \
+  'cmux agent new --name w --harness-from 0a1b2c3d -- "p"' \
+  'cmux agent new --ephemeral -q "p"' \
+  'cmux agent new --help 2>&1 | head' \
+  'cmux agent start w --cmd launch-claude' \
+  'cmux agent start w --cmd claude -- --model opus' \
+  'cmux agent ls --json' \
+  '# start the worker with cmux agents chat new --name w
+cat brief.md' \
+  'ls # then cmux agent new w' \
+  'echo cmux agent new w' \
+  'cmux agents chat send claude "how is it going?"' \
+  'cmux send --workspace w "read the brief, then start your child like this:
+claude -n child
+and report."' \
+  'cmux send --workspace w "claude --model opus '\''Do a.
+claude --resume is not to be used'\''"' \
+  'cmux send --workspace w "export ANTHROPIC_MODEL=opus && claude -n child"' \
+  'cmux send --workspace w "claude -n child $ARGS"' \
+  'cmux agents chat new --name w 2>&1 --model opus -- "p"' \
+  'start() { cmux agent new "$1" "${@:2}"; }; start w --model opus -- p' \
+  'cmux agent new w "${MODEL:+--model=$MODEL}" -- p' \
+  'cmux agent new w "$MODEL_FLAG" -- p' \
+  'cmux agent new w "$(model_flag)" -- p'; do
+  empty "start-model hook passes: $cmd" "$(start_bash "$cmd")"
+done
+# shellcheck disable=SC2016  # the commands under test carry literal substitutions for the hook to read, never for this shell to expand
+for cmd in \
+  'cmux agents chat new --name w -- "p"' \
+  'cmux agents chat new --harness claude --name w -- "use --model opus for children"' \
+  'P=$(cat brief.md); cmux agents chat new --name w -- "$P"' \
+  'ID=$(cmux agents chat new --name w -- p)' \
+  'timeout 90 cmux agent new w --cwd /w -- "p"' \
+  'cmux agent new w -m claude -- "p"' \
+  'cmux agent new w --model= -- "p"' \
+  'cmux agent start w --cmd claude -- -n w' \
+  'cmux agent new w \
+  --cwd /w \
+  -- "p"' \
+  'cmux send --workspace w \
+  "claude -n child"' \
+  'echo $(cmux agent new w -- p)' \
+  'cmux agent new "$NAME" -- "p"' \
+  'cmux send --workspace w "claude -n child '\''$PROMPT'\''"' \
+  'cmux agent new w "$(cat name.txt)" -- p' \
+  'unset ANTHROPIC_MODEL; cmux send --workspace w "claude -n child"' \
+  'cmux agent new w -- "Fix how ANTHROPIC_MODEL is read"' \
+  'cmux send --workspace w "$(cat <<'\''EOF'\''
+claude -n child
+EOF
+)"'; do
+  contains "start-model hook refuses: $cmd" "$(start_bash "$cmd")" '"permissionDecision": "deny"'
+done
+cat > "$WORK/start_reader.py" <<'PY'
+import importlib
+import json
+import sys
+sys.path.insert(0, sys.argv[1])
+import script_text
+import session_starts
+
+H = script_text.HOLE
+watch = importlib.import_module("delegate-unwatched")
+W, C, D = "ws_" + "a1" * 16, "0a1b2c3d-0000-7000-8000-00000000000c", "0a1b2c4e-0000-7000-8000-00000000000d"
+
+
+def text(js, field="t", nth=0):
+    """What the script's nth call says in a field, or None where it is not read."""
+    script = script_text.read(js)
+    return script and script.texts(list(script.calls("cmux"))[nth], field)
+
+
+def fields(js):
+    script = script_text.read(js)
+    call = next(script.calls("cmux"))
+    return sorted(call.fields), call.open
+
+
+def rests_on(js):
+    script = script_text.read(js)
+    call = next(script.calls("cmux"))
+    texts, sites = script.traced(*call.fields["t"])
+    return sorted(texts), len(sites)
+
+
+def shell(command, *launchers):
+    return [(start.name, start.unnamed) for start in session_starts.in_command(command, launchers)]
+
+
+def typed(words, *launchers):
+    return [(start.name, start.unnamed) for start in session_starts.text_starts(words, launchers)]
+
+
+def script(js, *launchers):
+    return [(one.start.name, one.start.unnamed, one.turn) for one in session_starts.in_script(script_text.read(js), launchers)]
+
+
+def ran(log, answer=None, failed=False):
+    """Whether a script's one chat ran, and which of how many it was."""
+    chat = script_text.read("cmux.agents_chat_new({name: 'w'});")
+    calls = [{"name": "agents_chat_new", "ok": ok} for ok in log or ()]
+    done = watch.Ran(chat, json.dumps({"call_log": calls}) if answer is None else answer, failed)
+    call = next(chat.calls("cmux"))
+    return done.ok(call), done.rank(call, 0)
+
+
+F = "cmux.f({t: %s});"
+ROWS = [
+    ("reads each escape of a string", text(r"""cmux.f({t: "A\u{42}\u0043\x44\n\q\"'"});"""), ["ABCD\nq\"'"]),
+    ("reads a string in single quotes holding an escaped one", text(r"cmux.f({t: 'a\'b'});"), ["a'b"]),
+    ("takes undefined for nothing", text(F % "undefined"), [""]),
+    ("takes null for nothing", text(F % "null"), [""]),
+    ("does not read a string its line does not close", text("const a = 'x\n'; cmux.f({t: a});"), None),
+    ("does not read a string nothing closes", text("cmux.f({t: 'x"), None),
+    ("does not read a string that ends on a backslash", text("cmux.f({t: 'x\\"), None),
+    ("does not read a template nothing closes", text("cmux.f({t: `x"), None),
+    ("does not read a template whose code nothing closes", text("cmux.f({t: `${a"), None),
+    ("does not read a regular expression its line does not close", text("x = /a\n/; cmux.f({t: 'x'});"), None),
+    ("does not read a regular expression nothing closes", text("cmux.f({t: 'x'}); x = /a"), None),
+    ("does not read a comment nothing closes", text("cmux.f({t: 'x'}); /* a"), None),
+    ("does not read a bracket nothing closes", text("cmux.f({t: 'x'}); ("), None),
+    ("does not read a bracket nothing opens", text("cmux.f({t: 'x'}); )"), None),
+    ("does not read brackets that cross", text("cmux.f({t: 'x'}); ([)]"), None),
+    ("reads past a comment on the last line", text("cmux.f({t: 'x'}); // it's"), ["x"]),
+    ("reads past a comment between lines", text("// it's\ncmux.f({t: 'x'});"), ["x"]),
+    ("reads past a comment that opens the script", text("/* it's */ cmux.f({t: 'x'});"), ["x"]),
+    ("reads past a comment that opens and closes at once", text("/**/ cmux.f({t: 'x'}); /* it's */"), ["x"]),
+    ("reads past a slash that divides", text("n = a / b; cmux.f({t: 'x'}); m = c / d;"), ["x"]),
+    ("reads past a slash that divides a group", text("n = (a) / 2; cmux.f({t: \"x\"}); m = 'a/b';"), ["x"]),
+    ("reads past a slash inside a regular expression's class", text("x = /[/']/; cmux.f({t: 'x'});"), ["x"]),
+    ("reads past an escaped slash of a regular expression", text(r"x = /\/'/; cmux.f({t: 'x'});"), ["x"]),
+    ("reads past a class's end that is escaped", text(r"x = /[\]/']/; cmux.f({t: 'x'});"), ["x"]),
+    ("reads a regular expression's end after its class", text("x = /[a]/; cmux.f({t: '/'});"), ["/"]),
+    ("reads an escaped backtick", text(r"cmux.f({t: `a\`b`});"), ["a`b"]),
+    ("reads a template's code past an object in it", text("cmux.f({t: `a${g({b: {}})}c`});"), ["a%sc" % H]),
+    ("reads a template in a template's code", text("const n = 'x'; cmux.f({t: `a${`b${n}`}c`, u: 'd'});", "u"), ["d"]),
+    ("reads a name in a template's code", text("const n = 'x'; cmux.f({t: `a${ n }c`});"), ["axc"]),
+    ("leaves a hole for a member in a template's code", text("const n = 'x'; cmux.f({t: `a${n.b}c`});"), ["a%sc" % H]),
+    ("adds the terms of a sum", text("const n = 'x'; cmux.f({t: 'a' + (n) + 'b' + g()});"), ["axb" + H]),
+    ("leaves a hole for a call that opens with a string", text("cmux.f({t: 'a'.concat(b)});"), [H]),
+    ("leaves a hole for a call behind a group", text("cmux.f({t: ('a')(b)});"), [H]),
+    ("leaves a hole for a field with nothing in it", text("cmux.f({t: /**/ , u: 'a'});"), [None]),
+    ("reads through ten groups", text(F % ("(" * 10 + "'a'" + ")" * 10)), ["a"]),
+    ("gives up past twenty groups", text(F % ("(" * 25 + "'a'" + ")" * 25)), [H]),
+    ("leaves a hole for a member of a constant", text("const n = 'x'; cmux.f({t: n.b});"), [H]),
+    ("leaves a hole for a text that outgrows the limit", text("const n = '%s'; cmux.f({t: n + n});" % ("x" * 15000)), [H]),
+    ("reads a constant its line's end closes", text("const a = 'x'\nconst b = 'y'\ncmux.f({t: a + b});"), ["xy"]),
+    ("reads a constant a trailing operator carries on", text("const a = 'x' +\n  'y'\ncmux.f({t: a});"), ["xy"]),
+    ("reads a constant a leading operator carries on", text("const a = 'x'\n  + 'y'\ncmux.f({t: a});"), ["xy"]),
+    ("reads a constant its block's end closes", text("{ const a = 'x' } cmux.f({t: a});"), ["x"]),
+    ("reads a constant that ends the script", text("cmux.f({t: a}); const a = 'x'"), ["x"]),
+    ("reads the second name of a declaration", text("const o = {a: [1, 2]}, a = 'x'; cmux.f({t: a});"), ["x"]),
+    ("leaves a hole for a name declared twice", text("{ const a = 'x'; } { const a = 'x'; } cmux.f({t: a});"), [H]),
+    ("leaves a hole for a name assigned again", text("let a = 'x'; a = 'y'; cmux.f({t: a});"), [H]),
+    ("leaves a hole for a name added to", text("let a = 'x'; a += 'y'; cmux.f({t: a});"), [H]),
+    ("reads a name that is compared", text("const a = 'x'; if (a === 'x') cmux.f({t: a});"), ["x"]),
+    ("reads a name a condition's block follows", text("const a = 'x'; if (a) { cmux.f({t: a}); }"), ["x"]),
+    ("leaves a hole for a name a parameter of a call's block shares", text("const a = 'x'; const o = {g(a) { cmux.f({t: a}); }};"), [H]),
+    ("leaves a hole for a name an arrow in a group shares", text("const a = 'x'; g((a) => cmux.f({t: a}));"), [H]),
+    ("leaves a hole for a name a list binds", text("let a = 'x'; [a] = g(); cmux.f({t: a});"), [H]),
+    ("reads each turn of a loop", text("for (const a of ['x', 'y']) { cmux.f({t: a}); }"), ["x", "y"]),
+    ("reads a loop over a constant", text("const l = ['x', 'y']; for (const a of l) cmux.f({t: a});"), ["x", "y"]),
+    ("reads a loop's call once where its list is not written out", text("for (const a of l) cmux.f({t: a});"), [H]),
+    ("reads a loop's call once where its list is a call's", text("for (const a of ['x', 'y'].reverse()) cmux.f({t: a});"), [H]),
+    ("reads a loop's call once where its list is added to", text("const l = ['x']; l.push('y'); for (const a of l) cmux.f({t: a});"), [H]),
+    ("ends a loop with no block at its statement", text("for (const a of ['x', 'y']) g(a); cmux.f({t: 'z'});"), ["z"]),
+    ("ends a loop at its block", text("for (const a of ['x', 'y']) { g(a); } cmux.f({t: 'z'});"), ["z"]),
+    ("reads a call before a loop once", text("cmux.f({t: 'z'}); for (const a of ['x', 'y']) { g(a); }"), ["z"]),
+    ("reads a loop in a loop", text("for (const a of ['x', 'y']) for (const b of ['1', '2']) cmux.f({t: a + b});"), ["x1", "x2", "y1", "y2"]),
+    ("reads no more turns than the limit", len(text("for (const a of [%s]) cmux.f({t: a});" % ("'x'," * 40))), script_text.MOST),
+    ("reads arguments a constant holds", fields("const o = {t: 'x'}; cmux.f(o);"), (["t"], False)),
+    ("takes a constant used elsewhere for open", fields("const o = {t: 'x'}; g(o); cmux.f(o);"), (["t"], True)),
+    ("takes an unknown name for open", fields("cmux.f(o);"), ([], True)),
+    ("takes no argument for closed", fields("cmux.f();"), ([], False)),
+    ("takes a string for open", fields("cmux.f('x');"), ([], True)),
+    ("takes two objects for open", fields("cmux.f({t: 'x'}, {u: 'y'});"), ([], True)),
+    ("takes a spread for open", fields("cmux.f({...o, t: 'x'});"), (["t"], True)),
+    ("takes a method for open", fields("cmux.f({t: 'x', g() { return 1; }});"), (["t"], True)),
+    ("takes a computed key for open", fields("cmux.f({[k]: 'x'});"), ([], True)),
+    ("reads a quoted key", text("cmux.f({'t': 'x'});"), ["x"]),
+    ("takes a key a template computes for open", fields("cmux.f({[`a${b}`]: 'x'});"), ([], True)),
+    ("reads a shorthand field", text("const t = 'x'; cmux.f({t});"), ["x"]),
+    ("leaves a hole for a choice", text("cmux.f({t: a ? 'x' : 'y'});"), [H]),
+    ("reads a call through optional chaining", text("cmux?.f?.({t: 'x'});"), ["x"]),
+    ("takes another object's member for no call", script("a.cmux.agents_chat_new({prompt: 'p'});"), []),
+    ("follows a name to its texts and calls", rests_on("const a = 'x'; const b = g.h(a); cmux.f({t: b});"), (["x"], 1)),
+    ("follows names that hold each other once", rests_on("const a = g(b, 'x'), b = g(a, 'y'); cmux.f({t: a});"), (["x", "y"], 0)),
+    ("follows one member of an object", rests_on("const o = {a: 'x', b: 'y'}; cmux.f({t: o.a});"), (["x"], 0)),
+    ("follows the whole object for a member it does not hold", rests_on("const o = {a: 'x', b: 'y'}; cmux.f({t: o.c});"), (["x", "y"], 0)),
+    ("follows the whole object for a method", rests_on("const o = ['x', 'y']; cmux.f({t: o.at(0)});"), (["x", "y"], 1)),
+    ("follows nothing outside the expression", rests_on("const a = 'x'; g.h('z'); cmux.f({t: a, u: 'w'}); g.h('z');"), (["x"], 0)),
+    ("reads a start typed by path", typed("/usr/local/bin/claude"), [(None, True)]),
+    ("reads a start behind variables and exec", typed("A=1 exec claude --name=w"), [("w", True)]),
+    ("reads a start behind command", typed("command claude -n w"), [("w", True)]),
+    ("reads two starts of one text", typed("claude -n a; claude -n b"), [("a", True), ("b", True)]),
+    ("reads a start behind each joint", typed("x && claude -n a || claude -n b\rclaude -n c\\nclaude -n d"), [("a", True), ("b", True), ("c", True), ("d", True)]),
+    ("takes a headless run for no start", typed("claude -p x"), []),
+    ("takes a printing run for no start", typed("claude --print x"), []),
+    ("takes help for no start", typed("claude --help") + typed("claude -h"), []),
+    ("takes a version for no start", typed("claude --version") + typed("claude -v"), []),
+    ("takes a subcommand for no start", typed("claude mcp list"), []),
+    ("takes variables alone for no start", typed("A=1"), []),
+    ("takes a name alone at the end for none", typed("claude -n"), [(None, True)]),
+    ("takes a model alone at the end for none", typed("claude --model"), [(None, True)]),
+    ("takes an empty model for none", typed("claude --model '' -n w") + typed("claude --model= -n w"), [("w", True)] * 2),
+    ("reads a model with an equals sign", typed("claude --model=opus"), [(None, False)]),
+    ("reads a launcher's name", typed("/w/go -n w", "go"), [("w", False)]),
+    ("passes words a backtick may hold", typed("claude `cat flags`"), [(None, False)]),
+    ("passes a quoted word whose variable names an option", typed('claude "$OPTS"'), [(None, False)]),
+    ("refuses a quoted word a file holds", typed('claude "$(cat brief.md)"') + typed('claude "$(<brief.md)"'), [(None, True)] * 2),
+    ("refuses a quoted word in braces", typed('claude "${PROMPT}, now"'), [(None, True)]),
+    ("reads no start in a quote nothing closes", typed('claude "x'), []),
+    ("reads no typed start too long to split", typed("claude %s" % ("x" * session_starts.LONGEST)), []),
+    ("reads a long typed prompt", typed("claude '%s'" % ("x " * 9000)), [(None, True)]),
+    ("reads a send behind its flags", shell("cmux send --window 1 --quiet -- 'claude -n w'"), [("w", True)]),
+    ("reads a send to a panel", shell("cmux send-panel --panel 1 'claude -n w'"), [("w", True)]),
+    ("reads a send to a surface", shell("cmux send --surface 1 'claude -n w'"), [("w", True)]),
+    ("reads a send behind the flags of cmux", shell("cmux --json send 'claude -n w'"), [("w", True)]),
+    ("reads a send with no text for no start", shell("cmux send --workspace"), []),
+    ("reads a command flag's text", shell("cmux new-workspace --command 'claude -n w'") + shell("cmux new-workspace --command='claude -n v'"), [("w", True), ("v", True)]),
+    ("reads a command flag with no text for no start", shell("cmux new-workspace --command"), []),
+    ("reads cmux by path", shell("/opt/bin/cmux send 'claude -n w'"), [("w", True)]),
+    ("reads cmux in backticks", shell("A=`cmux agent new w`"), [("w`", True)]),
+    ("reads cmux behind a pipe and a background sign", shell("a | cmux agent new w & cmux agent new v"), [("w", True), ("v", True)]),
+    ("takes cmux words printf writes for no start", shell("printf cmux agent new w"), []),
+    ("reads an agent verb behind the flags of cmux", shell("cmux --json agent new w"), [("w", True)]),
+    ("takes an agent command with no verb for no start", shell("cmux agent") + shell("cmux agents chat") + shell("cmux --json"), []),
+    ("takes an agent that is asked once for no start", shell("cmux agent new --quiet w") + shell("cmux agent new --wait w") + shell("cmux agent new -h"), []),
+    ("reads an agent's name from its flag", shell("cmux agent new -n w") + shell("cmux agent new --name=v"), [("w", True), ("v", True)]),
+    ("gives a chat no name from its words", shell("cmux agents chat new w"), [(None, True)]),
+    ("reads an agent whose flag has no value", shell("cmux agent new w --model"), [("w", True)]),
+    ("passes an agent whose words a variable holds", shell("cmux agent new w $FLAGS") + shell("cmux agent new w `flags`"), [("w", False), ("w", False)]),
+    ("reads a variable past the prompt's mark as the prompt", shell("cmux agent new w -- $PROMPT"), [("w", True)]),
+    ("passes an agent of another harness", shell("cmux agent new w --harness codex"), [("w", False)]),
+    ("reads an agent of the harness by name", shell("cmux agent new w --harness claude"), [("w", True)]),
+    ("reads a harness with no model behind its slash", shell("cmux agent new w -m claude/"), [("w", True)]),
+    ("passes an agent whose preset stands apart", shell("cmux agent new w --preset=p") + shell("cmux agent new w --harness-from=x"), [("w", False)] * 2),
+    ("reads an agent start of a launcher", shell("cmux agent start w --cmd go", "go"), [("w", False)]),
+    ("reads an agent start with no command", shell("cmux agent start w"), [("w", False)]),
+    ("reads up to the quote nothing closes", shell("cmux agent new w -- it's"), [("w", False)]),
+    ("reads a call too long to split up to its quote", shell("cmux agent new w -- '%s'" % ("x" * session_starts.LONGEST)), [("w", False)]),
+    ("reads a send too long to split for no start", shell("cmux send 'claude %s'" % ("x" * session_starts.LONGEST)), []),
+    ("reads a chat's name each turn of a loop", script("for (const n of ['a', 'b']) cmux.agents_chat_new({name: n, model: n === 'a' ? 'x' : ''});"), [("a", False, 0), ("b", False, 1)]),
+    ("reads a chat's model each turn of a loop", script("for (const m of ['x', '']) cmux.agents_chat_new({name: 'w', model: m});"), [("w", False, 0), ("w", True, 1)]),
+    ("names a workspace's start by the workspace", script("cmux.workspace_create({name: 'w', shell: 'claude'});"), [("w", True, 0)]),
+    ("names a workspace's start by the session", script("cmux.tab_create_terminal({name: 'w', shell: 'claude -n v'});"), [("v", True, 0)]),
+    ("takes a workspace with no command for no start", script("cmux.workspace_create({name: 'w'});"), []),
+    ("takes a workspace whose arguments run a server for no start", script("cmux.workspace_create({name: 'w', argv: ['sh', 'claude']});"), []),
+    ("reads a typed launcher", script("cmux.terminal_input_write({text: 'go'});", "go"), [(None, False, 0)]),
+    ("reads a write with no text for no start", script("cmux.terminal_input_write({key: 'enter'});"), []),
+    ("takes three words for no prose", session_starts.prose("Claude Code runs"), False),
+    ("takes four words that open a sentence for prose", session_starts.prose("Claude Code runs here"), True),
+    ("takes a program with a capital path for no prose", session_starts.prose("Applications/x a b c"), False),
+    ("takes a capital assignment for no prose", session_starts.prose("A=1 x b c"), False),
+    ("takes a shell test for no prose", session_starts.prose("[ -f x ] && y") or session_starts.prose("[[ -f x ]] && y"), False),
+    ("takes a sentence's comma in quotes for no prose", session_starts.prose("git commit -m 'a, b' now"), False),
+    ("takes a remark alone for no prose", session_starts.prose("# one two three four"), False),
+    ("takes an array of names for open", fields("cmux.f([t]);"), ([], True)),
+    ("reads a loop's call once where its list is a group", text("for (const a of ('x')) cmux.f({t: a});"), [H]),
+    ("takes a chat on a model named like the harness for named", shell("cmux agents chat new --model claude"), [(None, False)]),
+    ("reads an agent asked quietly for no start", shell("cmux agent new -q w") + shell("cmux agent new --ephemeral w"), []),
+    ("reads an agent with no name", shell("cmux agent new -- p") + shell("cmux agent start --cmd claude"), [(None, True)] * 2),
+    ("passes an agent start whose words a variable holds", shell("cmux agent start w $F --cmd claude"), [("w", False)]),
+    ("reads an agent's name past a flag it does not know", shell("cmux agent new --json w"), [("w", True)]),
+    ("reads a send with nothing after it for no start", shell("cmux send"), []),
+    ("reads a send's text past its mark", shell("cmux send -- '-x; claude -n w'"), [("w", True)]),
+    ("reads no start off a send cut at a quote", shell("cmux send claude it's"), []),
+    ("reads no typed start too long to split behind a quote", typed("claude '%s'" % ("X " * session_starts.LONGEST)), []),
+    ("reads a named start's variable as its name", typed('claude --name $N "go on"'), [("$N", True)]),
+    ("reads no start in a script it cannot read", script("cmux.agents_chat_new({"), []),
+    ("reads no start in another call's fields", script("cmux.f({name: 'w', shell: 'claude'});"), []),
+    ("takes a start with a sentence behind it for no prose", session_starts.prose("claude -n w Read it, then go"), False),
+    ("takes a joint with commands behind it for no prose", session_starts.prose("; a b c d"), False),
+    ("takes a short sentence with a mark for a message", session_starts.message("Fix #1: see b.md"), True),
+    ("takes an id for the id it begins", watch.same("0a1b2c3d", C), True),
+    ("takes a kind alone for no id", watch.same("ws_", W), False),
+    ("takes a name an id begins for another", watch.same("0a1b2c3d", "0a1b2c3d worker"), False),
+    ("finds the pane of a start with no name", watch.handle_of(None, "cmux send --workspace workspace:11 'claude'", "OK", "OK"), {"11"}),
+    ("finds the answer's pane where the command holds no name", watch.handle_of("w", "cmux send --workspace workspace:11 go", "OK workspace:12", ""), {"12"}),
+    ("finds the answer's pane for a launcher with no name", watch.handle_of(None, "cmux send --workspace workspace:11 go", "OK workspace:12", ""), {"12"}),
+    ("finds the command's pane where the answer names none", watch.handle_of(None, "cmux new-pane workspace:7 go", "OK", ""), {"7"}),
+    ("reads a workspace closed by its name", watch.closed_by("cmux close-workspace 'my-name'"), {"my-name"}),
+    ("places what a result holds as text", watch.placed(json.dumps({"id": W, "name": "w"})), [({W}, {"w", ""})]),
+    ("places nothing for a text", watch.placed("done"), []),
+    ("places two chats of one object apart", watch.placed({"a": C, "b": D, "c": "x"}), [({C}, {"a"}), ({D}, {"b"})]),
+    ("places what a text beside an id holds", watch.placed({"id": W, "out": json.dumps({"chat": C})})[1:], [({C}, {"out"})]),
+    ("takes an answer with no log for a call that ran", ran(None, "done"), (True, (None, 0))),
+    ("takes a failed answer with no log for one that did not", ran(None, "failed 1", True), (False, (None, 0))),
+    ("takes a log it cannot read for none", ran(None, '{"call_log": 5}'), (True, (None, 0))),
+    ("reads a call that ran", ran([True]), (True, (0, 1))),
+    ("reads a call that failed", ran([False]), (False, (None, 0))),
+    ("reads a call tried again", ran([False, True]), (True, (None, 0))),
+    ("gives a call the log holds more often than the script no place", ran([True, True]), (True, (None, 0))),
+    ("reads a call the log does not hold", ran([]), (False, (None, 0))),
+]
+for name, got, wanted in ROWS:
+    print("PASS: start reader " + name if got == wanted else "FAIL: start reader %s (%r, wanted %r)" % (name, got, wanted))
+PY
+"$PY" "$WORK/start_reader.py" "$ROOT/hooks" > "$WORK/start_reader.out" 2>&1 || echo "FAIL: start reader's rows stopped before their end" >> "$WORK/start_reader.out"
+cat "$WORK/start_reader.out"
+fails=$((fails + $(grep -c '^FAIL' "$WORK/start_reader.out")))
+for tool in Bash mcp__ccd_session__start_session mcp__cmux__cmux_exec mcp__my-mux__cmux_exec BashOutput mcp__cmux__cmux_docs mcp__cmux__cmux_exec_log; do
   "$PY" -c 'import json, re, sys
 for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:
-    if any("start-without-model.py" in hook["command"] for hook in matcher["hooks"]):
-        sys.exit(0 if re.fullmatch(matcher["matcher"], sys.argv[2]) else 1)
+    exact = re.fullmatch(r"[\w\-, |]+", matcher["matcher"])
+    hit = sys.argv[2] in re.split(r"[|,]", matcher["matcher"]) if exact else re.search(matcher["matcher"], sys.argv[2])
+    if hit and any("start-without-model.py" in hook["command"] for hook in matcher["hooks"]):
+        sys.exit(0)
 sys.exit(1)' "$ROOT/hooks/hooks.json" "$tool"
-  check "registration routes $tool to the start-model hook" 0 $?
+  got=$?
+  case $tool in
+    BashOutput|mcp__cmux__cmux_docs|mcp__cmux__cmux_exec_log) check "registration keeps $tool from the start-model hook" 1 $got ;;
+    *) check "registration routes $tool to the start-model hook" 0 $got ;;
+  esac
 done
 
 # 17f. Fix-up hook: a push, `gh pr create` or `gh pr ready` about to publish a
@@ -9024,7 +9422,7 @@ contains "model hook reads a start after an extglob negation holding a hash" "$o
 cmux send --surface s1 "claude" # don't wait
 CMD
 out=$("$PY" "$MODEL_HOOK" < cmd.json)
-empty "model hook misses a start a comment holding an apostrophe follows, as at base (known limit)" "$out"
+contains "model hook reads a start a comment holding an apostrophe follows" "$out" "named no model"
 "$PY" -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' > cmd.json <<'CMD'
 ="$([[ $l =~ ^//|# ]] && echo y)"; cmux send --surface s1 "claude"
 case $x in y) echo "yes";; esac
@@ -9205,6 +9603,7 @@ UNWATCHED_HOOK="$ROOT/hooks/delegate-unwatched.py"
 #      app's start tool, B(cmd, task) a background shell call, D(task) the
 #      notice that it ended, X(cmd) a shell call, T() the end of a turn,
 #      side() a subagent's start, H(keys) the hook's own line already injected.
+#      $3 = a file of further names those records use.
 #      $2 = the payload's own fields, Python source for a dict.
 unwatched_run() {
   "$PY" -c 'import json, sys
@@ -9222,12 +9621,13 @@ def A(inp, text): return call("mcp__ccd_session__start_session", inp, text)
 def T(): return [{"type": "system", "subtype": "turn_duration", "durationMs": 5}]
 def H(keys): return [{"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["delivery-skills delegate watch: this session started another session (" + keys + ")"]}}]
 def side(): return [dict(r, isSidechain=True) for r in S("cmux send --workspace workspace:99 \"claude -n ghost\" && cmux send-key --workspace workspace:99 enter")]
+exec(open(sys.argv[4]).read())
 records = [r for part in eval(sys.argv[1]) for r in part]
 with open(sys.argv[2], "w") as fh:
     for r in records:
         fh.write(json.dumps(r) + "\n")
 print(json.dumps({"hook_event_name": "Stop", "transcript_path": sys.argv[2], **eval(sys.argv[3])}))' \
-    "$1" "$WORK/unwatched.jsonl" "${2:-dict()}" | "$PY" "$UNWATCHED_HOOK"
+    "$1" "$WORK/unwatched.jsonl" "${2:-dict()}" "${3:-/dev/null}" | "$PY" "$UNWATCHED_HOOK"
 }
 START_A='S("cmux send --workspace workspace:11 \"claude --model m -n child-a\" && cmux send-key --workspace workspace:11 enter")'
 printf '' | "$PY" "$UNWATCHED_HOOK" >/dev/null 2>&1
@@ -9310,6 +9710,174 @@ out=$(unwatched_run "[A($APP, 'Started session \"t\" (session_id: local_aa-11, n
 contains "unwatched hook names an app session nothing reports on" "$out" "\`local_aa-11\`"
 out=$(unwatched_run "[A({'initiation':'own_initiative','title':'t','prompt':'p'}, 'Proposed \"t\" (task_id: task_1). The user sees a card'), T()]")
 empty "unwatched hook does not count a proposal card" "$out"
+# The multiplexer's MCP tool and its agent commands. Ids are the shapes its
+# results carry: W and X are workspaces, TW and TX their terminals, C and D
+# chats. START and TWO are scripts that start a worker and two in a loop, NEW
+# starts a chat, SEND and WRITE give work or type to one that runs, CLOSE ends
+# one, WATCH and BG arm the multiplexer's own waits, SH is a shell call.
+cat > "$WORK/unwatched_calls.py" <<'PY'
+W, TW, X, TX = "ws_" + "a1" * 16, "term_" + "a2" * 16, "ws_" + "b1" * 16, "term_" + "b2" * 16
+C, D = "0a1b2c3d-0000-7000-8000-00000000000c", "0a1b2c4e-0000-7000-8000-00000000000d"
+CREATE = 'const w = await cmux.workspace_create({name: "worker-a", cwd: "/w"}); const v = w.value;'
+TYPED = CREATE + ' await cmux.terminal_input_write({terminal: v.terminal_id, text: "launch-claude sonnet high -- \\"go\\"\\n"}); return v;'
+LOOP = ('for (const n of ["1", "2"]) { const r = await cmux.workspace_create({name: `worker-${n}`});'
+        ' await cmux.terminal_input_write({terminal: r.value.terminal_id, text: `launch-claude sonnet -- "be ${n}"\\n`}); out[n] = r.value; } return out;')
+BY_TAB = 'const l = await cmux.tab_list({}); const t = l.items.find(x => x.name === "worker-a"); await cmux.tab_close({tab: t.id});'
+
+def M(script, result=None, log="", **kw):
+    ran = [{"name": w.strip("!"), "ok": w[-1] != "!"} for w in log.split()]
+    return call("mcp__cmux__cmux_exec", {"script": script}, json.dumps({"call_log": ran, "calls": len(ran), "logs": [], "result": result}), **kw)
+def P(text): return [{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}]
+def SH(cmd, text="OK"): return call("Bash", {"command": cmd}, text)
+def PANE(ws, term): return {"workspace_id": ws, "terminal_id": term, "tab_id": "tab_" + ws[3:]}
+def CHAT(chat, ws): return {"result": {"chat": chat, "workspace": ws, "tab": "tab_" + ws[3:]}}
+def START(**kw): return M(TYPED, PANE(W, TW), "workspace_create terminal_input_write", **kw)
+def PANE_FIRST(): return M(CREATE + " return v;", PANE(W, TW), "workspace_create")
+def NEW(): return M('return await cmux.agents_chat_new({name: "worker-c", model: "opus", prompt: "p"});', CHAT(C, X), "agents_chat_new")
+def TWO(log="workspace_create terminal_input_write workspace_create terminal_input_write"):
+    return M(LOOP, {"1": PANE(W, TW), "2": PANE(X, TX)}, log)
+def SEND(target, verb="agents_chat_send"):
+    return M('await cmux.%s({target: "%s", text: "Carry the request to its merge, then report."});' % (verb, target), None, verb)
+def WRITE(text, term=TX): return M("await cmux.terminal_input_write({terminal: \"%s\", text: %s});" % (term, json.dumps(text)), None, "terminal_input_write")
+def CLOSE(what, verb="workspace_close", key="workspace", log=None): return M('await cmux.%s({%s: "%s"});' % (verb, key, what), None, log or verb)
+def WATCH(when='every: "20m"'):
+    return M("return await cmux.acpmux_watch_add({%s, prompt: \"look\"});" % when, {"id": D, "active": True}, "acpmux_watch_add")
+def BG(): return M('return await cmux.acpmux_bg_start({command: "wait-delegate.py"});', {"id": "bg-0c1d2e3f4a5b", "status": "running"}, "acpmux_bg_start")
+def CHAT_NEW(): return SH('cmux agents chat new --model opus --name worker-n -- "p"', json.dumps({"action": "chat.new", **CHAT(C, W)}))
+def CHATS(ids, tail, log="agents_chat_new agents_chat_new"):
+    return M('const a = await cmux.agents_chat_new({name: "wa", model: "opus", prompt: "p"}); const b = await cmux.agents_chat_new({name: "wb", model: "opus", prompt: "p"}); return ' + tail + ";", ids, log)
+def NEXT(tail, result): return M('const r = await cmux.agents_chat_new({name: "next-one", model: "opus", prompt: "p"}); return ' + tail + ";", result, "agents_chat_new")
+def ARCHIVE(chat): return CLOSE(chat, "app_agent_archive_chat", "target")
+def PAIR(flag="--name"):
+    return SH('cmux agents chat new --model m %s wa -- p; cmux agents chat new --model m %s wb -- p' % (flag, flag), json.dumps(CHAT(C, W)) + "\n" + json.dumps(CHAT(D, X)))
+def AGENT_NEW(): return SH('cmux agent new --name worker-n --harness-from 0a1b2c3d -d "p"', "created worker-n (0b1c2d3e)")
+PY
+mcp_run() { # $1 = the records, the names above in scope
+  DELIVERY_SKILLS_SESSION_LAUNCHERS=launch-claude unwatched_run "$1" "dict()" "$WORK/unwatched_calls.py"
+}
+speaks() { contains "unwatched hook $1" "$(mcp_run "$2")" "\`$3\`"; }
+quiet() { empty "unwatched hook $1" "$(mcp_run "$2")"; }
+speaks "names a launcher's child typed through the MCP tool" "[START(), T()]" worker-a
+speaks "names a chat started through the MCP tool" "[NEW(), T()]" worker-c
+quiet "stays silent on an MCP start with a background wait armed" "[START(), B('wait-delegate.py'), T()]"
+quiet "stays silent on an MCP start with the multiplexer's repeating watch armed" "[START(), WATCH(), T()]"
+speaks "speaks once that watch is removed" "[START(), WATCH(), CLOSE(D, 'acpmux_watch_rm', 'id'), T()]" worker-a
+speaks "speaks once a watch that wakes once has woken" "[START(), WATCH('at: \"+30m\"'), P('acpmux watch ' + D + ' (time, due now):\nlook'), T()]" worker-a
+quiet "keeps a repeating watch armed after it woke" "[START(), WATCH(), P('acpmux watch ' + D + ' (time, due now):\nlook'), T()]"
+quiet "stays silent while the multiplexer's background command runs" "[START(), BG(), T()]"
+speaks "speaks once that command's notice came" "[START(), BG(), P('[notice from acpmux] Background command finished: x (exit 0)\nTask bg-0c1d2e3f4a5b: x'), T()]" worker-a
+speaks "takes a wait inside the call for no wait" "[M(TYPED.replace('return v;', 'await cmux.terminal_wait({terminal: v.terminal_id, pattern: \"x\"}); return v;'), PANE(W, TW), 'workspace_create terminal_input_write terminal_wait'), T()]" worker-a
+quiet "takes a workspace that runs a server for no child" "[M('return (await cmux.workspace_create({name: \"server\", shell: \"sh /w/launch-server.sh\"})).value;', PANE(W, TW), 'workspace_create'), T()]"
+quiet "takes a server's command typed into a new workspace for no child" "[M(CREATE + ' await cmux.terminal_input_write({terminal: v.terminal_id, text: \"sh /w/launch-server.sh\\\\n\"}); return v;', PANE(W, TW), 'workspace_create terminal_input_write'), T()]"
+quiet "takes a script that only reads screens for no child" "[M('return (await cmux.terminal_screen_read({terminal: \"' + TW + '\"})).text;', 'launch-claude', 'terminal_screen_read'), T()]"
+out=$(mcp_run "[TWO(), T()]")
+contains "unwatched hook counts both workers a loop starts" "$out" "2 sessions (\`worker-1\`, \`worker-2\`)"
+out=$(mcp_run "[TWO(), CLOSE(W), T()]")
+lacks "unwatched hook drops the loop's worker that was closed" "$out" "\`worker-1\`"
+contains "unwatched hook keeps the loop's worker that was not" "$out" "\`worker-2\`"
+out=$(mcp_run "[TWO('workspace_create terminal_input_write workspace_create!'), T()]")
+lacks "unwatched hook does not count a loop's worker whose start never ran" "$out" "\`worker-2\`"
+contains "unwatched hook counts the one whose start ran" "$out" "\`worker-1\`"
+quiet "does not count a start behind a create that failed" "[M(TYPED, {'err': 'no argument'}, 'workspace_create!'), T()]"
+speaks "counts a start whose script failed after it" "[START(error=True), T()]" worker-a
+quiet "does not count a script a hook refused" "[call('mcp__cmux__cmux_exec', {'script': TYPED}, 'Hook denied this call', True), T()]"
+speaks "names a start typed into a pane an earlier call made" "[PANE_FIRST(), WRITE('launch-claude sonnet -- \"go\"\n', TW), T()]" worker-a
+quiet "drops that start when its workspace is closed" "[PANE_FIRST(), WRITE('launch-claude sonnet -- \"go\"\n', TW), CLOSE(W), T()]"
+quiet "drops an MCP child closed by its workspace" "[START(), CLOSE(W), T()]"
+quiet "drops an MCP child closed by a short id" "[START(), CLOSE(W[:11]), T()]"
+quiet "drops an MCP child closed by its name" "[START(), CLOSE('worker-a'), T()]"
+quiet "drops an MCP child whose tab is closed" "[START(), CLOSE('tab_' + W[3:], 'tab_close', 'tab'), T()]"
+quiet "drops an MCP child told to exit" "[START(), WRITE('/exit\n', TW), T()]"
+quiet "drops a chat that was archived" "[NEW(), CLOSE('agent-chat:' + C, 'app_agent_archive_chat', 'target'), T()]"
+quiet "drops an MCP child closed from the shell" "[START(), SH('cmux workspace close ' + W), T()]"
+speaks "keeps an MCP child when another workspace is closed" "[START(), CLOSE(X), T()]" worker-a
+speaks "keeps an MCP child whose close failed" "[START(), CLOSE(W, log='workspace_close!'), T()]" worker-a
+speaks "keeps a child whose name another's begins with" "[START(), CLOSE('worker-a-2'), T()]" worker-a
+quiet "drops a child started and closed in one script" "[M(TYPED.replace('return v;', 'await cmux.workspace_close({workspace: v.workspace_id});'), None, 'workspace_create terminal_input_write workspace_close'), T()]"
+quiet "drops a child closed by the tab a script finds by its name" "[START(), M(BY_TAB, None, 'tab_list tab_close'), T()]"
+out=$(mcp_run "[M(CREATE.replace('worker-a', 'server') + ' return v;', PANE(X, TX), 'workspace_create'), START(), T()]")
+contains "unwatched hook names a child by its own pane where an earlier script made another at the same place" "$out" "\`worker-a\`"
+lacks "unwatched hook never lends a child the earlier pane's name" "$out" "\`server\`"
+speaks "names a start whose terminal is the second name of one declaration" "[M('const c = await cmux.workspace_create({name: \"worker-a\"}); const ws = c.value.workspace_id, term = c.value.terminal_id; await cmux.terminal_input_write({terminal: term, text: \"launch-claude sonnet\\\\n\"}); return {ws, term};', {'ws': W, 'term': TW}, 'workspace_create terminal_input_write'), T()]" worker-a
+speaks "counts work sent to a session this one did not start" "[SEND(D), T()]" 0a1b2c4e-0000-7000-8000-00000000000d
+speaks "counts work sent to a terminal's agent" "[SEND(TX, 'agents_terminal_send'), T()]" term_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+speaks "counts prose typed to a session in a terminal" "[WRITE('You are to carry the request to its merge.'), T()]" term_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+quiet "takes a command typed into a terminal for no work sent" "[WRITE('npm run dev -- --port 4000 --host all\n'), T()]"
+quiet "takes a key typed into a terminal for no work sent" "[WRITE('\r'), T()]"
+quiet "takes a message to the session its prompt names for a report" "[P('You are worker-a. Report to chat ' + D), SEND(D), T()]"
+quiet "stays silent on work sent with a wait armed" "[SEND(D), B('wait-delegate.py'), T()]"
+quiet "names a child it already named by its chat's id no second time" "[NEW(), T(), H('\`worker-c\`'), SEND(C), T()]"
+quiet "takes a report sent from the shell for no child" "[SH('cmux agents chat send ' + D + ' -- \"worker-a: done\"'), T()]"
+speaks "names a chat started from the shell" "[CHAT_NEW(), T()]" worker-n
+quiet "drops that chat when the MCP tool closes its workspace" "[CHAT_NEW(), CLOSE(W), T()]"
+quiet "stays silent on that chat with a wait armed" "[CHAT_NEW(), B('wait-delegate.py'), T()]"
+quiet "drops a chat whose script gave its id alone" "[M('const r = await cmux.agents_chat_new({name: \"wa\", model: \"opus\", prompt: \"p\"}); return r.value.chat;', C, 'agents_chat_new'), ARCHIVE(C), T()]"
+quiet "drops a child whose script only logged its workspace" "[call('mcp__cmux__cmux_exec', {'script': TYPED.replace('return v;', 'console.log(v.workspace_id);')}, json.dumps({'call_log': [{'name': 'workspace_create', 'ok': True}, {'name': 'terminal_input_write', 'ok': True}], 'logs': [W], 'result': None})), CLOSE(W), T()]"
+for shape in '{"a": C, "b": D}|{a: a.value.chat, b: b.value.chat}' '[CHAT(C, W), CHAT(D, X)]|[a.value, b.value]' '{"a": CHAT(C, W), "b": CHAT(D, X)}|{a: a.value, b: b.value}'; do
+  out=$(mcp_run "[CHATS(${shape%%|*}, '${shape#*|}'), ARCHIVE(C), T()]")
+  contains "unwatched hook keeps the second of two chats a script gave as ${shape#*|}" "$out" "\`wb\`"
+  lacks "unwatched hook drops the archived one a script gave as ${shape#*|}" "$out" "\`wa\`"
+done
+out=$(mcp_run "[CHATS(D, 'b.value.chat', 'agents_chat_new! agents_chat_new'), ARCHIVE(D), T()]")
+empty "unwatched hook gives the one id a script returned to the chat that started" "$out"
+out=$(mcp_run "[TWO(), M('const ws = {one: \"' + W + '\", two: \"' + X + '\"}; await cmux.workspace_close({workspace: ws.one});', None, 'workspace_close'), T()]")
+contains "unwatched hook keeps the child whose id stands beside the closed one's" "$out" "\`worker-2\`"
+lacks "unwatched hook drops the one a named field closes" "$out" "\`worker-1\`"
+out=$(mcp_run "[M(LOOP.replace('out[n]', 'await cmux.terminal_input_write({terminal: r.value.terminal_id, text: \"\\\\r\"}); out[n]'), {'1': PANE(W, TW)}, 'workspace_create terminal_input_write terminal_input_write workspace_create terminal_input_write!'), T()]")
+contains "unwatched hook reads the log of a loop turn by turn" "$out" "\`worker-1\`"
+lacks "unwatched hook does not count the turn whose start failed" "$out" "\`worker-2\`"
+out=$(mcp_run "[PAIR(), CLOSE(W), T()]")
+contains "unwatched hook keeps the second of two chats one shell call started" "$out" "\`wb\`"
+lacks "unwatched hook drops the first when its workspace is closed" "$out" "\`wa\`"
+contains "unwatched hook counts two chats a shell call started unnamed" "$(mcp_run "[PAIR('--cwd'), T()]")" "2 sessions"
+quiet "takes a query typed into a terminal for no work sent" "[WRITE('SELECT * FROM users;\n'), T()]"
+quiet "takes a program whose name opens with a capital for no work sent" "[WRITE('Rscript build.R out dir\n'), T()]"
+quiet "drops an MCP child told to quit" "[START(), WRITE('/quit\n', TW), T()]"
+speaks "names a start whose shell call runs over continued lines" "[SH('cmux agents chat new --model opus \\\\\\n  --name wc -- p', json.dumps(CHAT(C, W))), T()]" wc
+speaks "names a start whose prompt holds a semicolon" "[M(TYPED.replace('go', 'read it; then report'), PANE(W, TW), 'workspace_create terminal_input_write'), T()]" worker-a
+speaks "counts work typed with no sentence's punctuation" "[WRITE('Continue with the next task in the plan\n'), T()]" term_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+speaks "counts work typed that opens with a file" "[WRITE('Read docs/plan.md and start unit 3\n'), T()]" term_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+quiet "takes commands typed below a comment for no work sent" "[WRITE('# build, then serve\nnpm run build && npm run serve\n'), T()]"
+speaks "keeps a successor when the old chat its script also gave is archived" "[P('You are chat ' + D), NEXT('{next: r.value.chat, old}', {'next': C, 'old': D}), ARCHIVE(D), T()]" next-one
+speaks "keeps a successor when an old chat nobody named before is archived" "[NEXT('{next: r.value.chat, old}', {'next': C, 'old': D}), ARCHIVE(D), T()]" next-one
+speaks "keeps a successor when its script gave the old chat alone" "[P('You are chat ' + D), NEXT('old', D), ARCHIVE(D), T()]" next-one
+quiet "drops a child in a new tab of a workspace an earlier script named" "[PANE_FIRST(), M('const t = await cmux.tab_create_terminal({name: \"wt\"}); await cmux.terminal_input_write({terminal: t.value.terminal_id, text: \"launch-claude sonnet\\\\n\"}); return t.value;', PANE(W, TX) | {'tab_id': 'tab_' + 'c1' * 16}, 'tab_create_terminal terminal_input_write'), CLOSE('tab_' + 'c1' * 16, 'tab_close', 'tab'), T()]"
+speaks "names a chat whose name is a key elsewhere in its script" "[M('const name = \"worker-k\"; const r = await cmux.agents_chat_new({name, model: \"opus\", prompt: \"p\"}); out[name] = r.value; return out;', None, 'agents_chat_new'), T()]" worker-k
+quiet "drops two shell children whose panes the answer names ahead of the sends" "[SH('A=\$(cmux new-workspace --name a); B=\$(cmux new-workspace --name b); echo \"A=\$A B=\$B\"; cmux send --workspace \$A \"claude --model m -n a\"; cmux send --workspace \$B \"claude --model m -n b\"', 'A=workspace:11 B=workspace:12\nOK\nOK'), SH('cmux close-workspace --workspace workspace:11'), SH('cmux close-workspace --workspace workspace:12'), T()]"
+out=$(mcp_run "[SH('cmux agent new wa -m claude/opus -- p & cmux agent new wb -m claude/opus -- p & wait', 'created wb (0b1c2d3e)\ncreated wa (0b1c2d4f)'), SH('cmux agent archive 0b1c2d4f'), T()]")
+contains "unwatched hook keeps the agent whose name the other answer holds" "$out" "\`wb\`"
+lacks "unwatched hook drops the archived agent by the answer that names it" "$out" "\`wa\`"
+speaks "counts work sent to a session only a subagent's prompt named" "[[dict(P('Report to chat ' + D)[0], isSidechain=True)], SEND(D), T()]" 0a1b2c4e-0000-7000-8000-00000000000d
+speaks "counts work sent to a session only a compaction's summary named" "[[dict(P('I sent chat ' + D + ' its work')[0], isCompactSummary=True)], SEND(D), T()]" 0a1b2c4e-0000-7000-8000-00000000000d
+speaks "counts a short word sent to a chat" "[M('await cmux.agents_chat_send({target: \"' + D + '\", text: \"go\"});', None, 'agents_chat_send'), T()]" 0a1b2c4e-0000-7000-8000-00000000000d
+quiet "takes work sent to a name for no child it could watch" "[SEND('worker-z'), T()]"
+speaks "reads on past a script it cannot read" "[M('await cmux.x({'), call('mcp__cmux__cmux_exec', {'script': 7}, 'x'), START(), T()]" worker-a
+speaks "reads on past a send that names no target" "[M('await cmux.agents_chat_send({text: \"Go on, please.\"});', None, 'agents_chat_send'), START(), T()]" worker-a
+quiet "takes a start in another tool's script for no child" "[call('mcp__cmux__cmux_docs', {'script': TYPED}, 'x'), T()]"
+speaks "names a start whose answer holds no log" "[call('mcp__cmux__cmux_exec', {'script': TYPED}, 'done'), T()]" worker-a
+speaks "keeps a successor when an old chat an earlier script named is archived" "[M('return await cmux.agents_chat_get({});', {'chat': D}, 'agents_chat_get'), NEXT('old', D), ARCHIVE(D), T()]" next-one
+quiet "drops a child closed by an id its script puts together" "[START(), M('const kind = \"ws_\"; await cmux.workspace_close({workspace: kind + \"' + W[3:] + '\"});', None, 'workspace_close'), T()]"
+quiet "drops a child closed by an id a call was given" "[START(), M('const w = await find(\"' + W + '\"); await cmux.workspace_close({workspace: w});', None, 'workspace_close'), T()]"
+quiet "drops a chat its own script archived" "[M('const r = await cmux.agents_chat_new({name: \"wa\", model: \"opus\", prompt: \"p\"}); await cmux.app_agent_archive_chat({target: r.value.chat});', None, 'agents_chat_new app_agent_archive_chat'), T()]"
+quiet "stays silent on a background command whose answer names no id" "[START(), M('await cmux.acpmux_bg_start({command: \"x\"});', None, 'acpmux_bg_start'), T()]"
+UNNAMED='const r = await cmux.agents_chat_new({name: names[0], model: \"opus\", prompt: \"p\"}); return r.value;'
+speaks "names a chat whose name it cannot read by its id" "[M('$UNNAMED', {'chat': C}, 'agents_chat_new'), T()]" 0a1b2c3d-0000-7000-8000-00000000000c
+speaks "names a chat it knows nothing of as a script's" "[M('$UNNAMED', None, 'agents_chat_new'), T()]" "a session a script started"
+speaks "names a pane whose name it cannot read by its workspace" "[M(TYPED.replace('\"worker-a\"', 'names[0]'), PANE(W, TW), 'workspace_create terminal_input_write'), T()]" ws_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+for shape in '[{"name": "wb", **PANE(X, TX), "chat": D}, {"name": "wa", **PANE(W, TW), "chat": C}]' '{"b": CHAT(D, X)["result"] | {"name": "wb"}, "a": CHAT(C, W)["result"] | {"name": "wa"}}'; do
+  out=$(mcp_run "[CHATS($shape, 'out'), ARCHIVE(C), T()]")
+  contains "unwatched hook keeps the chat a result names, whatever its order: $shape" "$out" "\`wb\`"
+  lacks "unwatched hook drops the archived chat a result names: $shape" "$out" "\`wa\`"
+done
+out=$(mcp_run "[M(LOOP, {'2': PANE(X, TX), '1': PANE(W, TW)}, 'workspace_create terminal_input_write workspace_create terminal_input_write'), CLOSE(W), T()]")
+contains "unwatched hook keeps a loop's worker by the part of its name a result holds" "$out" "\`worker-2\`"
+lacks "unwatched hook drops a loop's worker by the part of its name a result holds" "$out" "\`worker-1\`"
+speaks "names a session cmux agent new started" "[AGENT_NEW(), T()]" worker-n
+quiet "drops that session once it is archived" "[AGENT_NEW(), SH('cmux agent archive worker-n'), T()]"
+quiet "does not count a start in a command the multiplexer does not know" "[SH('cmux new-workspace --name worker-n --command \"launch-claude sonnet\" 2>&1 | tail -3', 'cmux: unknown resource scope \"new-workspace\". Did you mean something else?'), T()]"
+speaks "counts the start that worked beside one that was refused" "[SH('cmux agents chat new --model opus --workspace ws_c1c1c1c1 --name worker-n -- p; cmux agents chat new --model opus --name worker-n -- p', '{\"code\":\"selector.not_found\",\"retryable\":false}' + json.dumps(CHAT(C, W))), T()]" worker-n
+quiet "drops a chat started in a workspace it names when its tab is closed" "[SH('cmux agents chat new --model opus --workspace ' + W + ' --name worker-n -- p', json.dumps(CHAT(C, W))), CLOSE('tab_' + W[3:], 'tab_close', 'tab'), T()]"
+quiet "does not count a chat the multiplexer refused to start" "[SH('cmux agents chat new --model opus --name worker-n -- p 2>&1 | tail -3', '{\"code\":\"selector.not_found\",\"message\":\"no workspace\",\"retryable\":false}'), T()]"
 out=$("$PY" -c 'import json; print(json.dumps({"hook_event_name": "Stop", "transcript_path": "/nonexistent/t.jsonl"}))' | "$PY" "$UNWATCHED_HOOK")
 empty "unwatched hook stays silent on a transcript that is not there" "$out"
 "$PY" -c 'import json, sys

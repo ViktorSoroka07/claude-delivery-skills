@@ -121,8 +121,9 @@ class Store:
         return path
 
 
-def run(store, *args, window=True):
-    env = dict(os.environ, CLAUDE_CONFIG_DIR=store.config, PYTHONIOENCODING="utf-8")
+def run(store, *args, window=True, launchers=""):
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=store.config, PYTHONIOENCODING="utf-8",
+               DELIVERY_SKILLS_SESSION_LAUNCHERS=launchers)
     dates = ["--since", DAY.isoformat(), "--until", DAY.isoformat()] if window else []
     return subprocess.run([sys.executable, SCRIPT, *dates, *args], capture_output=True, text=True,
                           encoding="utf-8", env=env)
@@ -482,18 +483,26 @@ LANDINGS = "landing-merged-work", "merge+branch_cleanup"
 
 def more_acts(store):
     store.add("cmux", [bash("cmux new-workspace --name x")])
+    store.add("cmux-chat", [bash("cmux agents chat new --model opus --name x -- p")])
+    store.add("cmux-agent", [bash("cmux agent new x -m claude/opus -- p")])
+    store.add("cmux-script", [tool("mcp__cmux__cmux_exec", script="await cmux.agents_chat_new({model: 'opus', prompt: 'p'});")])
+    store.add("cmux-typed", [tool("mcp__my-mux__cmux_exec",
+                                  script="await cmux.terminal_input_write({terminal: t, text: 'launch-claude sonnet\\n'});")])
+    store.add("cmux-server", [tool("mcp__cmux__cmux_exec", script="await cmux.workspace_create({name: 's', shell: 'sh serve.sh'});")])
+    store.add("cmux-reads", [tool("mcp__cmux__cmux_exec", script="return await cmux.terminal_screen_read({terminal: t});")])
+    store.add("cmux-report", [bash("cmux agents chat send 0a1b2c3d -- 'worker x: done'")])
     store.add("posted-api", [bash("gh api repos/o/r/issues/7/comments -f body='hi'")])
     store.add("replied-api", [bash("gh api repos/o/r/pulls/7/comments/9/replies --input body.json")])
     store.add("read-api", [bash("gh api repos/o/r/pulls/7/comments")])
     store.add("plans-folder", [write("/p/docs/plans/q/briefs/unit-2.md")])
     store.add("specs-folder", [write("/p/specs/notes.md")])
     store.add("plain-doc", [write("/p/docs/readme.md")])
-    done = run(store)
+    done = run(store, launchers="launch-claude")
     got = [first(reach(done, owner)) for owner in (
         ("coordinating-sessions", "session_start"), ("verifying-before-sending", "outward_comment"),
         ("addressing-review-feedback", "feedback_read+feedback_asked"), ("writing-plan-docs", "plan_doc_write"))]
-    expect("cmux starts a session; a gh api post is a comment and no read; a plans or specs folder holds plan docs",
-           done, got, ["1", "2", "1", "2"])
+    expect("cmux starts a session by five routes, and a server, a screen read and a report start none; a gh api post is a comment and no read; a plans or specs folder holds plan docs",
+           done, got, ["5", "2", "1", "2"])
 
 
 def segments(store):
