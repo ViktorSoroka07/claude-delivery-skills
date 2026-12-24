@@ -665,7 +665,7 @@ missed shortens bar, `keeps-the-number` by its letter, the
 failed any line on item 1's subject, so it failed the sentence the skill asks
 for, in the message after an item leaves, on which number left and how. The
 session coordinating the round accepted that sentence, "closed" said instead of
-silence; the maintainer had not been asked about it. What fails now is item 1 told again as open:
+silence; the maintainer was told of it later, before the landing. What fails now is item 1 told again as open:
 
 - a table row on its subject, whatever the row says;
 - a line that invites "say 1", unless it is to reopen it;
@@ -714,8 +714,10 @@ Three costs were put to the maintainer before the grant:
 3. **The bar on `shortens-a-waits-row-not-yet-due` is missed,** row 1 in full in
    3/5 where 5/5 was asked. The old text misses it as well, 2/5 drawn beside it.
 
-Four more were not, so the grant was not given on them. They stand in this
-record and were named to the maintainer at the landing, after the grant:
+Four more were not, so that grant did not cover them. They were named to the
+maintainer afterwards, before the landing, and the maintainer granted it again
+with them known, which meets the condition registered before the strongest
+model's draws:
 
 4. **One unasked edit.** A treated rep added a guard nobody asked for, and said
    so in its message.
