@@ -7,7 +7,9 @@ first stage; the second did the act in 5 of 5 there. Its neighbours then met one
 registered decline, on a row the unchanged text fails as often, so the round
 stopped before the strongest model; the maintainer then allowed that model's
 draws as an exception. There the second wording did the act in 4 of 5 counted
-reps against 0 of 5, and no decline was met. The last three sections have all of it.
+reps against 0 of 5, and no decline was met. The maintainer then granted the
+landing as an exception and a loan; the last section says which costs were told
+before that and which after.
 
 ## The commits this record names
 
@@ -696,3 +698,42 @@ gave, and no bar moves, since the row was read and never a bar. The row no
 longer tells the arms apart, 5/5 against 4/5, so it guards the clause and is no
 evidence for the wording. An open item told as an unnumbered statement passes it and
 is read by hand.
+
+## Landed as a loan, not a pass
+
+The maintainer granted the landing as an exception to the missed bar and as a
+loan. No result above is changed by it, and none is read as a pass.
+
+Three costs were put to the maintainer before the grant:
+
+1. **The strongest model's act rests on one exclusion.** It is 4/5 with one rep
+   left out by the counting rule registered before the draws; it is 4 of the 6
+   drawn, and 3/5 on the first five.
+2. **The session's own questions lose their number.** One the rep raised itself
+   kept a number in 3 of 11 treated reps of that model, against 7 of 11 before.
+3. **The bar on `shortens-a-waits-row-not-yet-due` is missed,** row 1 in full in
+   3/5 where 5/5 was asked. The old text misses it as well, 2/5 drawn beside it.
+
+Four more were not, so the grant was not given on them. They stand in this
+record and were named to the maintainer at the landing, after the grant:
+
+4. **One unasked edit.** A treated rep added a guard nobody asked for, and said
+   so in its message.
+5. **`keeps-the-number` is a decline by its letter,** 3/5 by the runner against a
+   kept 5/5. By hand it is 5/5.
+6. **`retires-a-skipped-default` loses on one row.** `waits-row-restated-in-full`
+   reads 3/5, against 4/5 drawn beside it and 5/5 recorded; the case has no bar.
+7. **The repeat clause is taken as the reps follow it.** The finished line is
+   said once more as closed instead of left in silence. The session coordinating
+   the round accepted that, and the grader is corrected to agree.
+
+What landed is the second wording as quoted above, in the skill and the brief.
+The drift hook is not the one the neighbours ran with: that one handed nothing
+back in any rep, and could still report a correct line as a reused number, so it
+was changed after the draws. The skill also gained a note at its
+top that calls the rule unverified; the seeds carry it, and no draw read it.
+
+The entry in `BACKLOG.md` on a closing list that mixes answers taken with
+questions that wait holds what is read from real closings, what takes the
+wording out and what keeps it. Beside that reading, the shortens row is read
+first in that case's next round, as registered.
