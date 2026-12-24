@@ -20,7 +20,9 @@ A start is `unnamed` where it runs Claude Code with no model and everything
 that could name one is readable: a word a variable may expand to flags, the
 program's own model variable, a preset, an agent or settings of the start's
 own, a session whose settings are copied, another harness and a launcher of
-the user's own are not.
+the user's own are not. What it `reports` is TOLD where `cmux agent new` tells the
+session whom to report to, REPLIES where it stays for a sub-session's turn and
+prints the reply, and None for any other start, one that may not stay among them.
 """
 import os
 import re
@@ -35,6 +37,9 @@ CHAT, TYPE, PANES = "agents_chat_new", "terminal_input_write", ("workspace_creat
 
 SEPARATOR = re.compile(r"(?<!>)\||(?<![<>])&(?!>)|[;\n]")
 CHAIN = re.compile(r"&&|\|\||[;\n]")
+WHOLE = re.compile(r"(?!)")
+LEFT_BEHIND = re.compile(r"(?<![<>&])&(?![>&])|\b(?:nohup|setsid|disown)\s")
+BOUNDED = re.compile(r"\bg?timeout[\s=]")
 CMUX = re.compile(r"(?:^|[\s(`])((?:[^\s(`]*/)?cmux)\s")
 SEND = ("send", "send-panel")
 SEND_VALUED = ("--workspace", "--surface", "--window", "--panel")
@@ -64,7 +69,8 @@ AGENT_VALUED = {"-n", "--name", "-m", "--model", "--harness", "-p", "--preset", 
                 "--attach", "--on", "--cmd", "--split"}
 ONE_REPLY = {"-h", "--help", "-q", "--quiet", "--wait", "--ephemeral"}
 
-Start = namedtuple("Start", "name unnamed verb", defaults=(None,))
+Start = namedtuple("Start", "name unnamed verb reports", defaults=(None, None))
+TOLD, REPLIES = "told", "replies"
 Scripted = namedtuple("Scripted", "start call turn")
 
 
@@ -223,7 +229,7 @@ def agent_start(words, whole=True, launchers=()):
     verb, args = agent_verb(words) or (None, [])
     if verb not in ("new", "start", "chat new"):
         return None
-    given, plain, i = {}, [], 0
+    given, plain, detached, i = {}, [], False, 0
     while i < len(args) and args[i] != "--":
         flag, _, value = args[i].partition("=")
         if flag in ONE_REPLY:
@@ -237,6 +243,7 @@ def agent_start(words, whole=True, launchers=()):
             whole = False
         elif not flag.startswith("-"):
             plain.append(args[i])
+        detached = detached or flag == "--detach" or bool(re.match(r"-[a-z]*d", flag))
         i += 1
     name = given.get("--name") or given.get("-n") or (plain[0] if plain and verb != "chat new" else None)
     if verb == "start":
@@ -247,8 +254,10 @@ def agent_start(words, whole=True, launchers=()):
     if verb == "new":
         harness, _, model = (model or harness).partition("/")
     elsewhere = given.get("--preset") or given.get("-p") or given.get("--harness-from")
+    told, parent = (given.get(flag, "")[:1] not in ("", "-") for flag in ("--report-to", "--parent"))
+    reports = None if verb != "new" else TOLD if told else REPLIES if parent and whole and not detached else None
     unnamed = whole and not elsewhere and not model.strip() and harness in ("", "claude")
-    return Start(written(name).rstrip(")") if name else None, bool(unnamed), verb)
+    return Start(written(name).rstrip(")") if name else None, bool(unnamed), verb, reports)
 
 
 def cmux_segments(command):
@@ -270,6 +279,14 @@ def cmux_segments(command):
         yield (words if whole else re.split(r"[\"']", raw, maxsplit=1)[0].split()), whole
 
 
+def may_not_stay(command):
+    """Whether a command may end before what it runs does and still succeed: it
+    leaves something behind, or bounds it by time with more words around it
+    that can hide the bound's exit code."""
+    bare = next(runs(command.strip(), WHOLE))[1]
+    return bool(LEFT_BEHIND.search(bare) or BOUNDED.search(bare) and SEPARATOR.search(bare))
+
+
 def in_command(command, launchers=()):
     """The sessions a Bash command starts."""
     found = []
@@ -280,6 +297,8 @@ def in_command(command, launchers=()):
         elif whole:
             for text in sent_texts([written(word) for word in words]):
                 found.extend(text_starts(text, launchers))
+    if any(start.reports == REPLIES for start in found) and may_not_stay(command):
+        found = [start._replace(reports=None) if start.reports == REPLIES else start for start in found]
     return [start._replace(unnamed=start.unnamed and not NAMES_MODEL.search(command)) for start in found]
 
 

@@ -21,7 +21,10 @@ Read from the transcript, in file order, main thread only:
   - a trailing grep that found nothing - still started its children, a call a
   hook refused did not, and a script started what its result's call log says
   ran. A start the harness reports on - the app's result says the session's turn
-  end comes back as a note - is watched already and is not counted;
+  end comes back as a note - is watched already and is not counted, and neither
+  is a `cmux agent new` told whom to report to (`--report-to`), or one that
+  starts a sub-session (`--parent`) and stays to print its reply. One whose
+  call failed, may have ended before the reply or was stopped behind is counted;
 - work a script sends to a session this one did not start - a coordinator that
   took over another's workers - makes that session a child too, unless a prompt
   this session was given names it: that is whom it reports to, or a peer. A
@@ -99,6 +102,7 @@ WAIT_ID = re.compile(r'"id\\*":\s*\\*"(bg-\w+|%s)' % UUID)
 PROMPT = re.compile(r'"type":\s*"user"')
 REFUSED = re.compile(r'"retryable":|(?m:^cmux: unknown )')
 STARTED = re.compile(r'"chat":|(?m:^(?:OK|created)\b)')
+MOVED = re.compile(r"Command was moved to the background")
 REPORTS_BACK = "you get a note here when its turn ends"
 TOLD_KEY = re.compile(r"`([^`]+)`")
 
@@ -302,6 +306,8 @@ class Tracker:
                 status = STATUS.search(body)
                 if (status and status.group(1) != "running") or "expired" in body:
                     self.waits.pop(task, None)
+                if status and status.group(1) not in ("running", "completed"):
+                    self.cut(task)
         if TURN_END.search(raw):
             return True
         if '"assistant"' in raw[:400] or '"tool_use"' in raw:
@@ -354,7 +360,9 @@ class Tracker:
             elif name in WAIT_TOOLS:
                 self.calls[call] = ("wait", json.dumps(data)[:200])
             elif name in END_TOOLS:
-                self.waits.pop(str(data.get("task_id") or data.get("shell_id") or ""), None)
+                task = str(data.get("task_id") or data.get("shell_id") or "")
+                self.waits.pop(task, None)
+                self.cut(task)
 
     def results_of(self, raw):
         try:
@@ -391,6 +399,13 @@ class Tracker:
         (a start whose shell call ended non-zero still started them), the
         workspaces it closed (only where the call did not fail), and the wait it
         armed in the background."""
+        task = None
+        if effect["background"]:
+            task = (event.get("toolUseResult") or {}).get("taskId") if isinstance(event.get("toolUseResult"), dict) else None
+            found = BACKGROUND_ID.search(text)
+            task = task or (found.group(1) if found else block.get("tool_use_id"))
+            self.waits[task] = effect["command"]
+        ended = not block.get("is_error") and not MOVED.search(text)
         answers = [m.start() for m in STARTED.finditer(text)]
         parts = [text[a:b] for a, b in zip(answers, answers[1:] + [len(text)])]
         parts = parts if len(parts) == len(effect["begun"]) else [text] * len(effect["begun"])
@@ -400,17 +415,15 @@ class Tracker:
             numbers = handle_of(label or "", effect["command"], own, text)
             if REFUSED.search(text) and not STARTED.search(text):
                 continue
+            stayed = start.reports == session_starts.REPLIES and ended
             label = label or next(iter(sorted(numbers)), "%s-%d" % (block.get("tool_use_id")[-6:], i + 1))
-            self.children[label] = {"watched": False, "numbers": numbers, "at": self.seen}
+            self.children[label] = {"watched": stayed or start.reports == session_starts.TOLD and not block.get("is_error"),
+                                    "numbers": numbers, "at": self.seen, "wait": task if stayed else None}
         if effect["closed"]:
             done = effect["closed"]
             if block.get("is_error"):
                 done = {h for h in done if re.search(r"^OK\b[^\n]*\b%s\b" % re.escape(h), text, re.M)}
             self.close_handles(done)
-        if effect["background"]:
-            task = (event.get("toolUseResult") or {}).get("taskId") if isinstance(event.get("toolUseResult"), dict) else None
-            found = BACKGROUND_ID.search(text)
-            self.waits[task or (found.group(1) if found else block.get("tool_use_id"))] = effect["command"]
 
     def script_result(self, script, ran):
         """What a script did, call by call in the order it is written."""
@@ -514,6 +527,13 @@ class Tracker:
         """Arm the multiplexer's own wait under the id its answer gives it."""
         for wait in WAIT_ID.findall(json.dumps(ran.result)) or [call.at]:
             self.waits[wait] = REPEATS if "every" in call.fields else call.verb
+
+    def cut(self, task):
+        """Take the children a background wait stayed for as unwatched: it ended
+        before they did."""
+        for child in self.children.values():
+            if child.get("wait") == task:
+                child["watched"] = False
 
     def close(self, key):
         self.children.pop(key, None)

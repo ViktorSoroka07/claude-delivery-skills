@@ -1317,6 +1317,25 @@ def ran(log, answer=None, failed=False):
     return done.ok(call), done.rank(call, 0)
 
 
+def left(command, answer="created w (0b1c2d3e)", failed=False, background=False, then=()):
+    """The children the stop check would name after a shell start of one."""
+    tracker = watch.Tracker()
+    call = {"type": "tool_use", "id": "toolu_001", "name": "Bash", "input": {"command": command, "run_in_background": background}}
+    result = {"type": "tool_result", "tool_use_id": "toolu_001", "content": answer, "is_error": failed}
+    for kind, block in (("assistant", call), ("user", result)):
+        tracker.feed(json.dumps({"type": kind, "message": {"content": [block]}}))
+    for record in then:
+        tracker.feed(json.dumps(record))
+    return tracker.unwatched()
+
+
+def ended(status):
+    return {"type": "user", "content": "<task-notification>\n<task-id>bg1</task-id>\n<status>%s</status>\n</task-notification>" % status}
+
+
+STAYS = "cmux agent new w --parent lead p"
+BEHIND = "Command running in background with ID: bg1. Output is being written"
+STOP = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_002", "name": "TaskStop", "input": {"task_id": "bg1"}}]}}
 F = "cmux.f({t: %s});"
 ROWS = [
     ("reads each escape of a string", text(r"""cmux.f({t: "A\u{42}\u0043\x44\n\q\"'"});"""), ["ABCD\nq\"'"]),
@@ -1505,6 +1524,26 @@ ROWS = [
     ("reads a call tried again", ran([False, True]), (True, (None, 0))),
     ("gives a call the log holds more often than the script no place", ran([True, True]), (True, (None, 0))),
     ("reads a call the log does not hold", ran([]), (False, (None, 0))),
+    ("leaves an agent told whom to report to", left("cmux agent new w --report-to lead -d p"), []),
+    ("leaves an agent told so with an equals sign", left("cmux agent new w --report-to=lead -d p"), []),
+    ("leaves a parent's agent whose reply the call prints", left("cmux agent new w --parent lead p"), []),
+    ("names a parent's agent the call only starts", left("cmux agent new w --parent lead -d p") + left("cmux agent new w --detach --parent=lead p"), ["w"] * 2),
+    ("names an agent that reports to no one named", left("cmux agent new w --report-to= -d p") + left("cmux agent new w --no-parent p"), ["w"] * 2),
+    ("names an agent whose prompt speaks of a report", left("cmux agent new w -d -- --report-to lead"), ["w"]),
+    ("names a parent's agent whose wait was killed", left(STAYS, "Exit code 124", True) + left("timeout 20 " + STAYS, "Exit code 124\ncreated w (0b1c2d3e)", True), ["w"] * 2),
+    ("names a parent's agent whose killed wait another command hides", left("timeout 20 " + STAYS + " | tail -3") + left("timeout 20 %s; echo done" % STAYS) + left("cmux agent new w --timeout=20 --parent lead p | tail -3"), ["w"] * 3),
+    ("leaves a parent's agent whose bounded wait ended well", left("timeout 20 " + STAYS), []),
+    ("names a parent's agent nothing stays for", left(STAYS + " > /dev/null 2>&1 &") + left(STAYS + " &") + left("(%s) & sleep 1" % STAYS) + left("{ %s; } &" % STAYS) + left("nohup " + STAYS), ["w"] * 5),
+    ("leaves a parent's agent beside signs that send nothing behind", left("cd /w && %s 2>&1" % STAYS) + left(STAYS + " &> 'a & b'"), []),
+    ("names a parent's agent whose wait the shell tool moved behind", left(STAYS, "Command was moved to the background (ID: bg1) after running for 120s."), ["w"]),
+    ("names a parent's agent once its background wait was stopped", left(STAYS, BEHIND, background=True, then=[ended("killed")]) + left(STAYS, BEHIND, background=True, then=[STOP]), ["w"] * 2),
+    ("leaves a parent's agent whose background wait ended well", left(STAYS, BEHIND, background=True, then=[ended("completed")]), []),
+    ("names a parent's agent detached among other letters", left("cmux agent new -dn w --parent lead p"), ["w"]),
+    ("names a parent's agent whose words a variable may hold", left("cmux agent new w $FLAGS --parent lead p"), ["w"]),
+    ("names an agent whose report's target is a flag", left("cmux agent new w --parent -d p") + left("cmux agent new w --report-to -d p"), ["w"] * 2),
+    ("leaves an agent told whom to report to from behind", left("nohup cmux agent new w --report-to lead p &"), []),
+    ("names an agent start beside a flag it does not take", left("cmux agent start w --report-to lead"), ["w"]),
+    ("reads an agent that reports as a start with no model", shell("cmux agent new w --report-to lead p") + shell("cmux agent new w --parent lead p"), [("w", True)] * 2),
 ]
 for name, got, wanted in ROWS:
     print("PASS: start reader " + name if got == wanted else "FAIL: start reader %s (%r, wanted %r)" % (name, got, wanted))

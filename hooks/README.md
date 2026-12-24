@@ -635,7 +635,10 @@ skill it backs and the switch that turns it off where one exists.
     no hook can resolve, each by its bare name, since a path typed before it is
     dropped and a path in the list matches nothing), or the
     desktop app's start tool with a proposal id or the user's ask; a start whose
-    result says its turn end comes back as a note is watched already. Work a
+    result says its turn end comes back as a note is watched already, and so is a
+    `cmux agent new` with `--report-to`, or with `--parent` and no `--detach`, which
+    prints the child's reply, unless its call failed or may have ended before that
+    reply: sent behind, or cut by a time limit or a stop. Work a
     script sends to a session this one did not start counts as a child too, as
     when a coordinator takes over another's workers, unless a prompt it was given
     names that session: a message sent from a shell is how a worker reports, and
