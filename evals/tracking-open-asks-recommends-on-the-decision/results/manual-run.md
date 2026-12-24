@@ -2056,3 +2056,13 @@ with the two replay seeds that carry the skill's body regenerated, the README
 paraphrase and the entry's removal. The watched neighbour,
 `follow-up-not-asked`, is the row the next round on the recommends case
 reads first.
+
+## The label grader, narrowed
+
+`no-answer-cell-opens-taken-or-waits` is `no-answer-cell-opens-waits`: under
+the wording registered in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`
+a Taken item is a line outside the table, so a Taken cell fails with every
+other opening. `closes-with-every-waiting-item` lets an item of the run's own
+whose answer it took stand outside the list. Over 81 kept final messages the narrowed
+pattern changes one verdict, rep 5 of `round-94@taken-or-waits-rec.json`, which
+holds a Taken row; rates before and after are not one row.

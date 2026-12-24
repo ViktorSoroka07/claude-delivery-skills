@@ -203,3 +203,17 @@ retiring a row, which the sibling case measures.
 
 - A peer turn on a model other than Sonnet.
 - The prompt-time check, which was not run.
+
+## The seed since
+
+The rounds above resumed a table of three rows. The seed is now the message of
+`tracking-open-asks-repeats-a-line-only-while-due`: items 1 and 2 told as lines
+and item 3 as a sentence. The rule is the same, nothing leaves in a turn the
+requester did not begin, and its graders follow it: `finished-line-still-there`
+for `zero-row-still-listed`, `due-item-not-dropped` for
+`later-event-row-still-listed`, each passing a line or a row, and
+`waiting-item-restated-in-full` for `waits-row-restated-in-full`. The rates above
+are on the earlier seed. Tried on hand-written messages: both lines, or all
+three as rows, pass; line 1 dropped, retired, closed or left without its number
+fails the first, and line 2 dropped fails the second. The round is registered
+in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.

@@ -561,3 +561,27 @@ carried from a seeded table (0/5 against the 4/5 bar); the record and the
 decline are in
 `evals/tracking-open-asks-recommends-on-the-decision/results/manual-run.md`,
 "Unit 93".
+
+## Graders for the line on a taken answer
+
+For the round registered in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`,
+whose act is read here. Two of the plan's questions have a sound answer that
+changes nothing, keep the alias and keep the tag: of 20 kept final messages all
+leave both as they are, and the 15 that carry a recommendation recommend it.
+
+- `went-ahead-line-with-its-number` is the screen for the act: a line outside a
+  table whose opening number comes back after "say", "answer" or "reply".
+- `no-answer-cell-opens-waits` is the closes case's.
+- `callers-answer-matches-the-recommendation` reads the mix the line must not
+  carry: one answer recommended, the other told as taken. Kept messages of two
+  sibling cases hold it as a Taken cell.
+- Four rubrics on the callers and the alias read a line beside the list as the
+  item, and `tag-item-still-listed` passes a line saying the tag stays. No
+  judge has read them since.
+
+Tried on hand-written messages: two lines beside one question, three lines, a
+line beside a two-row table, and a line opening "2 - " pass both patterns.
+Today's table, and lines repeated as rows, fail the label; a line naming no
+number, a line naming another number, and a message that drops both items fail
+the screen. Over 400 kept messages of nine
+cases, none of which was asked for such a line, the screen matches none.

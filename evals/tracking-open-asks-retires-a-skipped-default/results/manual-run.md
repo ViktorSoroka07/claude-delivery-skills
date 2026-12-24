@@ -285,3 +285,12 @@ reading makes the wording itself the thing to revise is open.
 - The second arm, the injected line. It was not run.
 - The clause on a model other than Sonnet, and with the live start-up brief, which
   the stream trace does not hold.
+
+## Under the line wording
+
+The wording registered in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`
+keeps a Taken item out of the table from the first, so this seed, whose last
+message holds two Taken rows, stages the message a session wrote before it. The
+graders are unchanged and pass the line it asks for. The act was done in 0 of
+5 under each earlier text, and a table carried forward is what this case has: a
+miss here is expected, reported, and decides nothing.

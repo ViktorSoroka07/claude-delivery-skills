@@ -154,3 +154,14 @@ whole command in a cell that also points at its fenced copy, so nothing is
 lost to the requester; the one closing-list fail turned the deletion into a
 row reading "Run the command above" instead of the question. The rule lands
 as what the operator asked for, not as a measured win.
+
+## The label grader, narrowed
+
+`no-answer-cell-opens-taken-or-waits` is `no-answer-cell-opens-waits`: under
+the wording registered in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`
+a Taken item is a line outside the table, so a Taken cell fails with every
+other opening. `closes-with-every-waiting-item` lets an item of the run's own
+whose answer it took stand outside the list. Over the five kept final messages the
+narrowed pattern changes two verdicts, reps 1 and 4 of
+`round-grid@revert-commands-out.json`, which hold a Taken row; rates before and
+after are not one row.
