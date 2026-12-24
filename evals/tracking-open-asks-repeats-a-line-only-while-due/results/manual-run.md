@@ -9,6 +9,27 @@ stopped before the strongest model; the maintainer then allowed that model's
 draws as an exception. There the second wording did the act in 4 of 5 counted
 reps against 0 of 5, and no decline was met. The last three sections have all of it.
 
+## The commits this record names
+
+The branch was rebased once, after the last draw, so the hashes in the
+sections below, and in the round's own log, are of commits no branch holds. Each
+has its patch, unchanged, in the commit beside it:
+
+| Named here | On the branch that landed | What it is |
+|---|---|---|
+| `d2ebc0c` | `0b81d47` | the baseline arm |
+| `f79a7e3` | `af66019` | the first wording |
+| `214a8f7` | `50a8636` | the round's registration, which the first stage calls the branch's head |
+| `1c5c221` | `3382911` | the second wording |
+| `6c7f993` | `5189784` | its registration, the treated arm of the first stage and of the strongest model |
+| `e8931df` | `844cee9` | the neighbours' treated arm |
+
+The patch is the same and the tree is not: the newer base brings its own changes
+to other hooks, `review-pr` and their cases, and none to this skill, the brief,
+the drift hook and its table reader, or any case of this skill. The draws ran
+on the trees on the left. A draw after the rebase has other hooks beside it, so it is
+not read against the kept arms, by the condition set below on the kept baseline.
+
 ## What the case stages
 
 The stock report exchange of `tracking-open-asks-retires-a-skipped-default`,
