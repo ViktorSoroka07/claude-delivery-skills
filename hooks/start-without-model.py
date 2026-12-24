@@ -37,8 +37,9 @@ import session_starts  # noqa: E402
 
 START_TOOL = "mcp__ccd_session__start_session"
 FIELD, FLAG = "the call's `model` field", "`--model <id>` on the command line"
+TYPED = "`--model <id>` after `claude`, inside the text the call types or runs"
 AGENT = {"new": "`-m claude/<model>` on the `cmux agent new` command",
-         "start": "`--model <id>` behind the `--` of the `cmux agent start` command"}
+         "start": "`--model <id>` behind the `--` of the `cmux agent start` command", "chat new": FLAG}
 
 
 def filled(value):
@@ -57,7 +58,7 @@ def command_unnamed(command):
     """Where the first start a command leaves without a model would name one."""
     for start in session_starts.in_command(command):
         if start.unnamed:
-            return AGENT.get(start.verb, FLAG)
+            return AGENT.get(start.verb, TYPED)
     return None
 
 
@@ -65,7 +66,7 @@ def script_unnamed(script):
     """Where the first start a script leaves without a model would name one."""
     for found in session_starts.in_script(script_text.read(script)):
         if found.start.unnamed:
-            return FIELD if found.call.verb == session_starts.CHAT else FLAG
+            return FIELD if found.call.verb == session_starts.CHAT else TYPED
     return None
 
 

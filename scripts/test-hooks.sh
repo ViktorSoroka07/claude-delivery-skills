@@ -1597,7 +1597,12 @@ for cmd in 'cmux agent new w -m claude -d "p"' 'cmux agent new w --harness claud
   lacks "start-model hook asks for no bare model id: $cmd" "$out" "--model <id>"
 done
 contains "start-model hook names an agent start's launcher words" "$(start_bash 'cmux agent start w --cmd claude --model opus')" "\`--model <id>\` behind the \`--\` of the \`cmux agent start\` command"
-contains "start-model hook names a typed start's flag from the shell" "$(start_bash "cmux send --workspace w 'claude -n w'")" "\`--model <id>\` on the command line"
+TYPED="\`--model <id>\` after \`claude\`, inside the text the call types or runs"
+for cmd in "cmux send --workspace w 'claude -n w'" "cmux terminal t1 send --text claude --wait none --model sonnet" "cmux new-workspace --command claude"; do
+  contains "start-model hook puts a typed start's flag in its text: $cmd" "$(start_bash "$cmd")" "$TYPED"
+done
+contains "start-model hook puts a scripted start's flag in its text" "$(start_script 'await cmux.terminal_input_write({text: "claude"});')" "$TYPED"
+empty "start-model hook passes a typed start that follows its words" "$(start_bash 'cmux terminal t1 send --text "claude --model sonnet" --wait none')"
 contains "start-model hook names a chat's flag from the shell" "$(start_bash 'cmux agents chat new --name w -- "p"')" "\`--model <id>\` on the command line"
 for tool in Bash mcp__ccd_session__start_session mcp__cmux__cmux_exec mcp__my-mux__cmux_exec BashOutput mcp__cmux__cmux_docs mcp__cmux__cmux_exec_log; do
   "$PY" -c 'import json, re, sys
