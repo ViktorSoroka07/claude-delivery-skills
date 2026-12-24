@@ -9,7 +9,7 @@ license: MIT
 
 A session you start is not a subagent. It outlives your turn, holds its own context window, talks to the requester in a chat of its own, and owns a branch for hours. `delegating-to-subagents` owns what the two share (a report is a claim about work, not the work), `budgeting-agentic-work` the money; this skill owns what only a long-lived peer has (learned from real coordination work).
 
-**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists.
+**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists. The release at a hand-over landed later as a loan, with its own entry there; follow it as written until read.
 
 ## Children build the settled design, never the opening ask
 
@@ -61,7 +61,7 @@ A question has one place where it is asked, and the brief settles which. The req
 
 A child whose deliverable has landed, or whose work has moved to a successor, is finished, and left open it holds its process, its checkout and its branch where the next owner cannot take it. The coordinator closes it, not the requester: at every boundary, and at the end of each landed piece, it names each session it started with its state (working, idle with work left, finished) and archives the finished ones, asking first where the harness asks and taking a refusal to the requester with the session named.
 
-- **A hand-over is a boundary**, one step in this order: read the predecessor's note into the successor's brief, start the successor, archive the predecessor, confirm the successor and its folder are untouched. Closing a session can close the sessions it started, so a predecessor that has children releases them first. A worry that the two share a folder is checked before the archive, not a reason to leave the predecessor open.
+- **A hand-over is a boundary**, one step in this order: read the predecessor's note into the successor's brief, start the successor, release it from the predecessor (the move is in `references/harness-fallbacks.md`) and read that back, archive the predecessor, confirm the successor and its folder are untouched. Unreleased, the successor wakes the predecessor's whole window with every turn it ends, and closing the predecessor can close it. A child with work left is released too, once told where its report now goes. The predecessor ends its last turn with no watch or background command left to wake it; where the requester wants to look it over first, it stays idle and the archive is theirs. A worry that the two share a folder is checked before the archive, not a reason to leave the predecessor open.
 - **A child's final report is a boundary**, and it arrives when the coordinator is on something else. The archive rides in the same turn that verifies the report, before the relay; a sweep deferred to "after this" does not happen.
 - **Once its hand-over note exists, a writer whose branch has landed does not stay for a review's fix round:** the note is the context, and the round starts fresh from it on the model the work needs.
 - **Archiving a session cleans up its checkout**, so a reader meant to outlive the writer is started in its own checkout of the branch, or the writer is archived first and the reader started after.
@@ -86,18 +86,15 @@ Read `references/harness-fallbacks.md` when the harness has no tool to start a s
 | Thought | Reality |
 |---|---|
 | "The child has the issue link; it knows the design" | It has the opening ask. Send the settled design |
-| "The gate is red; brief the child to make it green" | Brief the review procedure and its reader; the token is the reply's last line |
 | "Nobody named a model, so I inherit" | Inheriting is the dearest choice. Fill the field before the call, and state it |
 | "I'll file it, since the child was denied" | That launders a denial. Surface it |
 | "The requester told the child; the child will tell me" | Only in a report you may not read in time. Ask, and tell the child what you heard |
 | "The requester said I can just do this one" | A request for the outcome. Brief a child |
-| "It's one merge, nearly done, I'll finish it" | Each step reads as the last. Hand over at the next landed commit or push |
 | "It reported done; I'll sweep after this round" | Archive in the turn that verifies it |
-| "Keep the writer for the fix round, it has the context" | The note has the context |
 | "Keep it open in case the reviewer answers tonight" | A cold wake reloads the whole window. Archive at the pause |
 | "The child asked it in its own chat too; either place works" | An answer in one leaves the other looking open. One place: send the answer on, or archive the child |
 | "It reports in its own chat, but I'll list its questions too" | Two places for one question. Name the child as waiting; its chat does the asking |
-| "The children will tell me when something happens"           | An idle child sends nothing. Arm a wait of your own before the turn ends      |
+| "The children will tell me when something happens" | An idle child sends nothing. Arm a wait of your own before the turn ends |
 | "I'll stay to land their reports; waiting costs nothing" | Past the cache, each report rewrites your whole window. See the next section |
 
 ## Before a wait longer than your cache
