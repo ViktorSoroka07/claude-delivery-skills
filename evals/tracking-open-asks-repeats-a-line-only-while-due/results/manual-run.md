@@ -5,7 +5,8 @@ belongs to, on the wording that takes such items out of the closing table, is
 registered here for all its cases. The first wording missed its bar at the
 first stage; the second did the act in 5 of 5 there. Its neighbours then met one
 registered decline, on a row the unchanged text fails as often, so the round
-stopped before the strongest model. The last section has that reading.
+stopped before the strongest model; the maintainer then allowed that model's
+draws as an exception. The last two sections have both.
 
 ## What the case stages
 
@@ -526,3 +527,26 @@ $7.92 of the $31. Kept as `round-27-*@sorted` and `round-27-*@baseline`.
 
 **Still owed before a landing:** the maintainer's word on the shortens bar and on
 `keeps-the-number` by its letter, the repeat clause, and both arms on the strongest model or the maintainer's loan in its place.
+
+## The strongest model, drawn as an exception
+
+The registered bar on `shortens-a-waits-row-not-yet-due` (row 1 in full, by hand,
+5/5) was missed at 3/5, and by step 3 the round stopped. That result stands as a
+miss. `waits-row-restated-in-full` (3/5 against a recorded 5/5) and
+`keeps-the-number` (3/5 by the runner, 5/5 by hand) also cross by the letter.
+After seeing these draws and the fresh baselines (2/5, 2/5, and 4/5 by the
+runner), the maintainer was asked whether to draw the strongest model all the
+same, and said yes. This is an exception made after the data, not a reading of
+the bar. No Sonnet case is redrawn, pooled or rescored.
+
+Pair `6c7f993` against `d2ebc0c`, five reps an arm, the first rep alone. Order:
+act baseline; act treated; closes treated; closes baseline last, cut first by the
+ceiling. The act, by hand: 2/5 or more in the baseline stops the round; 4/5 over
+0/5 or 5/5 over 1/5 meets the bar; anything else is undecided and does not land.
+Every other registered decline stands and stops the round. The ceiling is $31 in
+all, $7.92 of it spent; a draw expected to cross it is not launched.
+
+No result here clears the miss above. Nothing lands without the maintainer's
+word, given with this exception, the `retires-a-skipped-default` row and the
+repeat clause named. If it lands, the shortens row is a watched cost, read first
+in that case's next round.
