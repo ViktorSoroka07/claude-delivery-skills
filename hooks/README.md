@@ -161,7 +161,11 @@ skill it backs and the switch that turns it off where one exists.
     one nor one under the poster's own login, stopped until `verifying-before-sending` is
     loaded, `feedback` adds a shell read of a pull request's review
     comments or threads that fetches their text - a count, or a thread query or `jq` filter
-    whose output holds no `body` or `diff` field, passes - stopped until `addressing-review-feedback` is loaded, and `prbody` adds a
+    whose output holds no `body` or `diff` field, passes; a query written out in the
+    command is judged by itself; one that comes from a file, a variable or a substitution,
+    or stands beside anything naming comments or reviews, another query that is not as
+    plain, or a `gh api` address not shown in full, is judged by every word of the
+    command - stopped until `addressing-review-feedback` is loaded, and `prbody` adds a
     `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded;
     it is off unless the variable is set, and it switches on a pilot that is not yet judged.
 

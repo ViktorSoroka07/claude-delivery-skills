@@ -586,6 +586,14 @@ THREADS_READ = re.compile(r"reviewThreads")
 THREADS_SELECTED = re.compile(r"reviewThreads\s*(?:\([^)]*\))?\s*\{")
 QUERY_FILE = re.compile(r"query=(?:@(?!-)|\"?\$\(|\"?`)|--input\s+(?!-(?:\s|$))")
 TEXT_FIELD = re.compile(r"\bbody\w*|\bdiff\b", re.I)
+GRAPHQL_CALL = re.compile(r"\bgh\s+api\s+graphql(?=\s)")
+IN_VIEW = re.compile(r"(?:[^'\"\\$`]|'[^']*'|\"(?:[^\"\\$`]|\\[\"\\$`])*\")*")
+VARIABLE_VALUE = re.compile(r"(?<=\(number:)\$\w+|(?<=\s)-[fF]\s+(?!query=)\w+=(?:\$\w+|\"\$\w+\")(?=\s|$)")
+FED_QUERY = re.compile(r"query=@|--input\b|\bxargs\b")
+COMMENT_SOURCE = re.compile(r"graphql|reviewThreads|comments|reviews|/timeline\b|/events\b|\bGH_DEBUG\b"
+                            r"|\bgh\s+(?:pr|issue)\s+view\b[^\n;|&]*\s-c\b", re.I)
+API_CALL = re.compile(r"\bgh\s+api\s+")
+SEEN_ENDPOINT = re.compile(r"/?[a-z][^\s$`{]*(?=\s|$)")
 JQ_PATH = re.compile(r"\.(?:\[-?\d*(?::-?\d*)?\]|[A-Za-z_]\w*)(?:\.?\[-?\d*(?::-?\d*)?\]|\.[A-Za-z_]\w*)*")
 JQ_STRING = re.compile(r'"(?:[^"\\]|\\[^(]|\\\([^()"]*\))*"')
 JQ_FORMAT = re.compile(r"@(?:tsv|csv|sh|json|text)|join\(\s*\"[^\"]*\"\s*\)|sort|unique|reverse|first|last|tostring")
@@ -781,11 +789,35 @@ def quiet_rest(raw, piped, pattern=REST_READ):
     return True
 
 
+def dequoted(text):
+    """`text` with its quote marks dropped, as the shell joins the pieces of one word."""
+    return text.replace("'", "").replace('"', "")
+
+
+def closed_query(raw, stripped):
+    """Whether a shell segment is a gh GraphQL call that holds everything it sends and names no text
+    field: nothing in it comes from a file, from standard input, from a substitution or from a
+    variable other than a pull request's number or a query variable's value."""
+    text = dequoted(raw)
+    return bool(GRAPHQL_CALL.search(stripped) and IN_VIEW.fullmatch(VARIABLE_VALUE.sub("0", raw))) \
+        and not (FED_QUERY.search(text) or TEXT_FIELD.search(text) or SHOWS_ALL.search(text))
+
+
 def quiet_threads(command):
-    """Whether a command's review-thread query is in its own text and names no text field."""
-    unquoted = command.replace("'", "").replace('"', "")
+    """Whether a command reads review threads without their text. Each closed query is judged by
+    itself; what stands beside them then has to name no source of comment text and no gh endpoint
+    the command does not show. A command that fails this is judged whole: its query is in its own
+    text, and no word of the command is a text field."""
+    beside, at = "", 0
+    for begin, end, raw, stripped in segments(command):
+        if raw == command[begin:end] and closed_query(raw, stripped):
+            beside, at = beside + command[at:begin], end
+    beside = dequoted(beside + command[at:])
+    if not COMMENT_SOURCE.search(beside) and all(
+            SEEN_ENDPOINT.match(beside, call.end()) for call in API_CALL.finditer(beside)):
+        return True
     return bool(THREADS_SELECTED.search(command)) and not QUERY_FILE.search(command) \
-        and not TEXT_FIELD.search(unquoted) and not SHOWS_ALL.search(command)
+        and not TEXT_FIELD.search(dequoted(command)) and not SHOWS_ALL.search(command)
 
 
 def reach_acts(command):
