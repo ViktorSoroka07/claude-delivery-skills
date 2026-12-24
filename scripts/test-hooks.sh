@@ -3881,12 +3881,47 @@ empty "drift hook does not report a line dropped with nothing said" "$out"
 out=$(drift_run "[$BEFORE, (\"assistant\", $TOOK), (\"user\", \"Go on.\")]" "$ONE")
 empty "drift hook takes a line for the word on how its row left" "$out"
 out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" "$TOOK + $ONE")
-empty "drift hook reads a row turned into a line as the same item" "$out"
-out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" '"- **2:** Went ahead with renaming the config file, because nothing reads it; say 2 to change it.\n"')
-contains "drift hook names a line that takes another item's number, with no table beside it" "$out" "Number 2 held"
-lacks "drift hook does not call an item unsaid where the message holds no table" "$out" "Number 1"
-out=$(drift_run "[(\"assistant\", $TOOK), (\"user\", \"Carry on.\")]" '"- **2:** Went ahead with renaming the config file, because nothing needs it; say 2 to change it.\n"')
+empty "drift hook does not call a row unsaid that turned into a line" "$out"
+KEPT='"- **2:** Went ahead with keeping it, because a build reads it; say 2 to change it.\n\n"'
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" "$KEPT + $ONE")
+empty "drift hook reports no line of the message itself, whose words may name its row by it" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Carry on.\")]" "$KEPT")
+empty "drift hook reports no line of a message with no table" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT + $ONE), (\"user\", \"2: delete it after all\")]" 'L((1, "Push the branch?"), (2, "Delete that old worktree?"))')
+empty "drift hook reads a line that came from a row as that row's item when the row returns" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT + $ONE), (\"user\", \"Go on.\"), (\"assistant\", $ONE), (\"user\", \"Open 2 again.\")]" 'L((1, "Push the branch?"), (2, "Delete that old worktree?"))')
+empty "drift hook finds the row a line came from behind a later list" "$out"
+out=$(drift_run "[$BEFORE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT + $ONE), (\"user\", \"Carry on.\")]" 'L((1, "Push the branch?"), (2, "Rename the config file?"))')
+contains "drift hook names a new question under the number of a row turned into a line" "$out" "Number 2 held"
+out=$(drift_run "[$BEFORE, (\"user\", \"Go on.\"), (\"assistant\", \"- **2:** Went ahead with leaving the checkout alone; say 2 to change it.\"), (\"user\", \"Carry on.\")]" 'L((1, "Push the branch?"), (2, "Remove that checkout?"))')
+empty "drift hook reads a returning row that shares a word with its line alone" "$out"
+out=$(drift_run "[(\"assistant\", $TOOK), (\"notice\", \"Task done.\"), (\"assistant\", $KEPT), (\"user\", \"Carry on.\")]" 'L((2, "Delete that old worktree?"))')
+empty "drift hook reads a line said twice as one item" "$out"
+out=$(drift_run "[(\"assistant\", $TOOK), (\"notice\", \"Task done.\"), (\"assistant\", $KEPT), (\"user\", \"Carry on.\")]" 'L((2, "Rename the config file?"))')
+contains "drift hook quotes the line as it was said last" "$out" 'Number 2 held \"Went ahead with keeping it,'
+out=$(drift_run "[(\"assistant\", $TOOK), (\"user\", \"Go on.\"), (\"assistant\", L((2, \"Tag the release?\"))), (\"user\", \"Carry on.\")]" 'L((2, "Delete the old worktree?"))')
+contains "drift hook reads no line from before the row a number held last" "$out" "Number 2 held"
+out=$(drift_run "[(\"assistant\", L((2, \"Rename the config file?\"))), (\"user\", \"Go on.\"), $BEFORE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT), (\"user\", \"Carry on.\")]" 'L((1, "Push the branch?"), (2, "Rename that config file?"))')
+contains "drift hook follows a line back to the row it came from and no further" "$out" "Number 2 held"
+THREE='("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?"), (3, "Tag the release?")))'
+out=$(drift_run "[$THREE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT + $ONE), (\"user\", \"Carry on.\")]" 'L((1, "Push that branch?"), (3, "Rename the config file?"))')
+empty "drift hook reads an older list for a line's row alone, not for another number's" "$out"
+out=$(drift_run "[$THREE, (\"user\", \"Go on.\"), (\"assistant\", $KEPT + $ONE), (\"user\", \"Carry on.\")]" 'L((1, "Push that branch?"))')
+empty "drift hook asks what left of the nearest list, not of one read for a line's row" "$out"
+out=$(drift_run '[("assistant", "- **2:** I kept the old worktree. Say **2** if you want it deleted."), ("user", "Carry on.")]' 'L((2, "Rename the config file?"))')
+contains "drift hook reads a line that opens in its own words" "$out" "Number 2 held"
+out=$(drift_run '[("assistant", "- **2:** Went ahead with keeping the old worktree, because a build reads it; say 2 to change it."), ("user", "Carry on.")]' 'L((2, "Replace the config with a default, because it went stale?"))')
 contains "drift hook does not take the words every line carries for a shared item" "$out" "Number 2 held"
+out=$(drift_run '[("assistant", L((1, "Ship with the flag?"))), ("user", "Carry on.")]' 'L((1, "Merge with a squash?"))')
+empty "drift hook keeps every word of a row, the ones a line always carries included" "$out"
+out=$(drift_run '[("assistant", "- **2:** left the list, on your reply \"2: yes, delete it\"; done in a1b2c3d.\n3. Closed by your answer (3: yes).\n1. I would think, say 1 hour is enough."), ("user", "Carry on.")]' 'L((1, "Push the branch?"), (2, "Rename the config file?"), (3, "Tag the release?"))')
+empty "drift hook takes no closed item and no figure for a line" "$out"
+LONG_LINE='"1. x" + " ." * 40000 + "\n1. x" + " " * 80000 + "y; say 2 to" * 8000 + "\n- **2:**" + " " * 80000 + "\n"'
+START=$(date +%s)
+out=$(drift_run "[(\"assistant\", $LONG_LINE), (\"user\", \"Carry on.\")]" 'L((2, "Rename the config file?"))')
+empty "drift hook says nothing on a long run of spaces and dots" "$out"
+if [ $(($(date +%s) - START)) -lt 4 ]; then slow=0; else slow=1; fi
+check "drift hook reads a long numbered line in time that grows with its length" 0 "$slow"
 out=$(drift_run "[(\"assistant\", $TOOK), (\"user\", \"Go on.\"), (\"assistant\", L((2, \"Tag the release?\"))), (\"user\", \"Carry on.\")]" 'L((2, "Tag that release?"))')
 empty "drift hook compares with what a number held last" "$out"
 out=$(drift_run '[("assistant", L((1, "Push the branch?"), (2, "Delete the old worktree?"), (3, "Tag the release?"))), ("user", "Carry on.")]' "$TOOK"' + "**Waiting on you (1):** should the branch be pushed? I recommend yes.\n"')

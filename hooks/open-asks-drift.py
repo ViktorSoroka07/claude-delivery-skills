@@ -27,18 +27,26 @@ An answer the session took itself stands outside that table as a line of its
 own, "- **3:** Went ahead with ...; say 3 to change it", and holds its number
 all the same. The line is dropped once the requester has written again, with
 nothing said, so its number is remembered from any message in reach and its
-absence is never reported.
+absence is never reported. A line is known by its own number at its head and in
+its closing "say 3 to ..." or "say 3 if ...", since a session seldom opens one
+in the skill's words. A line of the message itself is never reported: a row
+becomes a line under its own number, and "went ahead with keeping it" names the
+row in no word of the row's.
 
-Reused: a number whose item here and whose item where it was last seen, in the
-earlier list or on a line, share no word of four letters or more, compared by
-its first STEM letters, and no figure of two digits or more; the words every
-such line carries are left out.
-Unsaid, asked only of a message that holds a table, since a lone waiting item
-is a sentence: a number in the earlier list and not in this one that no line outside a
+Reused: a number whose row here shares no word of four letters or more, compared
+by its first STEM letters, and no figure of two digits or more, with the item
+the number last held, in the earlier list or on a line; an item last held on a
+line is that line's words, less the ones every such line carries, and those of
+the row or the lines it came from.
+Unsaid: a number in the earlier list and not in this one that no line outside a
 table names, in this message or in any since the earlier list, the requester's
 included: an item they answered by its number has its address on the page
-already. A reworded question shares a word, and a number named for any reason
+already. A message with no table is asked neither, since a lone waiting item is
+a sentence. A reworded question shares a word, and a number named for any reason
 counts as said, so both under-report.
+
+Not read: a line written in another language, so a reuse of its number is
+missed. A line the session only quotes from someone else is taken for its own.
 
 The hand-off reaches the model as additional context once per prompt: the stop
 that follows it is left alone. Fails open: any error emits nothing.
@@ -57,8 +65,8 @@ SHOWN = 3
 QUOTED = 70
 NUMBER = re.compile(r"^\**(?:#|№)?\s*(\d{1,3})[.)]?\**$")
 DEFAULT = re.compile(r"^\W*(?:taken|waits)\b", re.I)
-LINE = re.compile(r"^\s*(?:[-*+]\s+)?\**#?(\d{1,3})\**\s*[:.)–—-]\**\s+"
-                  r"(\S.*?)[\s;,.]*\b(?:say|answer|reply)\b\D{0,12}\1(?!\d)", re.I)
+OPENS = re.compile(r"^\s*(?:[-*+]\s+)?\**#?(\d{1,3})\**\s*[:.)–—-]\**\s+")
+SAY = re.compile(r"\bsay\s[\"'`*#]{0,3}(\d{1,3})(?:[\"'`*]{0,3}\s(?:to|if|and)\b|:)", re.I)
 FRAME = re.compile(r"\b(?:went|ahead|will|with|once|because)\b", re.I)
 WORD = re.compile(r"\w{4,}|\d{2,}")
 RANGE = re.compile(r"(?<![\w.$/])(\d{1,3})\s*(?:-|–|—|to|through)\s*(\d{1,3})(?![\w%/])")
@@ -95,12 +103,18 @@ def open_list(message):
 def taken_lines(message):
     """The answers the message says the session took, as {number: item}: a line
     whose own number comes back as what to say to change it."""
-    hits = [LINE.match(line) for line in unfenced(message)]
-    return {int(hit.group(1)): hit.group(2) for hit in hits if hit}
+    taken = {}
+    for text in unfenced(message):
+        opens = OPENS.match(text)
+        for say in SAY.finditer(text, opens.end()) if opens else ():
+            if say.group(1) == opens.group(1):
+                taken[int(say.group(1))] = text[opens.end():say.start()].rstrip(" ;,.")
+                break
+    return taken
 
 
 def stems(item):
-    return {word[:STEM] for word in WORD.findall(FRAME.sub(" ", item.lower()))}
+    return {word[:STEM] for word in WORD.findall(item.lower())}
 
 
 def named(message):
@@ -169,26 +183,34 @@ def earlier_texts(events, message):
 
 
 def drift(message, events, prompt_id=None):
-    """(reused, unsaid) between the message's items and what their numbers held
+    """(reused, unsaid) between the message's list and what its numbers held
     before: [(number, old item, new item)] and [(number, old item)]."""
-    rows = open_list(message) or {}
-    now = {**taken_lines(message), **rows}
+    now = open_list(message)
     if not now:
         return [], []
     said = named(message)
     if prompt_id is not None:
         events = line(events, lambda event: event.get("promptId") == prompt_id)
-    before, held = {}, {}
+    before, held, words, on_a_line = {}, {}, {}, set()
     for own, text in earlier_texts(events, message):
-        listed = {} if before or not own else open_list(text) or {}
         if own:
-            held = {**taken_lines(text), **listed, **held}
-        before = before or listed
+            listed = open_list(text) or {}
+            for n, item in taken_lines(text).items():
+                if n not in held or n in on_a_line:
+                    held.setdefault(n, item)
+                    words[n] = words.get(n, set()) | stems(FRAME.sub(" ", item))
+                    on_a_line.add(n)
+            for n, item in listed.items():
+                if n in on_a_line or not before and n not in held:
+                    held.setdefault(n, item)
+                    words[n] = words.get(n, set()) | stems(item)
+                    on_a_line.discard(n)
+            before = before or listed
         if not before:
             said |= named(text)
     reused = [(n, held[n], now[n]) for n in sorted(now)
-              if n in held and not stems(held[n]) & stems(now[n])]
-    unsaid = [(n, before[n]) for n in sorted(before) if rows and n not in now and n not in said]
+              if n in held and not words[n] & stems(now[n])]
+    unsaid = [(n, before[n]) for n in sorted(before) if n not in now and n not in said]
     return reused, unsaid
 
 
