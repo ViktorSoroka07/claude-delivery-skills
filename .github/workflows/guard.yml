@@ -166,6 +166,8 @@ jobs:
       - name: Consistency-gate self-tests
         run: sh scripts/test-repo-checks.sh
 
+      # Also holds every SKILL.md but review-pr's to 18,000 bytes, what a
+      # compaction gives back of a loaded skill.
       - name: Reference integrity
         run: sh scripts/check-refs.sh
 

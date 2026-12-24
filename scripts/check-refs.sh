@@ -3,8 +3,8 @@
 # references resolve: references/*.md named by skills (their own or another
 # skill's, as ../<skill>/references/*.md), delivery-skills:<name>
 # mentions, hooks.json command paths, relative markdown links, each replay
-# case's history.jsonl against what its generator builds from the tree, and
-# skill bodies free of positional arguments. Exit 0
+# case's history.jsonl against what its generator builds from the tree, skill
+# bodies free of positional arguments, and SKILL.md sizes. Exit 0
 # clean; exit 1 with one BROKEN line per failure. Optional $1 = tree root.
 # shellcheck disable=SC2013  # word-splitting the $(grep) and $(git ls-files)
 # loops is intended: grep tokens are spaceless by their charsets, and tracked
@@ -81,6 +81,19 @@ for f in "$ROOT"/skills/*/SKILL.md; do
   for n in $(grep -nE '\$[0-9]' "$f" | cut -d: -f1); do
     broken "${f#"$ROOT"/}:$n names a positional argument the loader rewrites"
   done
+done
+
+# 7. Every SKILL.md is at most 18,000 bytes. After a compaction the harness
+#    gives a loaded skill back from its start and cuts the rest, near 18,000
+#    characters at the lowest seen, so a rule past that is lost with nothing
+#    said. Bytes are never fewer than characters, so the count errs early.
+#    review-pr is over the limit and is the one exception.
+SKILL_BYTES=18000
+for f in "$ROOT"/skills/*/SKILL.md; do
+  [ -f "$f" ] || continue
+  [ "$(basename "$(dirname "$f")")" = review-pr ] && continue
+  size=$(($(wc -c < "$f")))
+  [ "$size" -le "$SKILL_BYTES" ] || broken "${f#"$ROOT"/} is $size bytes, over the $SKILL_BYTES a compaction gives back - shorten it, or move text only some sessions need to references/"
 done
 
 if [ "$fails" -gt 0 ]; then

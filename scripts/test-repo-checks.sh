@@ -156,6 +156,33 @@ printf 'Key: `ssh -G host | awk '"'"'$1 == "hostname" { print $2 }'"'"'`.\n' >> 
 sh "$CHECK" "$WORK/t5e" >/dev/null 2>&1
 check "positional argument in a skill body is caught" 1 $?
 
+# 5f. A SKILL.md of 18,000 bytes passes and one byte more fails, counted in
+#     bytes: a dash of three bytes is not one, which only a UTF-8 locale can
+#     tell. review-pr alone may be longer.
+mkplugin t5f
+fill() { # $1 = file, $2 = size in bytes to pad it to
+  short=$(($2 - $(wc -c < "$1")))
+  head -c "$short" /dev/zero | tr '\0' 'x' >> "$1"
+}
+fill "$WORK/t5f/skills/demo/SKILL.md" 18000
+sh "$CHECK" "$WORK/t5f" >/dev/null 2>&1
+check "a skill at the size limit passes" 0 $?
+printf 'x' >> "$WORK/t5f/skills/demo/SKILL.md"
+sh "$CHECK" "$WORK/t5f" 2>&1 | grep -q 'BROKEN: skills/demo/SKILL.md is 18001 bytes'
+check "a skill one byte over the limit is caught by name and size" 0 $?
+mkplugin t5g
+fill "$WORK/t5g/skills/demo/SKILL.md" 17998
+printf '\342\200\224' >> "$WORK/t5g/skills/demo/SKILL.md"
+LC_ALL=en_US.UTF-8 sh "$CHECK" "$WORK/t5g" >/dev/null 2>&1
+check "a skill over the limit in bytes and under it in characters is caught" 1 $?
+mkplugin t5h
+mkdir -p "$WORK/t5h/skills/review-pr"
+cp "$WORK/t5h/skills/demo/SKILL.md" "$WORK/t5h/skills/review-pr/SKILL.md"
+sed -i.bak 's|See references/how.md, ||' "$WORK/t5h/skills/review-pr/SKILL.md"
+fill "$WORK/t5h/skills/review-pr/SKILL.md" 18001
+sh "$CHECK" "$WORK/t5h" >/dev/null 2>&1
+check "review-pr may be over the limit" 0 $?
+
 GEN="$ROOT/scripts/generate-inventory.sh"
 
 # 6. The generator rewrites a stale count from the tree, and the result is

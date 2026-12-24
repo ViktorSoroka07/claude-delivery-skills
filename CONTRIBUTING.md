@@ -1528,8 +1528,10 @@ only by rewriting history.
    runs no `hooks/*.py`, fail the generator too.
 3. `sh scripts/check-refs.sh` - verifies the tree's internal references
    resolve, that no skill body names a positional argument the loader
-   rewrites, and that each replay case's `history.jsonl` is byte-identical to
-   what its `make-history.py` builds from the tree now. Any change that alters
+   rewrites, that every `SKILL.md` but review-pr's is at most 18,000 bytes,
+   what a compaction gives back of a loaded skill, and that each replay
+   case's `history.jsonl` is byte-identical to what its `make-history.py`
+   builds from the tree now. Any change that alters
    what a generator builds - to the brief, to the skill a seed loads, or to the
    generator itself - fails it as stale until the fixture is regenerated,
    naming the command that regenerates it. A generator that cannot build at
