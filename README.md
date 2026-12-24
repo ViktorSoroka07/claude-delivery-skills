@@ -435,8 +435,8 @@ That's the default path. [`review-pr`](skills/review-pr/SKILL.md) also carries, 
 - **compact** — fewer threads: one defect class becomes one thread, across
   files. The packing is worked out in every review, while the findings are in
   context; asking for it posts from that plan rather than starting a new pass
-- **staged posting** — GitHub PENDING reviews, for holding publication until
-  you submit
+- **staged posting** — GitHub PENDING reviews, or GitLab draft notes (publishing those
+  through the API is untried), for holding publication until you submit
 - **apply mode** — fixes land only after every new test is proven failing
   against the pre-fix code
 - **thread disposition** — reply-and-resolve with verification that each fix

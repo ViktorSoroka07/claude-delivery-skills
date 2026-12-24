@@ -235,7 +235,8 @@ skill it backs and the switch that turns it off where one exists.
     without naming its model: the desktop app's session-start tool with its `model`
     field empty, or a start through a terminal multiplexer that names none: a `cmux
     send`, `send-panel` or `--command` text that runs `claude` with neither `--model`
-    nor `ANTHROPIC_MODEL`, a `cmux agent new`, `agent start` or `agents chat new`, or
+    nor `ANTHROPIC_MODEL`, a `cmux agent new` or `agents chat new`, a `cmux agent start`
+    whose command is such a `claude`, or
     the same acts in a script its MCP tool runs (`agents_chat_new`, a start typed with
     `terminal_input_write`, a new workspace whose `shell` or `argv` is one). The MCP
     tool is matched as `cmux_exec` under any server name, since that name is the
@@ -250,7 +251,8 @@ skill it backs and the switch that turns it off where one exists.
     card, a fork, a cloud session), help, headless and subcommand runs, a start
     whose words a variable may expand to flags, one that names an agent or a settings
     file of its own, a call that sets `ANTHROPIC_MODEL`, prose typed to a session,
-    a script it cannot read, another harness, a preset or a session whose settings are
+    a script it cannot read, a `cmux agent start`
+    that gives no command, another harness, a preset or a session whose settings are
     copied, and a launcher of the user's own; a subagent's model comes from its
     agent definition and is left to `delegating-to-subagents`. It refuses rather than warns because a warning
     arrives after the session has started. Backs `coordinating-sessions`.
@@ -642,8 +644,10 @@ skill it backs and the switch that turns it off where one exists.
     wait, the multiplexer's own background command and watch among them, since
     the hook cannot tell a loop that reads the child from a build; a wait inside
     a script ends with the call and counts for nothing. A loop over values the
-    script works out is read as one child, and a start or a close made through a
-    helper function's parameters is not seen. The line asks for one
+    script works out, or a chat started inside a helper function, is read as one
+    child however often it runs; a start whose command text is a helper
+    function's parameter, and a close whose target is one, are not seen. The
+    line asks for one
     background command that ends on each event the session would act on and on
     a quiet bound, or for the child to be closed, and lets a session handing
     its work to a successor say so in one line. Replayed over 575 kept
