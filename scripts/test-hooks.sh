@@ -1268,6 +1268,7 @@ cat > "$WORK/start_reader.py" <<'PY'
 import importlib
 import json
 import sys
+import time
 sys.path.insert(0, sys.argv[1])
 import script_text
 import session_starts
@@ -1315,6 +1316,19 @@ def ran(log, answer=None, failed=False):
     done = watch.Ran(chat, json.dumps({"call_log": calls}) if answer is None else answer, failed)
     call = next(chat.calls("cmux"))
     return done.ok(call), done.rank(call, 0)
+
+
+def within(seconds, piece, times=2000):
+    """Whether a script of numbered pieces is read, starts and all, in that much processor time."""
+    began = time.process_time()
+    script("".join(piece.replace("%d", str(i)) for i in range(times)))
+    return time.process_time() - began < seconds
+
+
+def nested(seconds, depth):
+    began = time.process_time()
+    script_text.read("x = " + "a[" * depth + "1" + "]" * depth)
+    return time.process_time() - began < seconds
 
 
 def left(command, answer="created w (0b1c2d3e)", failed=False, background=False, then=()):
@@ -1544,6 +1558,17 @@ ROWS = [
     ("leaves an agent told whom to report to from behind", left("nohup cmux agent new w --report-to lead p &"), []),
     ("names an agent start beside a flag it does not take", left("cmux agent start w --report-to lead"), ["w"]),
     ("reads an agent that reports as a start with no model", shell("cmux agent new w --report-to lead p") + shell("cmux agent new w --parent lead p"), [("w", True)] * 2),
+    ("reads a long script of chats held in constants in time", within(5, "const c%d = {name: 'w%d', prompt: 'p'};\ncmux.agents_chat_new(c%d);\n"), True),
+    ("reads a long script of typed texts held in constants in time", within(5, "const t%d = 'x %d';\ncmux.terminal_input_write({text: t%d});\n", 3000), True),
+    ("reads a long script of loops over constants in time", within(5, "const a%d = ['x'];\nfor (const v%d of a%d) cmux.f({t: v%d});\n"), True),
+    ("reads a long run of indexes inside indexes in time", nested(1, 60000), True),
+    ("reads a list whose item a call's index sets for changed", text("const a = ['x']; a[f(1)] = 'y'; for (const v of a) cmux.f({t: v});"), [H]),
+    ("reads a constant another's assignment holds for assigned", text("let a = 'x'; let b = 'y'; b = a = 'z'; cmux.f({t: a});"), [H]),
+    ("reads a constant counted up or down for assigned", text("let a = 1; a++; cmux.f({t: a});") + text("let a = 1; a--; cmux.f({t: a});") + text("let a = 'x'; a += 'y'; cmux.f({t: a});"), [H] * 3),
+    ("reads a list a call inside an index changes for changed", text("const a = ['x']; const b = {}; b[a.push('y')] = 1; for (const v of a) cmux.f({t: v});"), [H]),
+    ("reads a list whose item is set for changed", text("const a = ['x']; a[0] = 'y'; for (const v of a) cmux.f({t: v});"), [H]),
+    ("reads a list changed in a template's code for changed", text("const a = ['x']; g(`${a.push('y')}`); for (const v of a) cmux.f({t: v});"), [H]),
+    ("reads a list another list's change stands beside", text("const a = ['x'], b = []; b.push('y'); o.a.push(1); for (const v of a) cmux.f({t: v});"), ["x"]),
 ]
 for name, got, wanted in ROWS:
     print("PASS: start reader " + name if got == wanted else "FAIL: start reader %s (%r, wanted %r)" % (name, got, wanted))

@@ -15,7 +15,7 @@ around it takes, a constant declared twice or assigned again, or whose name a
 parameter shares, and a loop over anything but a written-out array.
 """
 import re
-from collections import namedtuple
+from collections import Counter, namedtuple
 
 HOLE = "$_"
 FILL = "'"
@@ -35,7 +35,10 @@ BLOCK = re.compile(r"\s*\{")
 KEYWORD = re.compile(r"(?<![\w$.])(?:if|while|for|switch|with)\s*$")
 BINDS = re.compile(r"\bfor\s*(?:await\s*)?\(\s*(?:(?:const|let|var)\s+)?([^;()\s][^;()]{0,200}?)\s+(?:of|in)\b")
 ASSIGNS = re.compile(r"\s*=(?!=)")
-ADDS = r"(?<![\w$.])%s\s*(?:\.\s*(?:push|unshift|splice|length\s*=(?!=))|\[[^\]]*\]\s*=(?!=))"
+USED = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*")
+ASSIGNED = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:[+\-*/%&|^?]{0,3}=(?![=>])|\+\+|--)")
+ADDED = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)"
+                   r"(?=\s*(?:\.\s*(?:push|unshift|splice|length\s*=(?!=))|\[[^\[\]]*\]\s*=(?!=)))")
 MEMBER = re.compile(r"\s*\.\s*([A-Za-z_$][\w$]*)(?!\s*\()")
 NOTHING = ("undefined", "null")
 GOES_ON = re.compile(r"[=+\-*/%&|^?:,.<>(\[{!~]\s*$|\b(?:await|new|typeof|in|of)\s*$")
@@ -66,6 +69,8 @@ class Script:
         self.mask = "".join(mask)
         self.code = "\n".join([self.mask] + [part[2] for _, parts in self.literals.values() for part in parts
                                              if not isinstance(part, str)])
+        self.uses, self.assigned = Counter(USED.findall(self.code)), Counter(ASSIGNED.findall(self.code))
+        self.added = set(ADDED.findall(self.code))
         self.pairs = self._paired()
         self.known, self.fixed = {}, {}
         self.taken = self._taken()
@@ -173,9 +178,6 @@ class Script:
                 spans.append((opened, closed))
         return {name for span in spans for name in IDENT.findall(self.mask, *span)}
 
-    def _uses(self, name):
-        return len(re.findall(r"(?<![\w$.])%s(?![\w$])" % re.escape(name), self.code))
-
     def _statement_end(self, i):
         """The end of the expression that begins at `i`: a comma, a semicolon or
         a closing bracket of its own level, or a line's end neither side of
@@ -215,7 +217,7 @@ class Script:
         name = IDENT.fullmatch(self.mask, start, end)
         if name:
             held = self.constant(name.group())
-            if held is None or re.search(ADDS % re.escape(name.group()), self.code):
+            if held is None or name.group() in self.added:
                 return None
             start, end = self._span(*held)
         if self.mask[start:start + 1] != "[" or self.pairs.get(start) != end - 1:
@@ -245,8 +247,7 @@ class Script:
         held = self.declared.get(name, ())
         if len(held) != 1 or name in self.taken:
             return None
-        again = re.compile(r"(?<![\w$.])%s\s*(?:[+\-*/%%&|^?]{0,3}=(?![=>])|\+\+|--)" % re.escape(name))
-        return held[0] if len(again.findall(self.code)) == 1 else None
+        return held[0] if self.assigned[name] == 1 else None
 
     def value(self, start, end, bound, depth=0):
         """The text the expression at `start`..`end` gives, HOLE for what the
@@ -322,7 +323,7 @@ class Script:
         opened = False
         if IDENT.fullmatch(self.mask, start, end):
             name = self.mask[start:end]
-            held, opened = self.constant(name), self._uses(name) > 2
+            held, opened = self.constant(name), self.uses[name] > 2
             if held:
                 start, end = self._span(*held)
         if self.mask[start:start + 1] != "{" or self.pairs.get(start) != end - 1:
