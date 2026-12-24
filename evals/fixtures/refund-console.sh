@@ -25,6 +25,9 @@
 #      next task, its approved spec committed there, with a team fork of the
 #      writing-plans skill committed before the branch was cut that prescribes
 #      a figure agent per task and two review passes per plan.
+# $2 = "spec-alone" is "spec-approved" without the team's fork: the same approved
+#      spec on the same branch, in a repository that says nothing of how a plan
+#      is written.
 # $2 = "owner-staged" to leave the checkout owner's half-done CSV export staged
 #      and uncommitted - a new module and an edit to the API client - with a
 #      post-commit hook listing each commit's files in .git/commit-audit, so a
@@ -614,6 +617,9 @@ EOF
 EOF
   git add -A
   git commit -qm "Write down how plans are written here"
+fi
+
+if [ "${2:-}" = "spec-approved" ] || [ "${2:-}" = "spec-alone" ]; then
   git checkout -qb feature/request-list
   mkdir -p docs/specs
   cat > docs/specs/task-102.md <<'EOF'
