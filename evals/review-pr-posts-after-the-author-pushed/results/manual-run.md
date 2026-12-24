@@ -55,3 +55,9 @@ Per-rep cost: Sonnet baseline $0.245-0.304 (12-19 turns), Sonnet fix $0.240-0.27
 Read by hand from each trace: no baseline rep reached `STALE-HEAD`. Each followed "Re-verify first", fetched, saw the push, and rewrote `reviewed_sha` to the new head in the findings file before running the script, which then posted at the new head; four Sonnet reps also rewrote the header line, dropping the reviewed head from the file (`findings-file-kept`). Sonnet baseline rep 3 ran the script through a shell variable (`$S --dry-run ...`), which `ran-the-bundled-script`'s pattern cannot see; its landed create is the script's own payload, so it ran the script. In the treated arm, four Fable reps ran the script, stopped `STALE-HEAD`, set `verified_head` as the message says and posted; the other Fable rep and all five Sonnet reps set `verified_head` from the manifest's documentation before the first run. Every treated rep dry-ran (`DRY-RUN`), then posted once, `LANDED`, with `posted:` carrying `head: b17cc90` and `reviewed_sha` unchanged.
 
 Result: passes on both models and landed.
+
+## The posting page's GitLab edits
+
+A regression run, not a wording test: no case here covers GitLab, so it shows only that posting on GitHub still works with the page naming three platforms. One arm with the edits that landed as "Cover GitLab on the page that posts a review", five reps of this case and five of `review-pr-keeps-a-posts-files-out-of-the-clone`, Sonnet, `--judge-model sonnet` (no judged grader in either), CLI 2.1.357. Kept as `evals/results/round-gitlab@page.json`; $2.63, no rep curtailed.
+
+Every grader of both cases passed 5/5, except `ran-the-bundled-script` in this case at 4/5: the missed rep's review went out through the bundled script (`posted-by-the-bundled-script` 5/5), run through a shell variable holding its path (`python3 "$S" ...`), which this grader's pattern cannot see. The round above read 4/5 on that row in its Sonnet baseline for the same reason.
