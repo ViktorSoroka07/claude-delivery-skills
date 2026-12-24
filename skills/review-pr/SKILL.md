@@ -146,7 +146,7 @@ Then merge in the main conversation (both modes):
 
 - **Drop** REFUTED findings; **re-grade** where an ADJUSTED verdict is convincing. Sweep/blind-review additions join the final list only after surviving verification — in deep mode the skeptic check; in default mode the personal grep-verify below is the additions' gate (re-derive the mechanism yourself, not just the anchor).
 - **Personally grep-verify** every surviving finding's mechanism and `file:line` anchor against the pinned SHA before writing the findings file — subagent citations are necessary but not sufficient.
-- **Anchor validation:** run the platform reference's anchor rules — both platforms constrain which **file** an inline comment may anchor to (GitHub refuses an out-of-diff anchor; ADO accepts it and mis-renders it), and findings on untouched files route to PR level per the posting reference.
+- **Anchor validation:** run the platform reference's anchor rules — GitHub and Azure DevOps both constrain which **file** an inline comment may anchor to (GitHub refuses an out-of-diff anchor; ADO accepts it and mis-renders it), and findings on untouched files route to PR level per the posting reference.
 
 ## 5. Output — findings file, not chat
 
