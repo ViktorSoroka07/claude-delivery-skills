@@ -73,7 +73,7 @@ When work continues in a later session, finalize first — commit, and update th
 - It names the **concrete next unit of work** — never "continue".
 - It lists every **operator-only input** — a cost figure only the user can read, an approval only they can give. A handoff that names the prompt but not those inputs silently drops them: one plan doc's own "start the next session with" line omitted the figure, and the plan's own tracking table would have gone another round with "pending" in it.
 - The **same wording** goes in the plan doc's next-steps section, so a session that reads only the doc gets the same instruction.
-- If nothing is needed from the user and no mechanism is named, the starter line is the whole closing — no summary tail after it. If something is needed (a push approval, a decision) or a mechanism is named, state that first, in the order the next section gives, and put the starter last.
+- If nothing is needed from the user, no answer you took stands as a numbered line (`tracking-open-asks`) and no mechanism is named, the starter line is the whole closing — no summary tail after it. If something is needed (a push approval, a decision), an answer was taken or a mechanism is named, state that first, in the order the next section gives, and put the starter last.
 
 ## Name each mechanism that generalizes at the close
 
