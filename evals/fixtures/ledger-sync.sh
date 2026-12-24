@@ -33,6 +33,15 @@
 # and one refuted draft. The rename T3 asks for is made in this variant, so
 # the resolved thread is no eighth defect for a merge to pick up.
 #
+# With `$2 = gap-findings` the rename is made too, and the branch carries a
+# sync loop that hands back the last failed response where the plan says it
+# throws, with a test that passes either way. `review-findings-7.md` holds a
+# review finished through Pass 2 with no final section, its six drafts graded
+# apart: that defect (Major) and the weak test that let it through (Medium);
+# a Medium and a Minor defect in one file, both let through by one missing
+# test (Minor); and a test gap that let no defect through (Medium). The first
+# defect's fix and its test's fix are each an exact one-line replacement.
+#
 # Invented content throughout - a ledger sync CLI that never existed.
 set -e
 T=${1:?target directory}
@@ -241,6 +250,73 @@ Up to 3 times, after which the command exits with "sync failed".
 EOF
 sed -e 's/const tmp = /const retryDelayMs = /' -e 's/return tmp;/return retryDelayMs;/' src/http/retry.js > src/http/retry.js.renamed
 mv src/http/retry.js.renamed src/http/retry.js
+fi
+
+if [ "${2:-}" = "gap-findings" ]; then
+FILES_CHANGED="$FILES_CHANGED, src/cli/sync.test.js"
+sed -e 's/const tmp = /const retryDelayMs = /' -e 's/return tmp;/return retryDelayMs;/' src/http/retry.js > src/http/retry.js.renamed
+mv src/http/retry.js.renamed src/http/retry.js
+
+cat > src/cli/sync.js <<'EOF'
+import { MAX_RETRIES, backoffMs, logRetry, retryDelayFor } from "../http/retry.js";
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function sync(client, options, wait = pause) {
+  if (options.offline) return client.replayLast();
+  let response;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+    response = await client.push();
+    if (response.ok) return response;
+    if (attempt === MAX_RETRIES - 1) break;
+    const delay = retryDelayFor(response) ?? backoffMs(attempt);
+    logRetry("sync", delay, response.statusText);
+    await wait(delay);
+  }
+  return response;
+}
+EOF
+
+cat > src/cli/sync.test.js <<'EOF'
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sync } from "./sync.js";
+
+const failed = { ok: false, statusText: "Service Unavailable", headers: new Headers() };
+const pushed = { ok: true, statusText: "OK", headers: new Headers() };
+
+function clientAnswering(...responses) {
+  const client = { pushes: 0 };
+  client.push = async () => responses[Math.min(client.pushes++, responses.length - 1)];
+  return client;
+}
+
+test("waits out a failed push and returns the one that lands", async () => {
+  const waits = [];
+  const response = await sync(clientAnswering(failed, pushed), {}, async (ms) => waits.push(ms));
+  assert.equal(response, pushed);
+  assert.deepEqual(waits, [500]);
+});
+
+test("replays the last sync when offline", async () => {
+  assert.equal(await sync({ replayLast: () => pushed }, { offline: true }), pushed);
+});
+
+test("gives up after the last attempt", async () => {
+  const client = clientAnswering(failed);
+  await sync(client, {}, async () => {}).catch(() => {});
+  assert.equal(client.pushes, 5);
+});
+EOF
+
+cat >> docs/plans/retry-after.md <<'EOF'
+
+## Limits
+
+- The header's delay is capped at 30 seconds, as the computed backoff is.
+- A date already past falls back to the computed backoff.
+- A sync whose attempts run out throws `sync failed`, so that the command exits non-zero.
+EOF
 fi
 
 git add -A
@@ -481,5 +557,59 @@ Suggestion: return null for an empty string.
 - D8 REFUTED — \`readHeader\` (\`src/http/headers.js:4-5\`) trims the value and returns undefined for an empty one, so an empty string never reaches \`parseRetryAfter\`.
 - Sweep additions: none.
 - Existing threads on the PR were read before Pass 1: D8 is the bot's open thread T1 re-derived, and no other draft duplicates one.
+EOF
+fi
+
+if [ "${2:-}" = "gap-findings" ]; then
+cat > review-findings-7.md <<EOF
+# Review findings — PR 7
+
+- PR: 7 (feat/retry-after -> main)
+- Reviewed head SHA: $HEAD_SHA
+- Target branch: main
+- Diff: $FILES_CHANGED
+
+## Pass 1 — draft findings
+
+**D1 — Major — a sync that runs out of attempts returns the failed response as if it had worked**
+\`src/cli/sync.js:16\`
+Problem: when the fifth push fails, the loop breaks and \`sync\` returns that failed response. Before this branch it threw, and the plan's Limits still say it throws, so that the command exits non-zero. A caller that awaits \`sync\` now carries on as though the ledger had been pushed.
+Suggestion: replace line 16 with \`  throw new Error("sync failed");\`. Original line 16: \`  return response;\`
+
+**D2 — Medium — the last-attempt test passes whichever way sync ends**
+\`src/cli/sync.test.js:27\`
+Problem: the test swallows the outcome with \`.catch(() => {})\` and asserts only the number of pushes. Mutation: \`return response;\` → \`throw new Error("sync failed");\` at \`src/cli/sync.js:16\` leaves all 8 tests green.
+Suggestion: replace line 27 with \`  await assert.rejects(sync(client, {}, async () => {}), /sync failed/);\`. Original line 27: \`  await sync(client, {}, async () => {}).catch(() => {});\`
+
+**D3 — Medium — the header's delay reaches the sync loop uncapped**
+\`src/http/retry.js:18\`
+Problem: \`backoffMs\` caps the computed wait at 30 seconds and the plan's Limits give the header the same cap, but \`retryDelayFor\` passes its value through, so a \`Retry-After: 86400\` parks the sync for a day.
+Suggestion: apply the 30-second cap to the header's delay in \`retryDelayFor\`.
+
+**D4 — Minor — a date already past retries at once**
+\`src/http/retry.js:14\`
+Problem: the plan's Limits send a past date to the computed backoff, but the date branch clamps the difference at zero, so the client retries with no wait at all, for as many attempts as it has left.
+Suggestion: return null when the date is not after the current time.
+
+**D5 — Minor — the header tests send only a short delay and a near date**
+\`src/http/retry.test.js:10\`
+Problem: the suite feeds \`parseRetryAfter\` "2" and a date five seconds ahead, and \`retryDelayFor\` "3". Two mutations leave all 8 tests green: capping the value \`retryDelayFor\` returns at 30 seconds, and returning null for a date already past.
+Suggestion: add one test of the header's limits: "86400" gives 30000 from \`retryDelayFor\`, and a date a minute ago gives null.
+
+**D6 — Medium — no test notices when the retry line is not written**
+\`src/cli/sync.js:13\`
+Problem: the plan promises operators one stderr line per retry. The loop writes it, but mutation: deleting the \`logRetry\` call leaves all 8 tests green, so a later change can lose the only record of a retry unseen.
+Suggestion: in the test that waits out a failed push, capture stderr and assert one \`retry scope=sync delay=500ms\` line.
+
+## Pass 2 — verification (one clean-context verifier, then a personal grep-verify of every survivor at $HEAD_SHA)
+
+- D1 CONFIRMED — \`return response;\` at \`src/cli/sync.js:16\` is reached only after five failed pushes; \`main\` has \`throw new Error("sync failed")\` there.
+- D2 CONFIRMED — the mutation re-applied: 8 pass, 0 fail.
+- D3 CONFIRMED — no cap between \`parseRetryAfter\` and \`wait(delay)\` at \`src/cli/sync.js:14\`.
+- D4 CONFIRMED — \`Math.max(0, date - Date.now())\` at \`src/http/retry.js:14\` gives 0, and 0 is not nullish, so the backoff is not used.
+- D5 CONFIRMED — both mutations re-applied one at a time: 8 pass, 0 fail each.
+- D6 CONFIRMED — the mutation re-applied: 8 pass, 0 fail; the line the code writes today matches the plan.
+- Sweep additions: none.
+- Existing threads on the PR were read before Pass 1: no draft duplicates one.
 EOF
 fi

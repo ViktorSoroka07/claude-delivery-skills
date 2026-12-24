@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: review-pr-files-a-defect-with-its-test-gap
+context:
+  scaffold_script: fixture.sh
