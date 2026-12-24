@@ -246,7 +246,8 @@ skill it backs and the switch that turns it off where one exists.
     dearest one, so a build meant for a smaller model runs on the largest and only
     the bill says so. The refusal asks for the model the requester named, or one
     tier below the session's own, stated in the line that announces the start, and
-    names no model id, since the hook cannot know the session's tier. It passes the
+    names no model id, since the hook cannot know the session's tier; a `cmux agent new`
+    is told `-m claude/<model>`, since its `--model` takes a harness first. It passes the
     start tool's shapes its schema gives no model (a proposal's start, an offer
     card, a fork, a cloud session), help, headless and subcommand runs, a start
     whose words a variable may expand to flags, one that names an agent or a settings

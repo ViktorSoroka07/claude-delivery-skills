@@ -64,7 +64,7 @@ AGENT_VALUED = {"-n", "--name", "-m", "--model", "--harness", "-p", "--preset", 
                 "--attach", "--on", "--cmd", "--split"}
 ONE_REPLY = {"-h", "--help", "-q", "--quiet", "--wait", "--ephemeral"}
 
-Start = namedtuple("Start", "name unnamed")
+Start = namedtuple("Start", "name unnamed verb", defaults=(None,))
 Scripted = namedtuple("Scripted", "start call turn")
 
 
@@ -241,14 +241,14 @@ def agent_start(words, whole=True, launchers=()):
     name = given.get("--name") or given.get("-n") or (plain[0] if plain and verb != "chat new" else None)
     if verb == "start":
         launcher = command_start(written(given.get("--cmd", "")).split() + args[i + 1:], launchers)
-        return Start(written(name) if name else None, bool(whole and launcher and launcher.unnamed))
+        return Start(written(name) if name else None, bool(whole and launcher and launcher.unnamed), verb)
     model = given.get("--model", given.get("-m", ""))
     harness = given.get("--harness", "")
     if verb == "new":
         harness, _, model = (model or harness).partition("/")
     elsewhere = given.get("--preset") or given.get("-p") or given.get("--harness-from")
     unnamed = whole and not elsewhere and not model.strip() and harness in ("", "claude")
-    return Start(written(name).rstrip(")") if name else None, bool(unnamed))
+    return Start(written(name).rstrip(")") if name else None, bool(unnamed), verb)
 
 
 def cmux_segments(command):

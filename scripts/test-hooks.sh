@@ -1512,6 +1512,13 @@ PY
 "$PY" "$WORK/start_reader.py" "$ROOT/hooks" > "$WORK/start_reader.out" 2>&1 || echo "FAIL: start reader's rows stopped before their end" >> "$WORK/start_reader.out"
 cat "$WORK/start_reader.out"
 fails=$((fails + $(grep -c '^FAIL' "$WORK/start_reader.out")))
+for cmd in 'cmux agent new w -m claude -d "p"' 'cmux agent new w --harness claude -d "p"' 'cmux agent new w -d "p"'; do
+  out=$(start_bash "$cmd")
+  contains "start-model hook names an agent's own model word: $cmd" "$out" "\`-m claude/<model>\` on the \`cmux agent new\` command"
+  lacks "start-model hook asks for no bare model id: $cmd" "$out" "--model <id>"
+done
+contains "start-model hook names a typed start's flag from the shell" "$(start_bash "cmux send --workspace w 'claude -n w'")" "\`--model <id>\` on the command line"
+contains "start-model hook names a chat's flag from the shell" "$(start_bash 'cmux agents chat new --name w -- "p"')" "\`--model <id>\` on the command line"
 for tool in Bash mcp__ccd_session__start_session mcp__cmux__cmux_exec mcp__my-mux__cmux_exec BashOutput mcp__cmux__cmux_docs mcp__cmux__cmux_exec_log; do
   "$PY" -c 'import json, re, sys
 for matcher in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]:

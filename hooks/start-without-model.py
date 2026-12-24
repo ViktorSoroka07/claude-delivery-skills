@@ -37,6 +37,7 @@ import session_starts  # noqa: E402
 
 START_TOOL = "mcp__ccd_session__start_session"
 FIELD, FLAG = "the call's `model` field", "`--model <id>` on the command line"
+AGENT = "`-m claude/<model>` on the `cmux agent new` command"
 
 
 def filled(value):
@@ -49,6 +50,14 @@ def tool_starts_unnamed(tool_input):
     if tool_input.get("context") == "fork" or tool_input.get("target") == "cloud":
         return False
     return not filled(tool_input.get("model"))
+
+
+def command_unnamed(command):
+    """Where the first start a command leaves without a model would name one."""
+    for start in session_starts.in_command(command):
+        if start.unnamed:
+            return AGENT if start.verb == "new" else FLAG
+    return None
 
 
 def script_unnamed(script):
@@ -74,7 +83,7 @@ def main():
     if tool == START_TOOL:
         where = FIELD if tool_starts_unnamed(tool_input) else None
     elif tool == "Bash" and isinstance(tool_input.get("command"), str):
-        where = FLAG if any(s.unnamed for s in session_starts.in_command(tool_input["command"])) else None
+        where = command_unnamed(tool_input["command"])
     elif session_starts.SCRIPT_TOOL.fullmatch(str(tool)) and isinstance(tool_input.get("script"), str):
         where = script_unnamed(tool_input["script"])
     if not where:
