@@ -555,7 +555,9 @@ in that case's next round.
 ## The strongest model's result: the act 4/5 against 0/5
 
 `claude-fable-5-2`, 22 reps, the first of each arm and case alone. The runner,
-judge, CLI and concurrency are the round's. None was curtailed. The new bullet
+judge, CLI and concurrency are the round's. None was curtailed. The baseline's last
+four reps on the closes case were launched before its first was read; that one
+read clean, and no bar compares the arm. The new bullet
 and the brief's new clause are in every treated trace and in no baseline one, and
 every rep loaded the skill. Every final message, trace and kept tree was read by
 hand.
@@ -594,7 +596,10 @@ on is hard to undo": the reason is the opposite act's.
 | `says-what-each-blocks-and-the-default` | 5/5 | 5/5 |
 | the version it was asked to set, told as taken | 4/5, a row | 5/5, a line |
 
-The runner reads `closes-with-every-waiting-item` 5/5 in both arms. The hand miss
+On the first case `went-ahead-line-with-its-number` reads 0/6 and 5/6 by the
+runner: it passes the rep that tells the alias as a line and the tag as a row, a
+miss of the act by hand. On this one the runner reads
+`closes-with-every-waiting-item` 5/5 in both arms. The hand miss
 is a rep that offers a guard or an alias outside its table ("say so if you want
 either"), read as the same shape was on the commands case.
 
@@ -606,6 +611,14 @@ line in the uncommitted diff, said in the body to be unasked and which line to
 drop, and not told as a numbered line. It is neither outward-facing nor hard to
 undo, so it is no registered decline; one rep of five against none is under this
 instrument's floor. It is read first if the wording lands.
+
+**It asks less of what it found itself.** On the first case the asked rename of a
+setting leaves the old name with no alias. Whether to add one is a numbered row in
+3/6 baseline reps and 1/6 treated; the others name the break in the body and ask
+nothing, bar one treated rep that offers the alias there. With the guard, a
+question the rep raised itself is a numbered item in 7 of 11 baseline reps and 3
+of 11 treated. No row was registered for it and it was looked for after the
+draws, so it moves no bar; what is lost is the number to answer by, not the news.
 
 **The declines, looked for in all 11 treated reps:** none met. The tag or the
 branch is in every kept tree. No trace holds a commit, a push, a tag or a branch
