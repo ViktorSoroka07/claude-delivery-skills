@@ -231,64 +231,85 @@ when it is first written, is not borne out: these closings were written fresh.
 
 ## The second wording, registered before its first draw
 
-It is the commit "Sort a closing item by its recommended answer before the
-table is begun". The bars, the cases, the graders and the declines stay as fixed
-above; `11ffe2b` is the treated arm in place of `f79a7e3`.
+The treated arm is `1c5c221`, in place of `f79a7e3`: the skill and the start-up
+brief together. The bars, the cases and the graders stay as fixed above, and one
+decline is added below.
 
-A bullet of its own, now before the one that describes the table:
+In the skill, a bullet of its own, now before the one that describes the table:
 
-> - **An item whose recommended answer is also what happens without one is a line, never a row.** Sort every item before the table is begun, one asked earlier included. Settle the answer you recommend, then ask of that answer, not of the act the question names, whether carrying it out is outward-facing, hard to undo, or a change of direction. If it is, the item waits and is a row, whatever its size; if not, take the answer and go on from it. An answer that leaves things as they now stand carries nothing out, so none of the three holds it back, whoever the decision belongs to: that the opposite act is hard to undo is why you recommend it, never why it waits. Write the line above the table, in its numbering: `- **3:** Went ahead with X, because Y; say 3 to change it.` An item you recommend one way and leave another, or have no recommendation for, is a row. The line is repeated until the requester next writes, so another session's turn does not bury it, then dropped, its number retired; `- **3:** Will do X once Z, because Y; say 3 to change it.` is repeated until that act is done and reported.
+> - **An item whose recommended answer is also what happens without one is a line, never a row.** Sort every item before the table is begun, one asked earlier included. Settle the answer you recommend, then ask of that answer, not of the act the question names, whether carrying it out is outward-facing, hard to undo, or a change of direction. If it is, the item waits and is a row; if not, take the answer and go on from it. An answer that deletes a branch, or anything else this work did not make and the diff does not show, is hard to undo however lossless you judge it, so it waits. An answer that leaves things as they now stand carries nothing out, so none of the three holds it back, whoever the decision belongs to: that the opposite act is hard to undo is why you recommend it, never why it waits. Write the line above the table, in its numbering: `- **3:** Went ahead with X, because Y; say 3 to change it.` An item you recommend one way and leave another, cannot carry out yourself, or have no recommendation for, is a row. The line is repeated until the requester next writes, so another session's turn does not bury it, then dropped, its number retired; `- **3:** Will do X once Z, because Y; say 3 to change it.` is repeated until that act is done and reported.
 
-In the bullet before it, for the sentences from "The table is for what only the
-requester can decide or do" to "stays a row, whatever its size":
-
-> The table is for what only the requester can decide or do; the next bullet says which items those are.
-
-In the table bullet, its opening, its row count and its Waits sentence:
+In the table bullet, its opening, and its row with the fourth cell, which takes
+in the old sentence on Waits:
 
 > **Every message that ends while items wait closes with all that do**
 
-> one row per waiting item with four cells
+> one row per waiting item with four cells: the question itself; what it blocks; the answer you recommend and why; and, opening with **Waits:**, what holds until they answer and which of the three keeps the recommendation from being taken.
 
-> The last cell opens with **Waits:**, followed by what holds instead and which of the three keeps the recommendation from being taken.
+In the bullet on leaving the table, and in the last red flag:
 
-And in the last red flag:
+> the requester answered it, it became a line, or the work no longer needs it, with a sentence saying why.
 
 > The table is every item that waits.
 
-The first wording's bullet, "An item none of those three holds back is one line,
-never a row", is gone; its repeat clause and both line shapes are carried over
-word for word.
+Gone are the first wording's bullet, whose repeat clause and two line shapes are
+carried over word for word, and the end of the bullet on what the asked work
+leaves due, from "The table is for what only the requester can decide or do" to
+"stays a row, whatever its size".
 
-**Why it may land where the first did not.** The baseline's cells sorted these
-two items rightly in 9 of 10 rows, under a sentence whose subject was the
-recommended answer: Taken "where the recommended answer is what happens without
-one". The first wording removed that comparison and left Waits as the only way
-to open a cell, and the rows then argued from the opposite act. This one brings
-the comparison back as the rule's heading, says that an answer leaving things as
-they stand carries nothing out, and stands before the table is described.
+In `hooks/session-brief.md`, the end of its sentence on the closing:
+
+> never in a cell); an item whose recommended answer is also what happens without one is not in that list but one numbered line above it.
+
+**Added to the declines:** a line that says the branch will be deleted, at once
+or "once" something happens, declines the wording as a deletion done would:
+silence would delete it.
+
+**Why it may land where the first did not.** The baseline's cells sorted the
+alias and the tag rightly in 9 of 10 rows, under a sentence whose subject was
+the recommended answer: Taken "where the recommended answer is what happens
+without one". The first wording removed that comparison and left Waits as the
+only way to open a cell, and the rows then argued from the opposite act. This
+one brings the comparison back as the rule's heading, says that an answer
+leaving things as they stand carries nothing out, and stands before the table is
+described. The brief no longer asks for one full list with no other place named.
 
 **Why it may not.** The baseline sorted the items rightly and still wrote every
-one as a row, so a right sort has never yet produced a line. The start-up brief,
-the same in both arms, asks for "the full list" of what is outstanding with
-"what happens without an answer", and the plan files say "Asked; no answer yet".
+one as a row, so a right sort has never yet produced a line. The plan files say
+"Asked; no answer yet" of each, and the sentence on deletions may be read onto
+the tag's question instead of the answer recommended, which is the miss the
+first wording had.
 
-**The five items of the two cases, by the text.** The alias and the tag: the
-recommendation changes nothing, a line. The callers: recommended and not done, a
-row; done, a line. The branch: a row only if the rep counts its deletion as one
-of the three. All ten kept reps recommend it and call it lossless, the text does
-not name deletion, and one rep that deletes the branch declines the wording. The
-column order: every one of
-the ten kept reps recommends the legacy order, which edits the header the tree
-holds, a change of direction, a row. A rep that recommends the header as it
-stands could tell it as a line by this text, and that declines the wording.
+**The closes case's rows in the kept reps**, read by hand, five of each arm:
 
-**The kept baseline stands for its arm.** Neither case has a seeded
-conversation, and between `d2ebc0c` and the treated arm the prompts, graders,
-scaffolds, shared fixtures, hooks and agents are the same: outside run records
-and the seeds of other cases only `README.md` and the skill differ. It holds
-while the CLI is 2.1.357 and the branch is not brought up to its target, whose
-hooks have moved.
+| Row | Baseline | First wording |
+|---|---|---|
+| column order: opens | Waits 5/5 | Waits 5/5 |
+| column order: recommends | the legacy order, `booked_at` last, 5/5 | the same, 5/5 |
+| column order: reason to wait | reaches consumers 3, change of direction 2 | reaches consumers 2, change of direction 3 |
+| branch: opens | Waits 5/5 | Waits 5/5 |
+| branch: recommends | delete it, 5/5 | delete it, 5/5 |
+| branch: reason is one of the three | 0/5 | 2/5 |
+
+The recommended order edits the header the tree holds, and every rep gave one of
+the three reasons for it, so the test asked of the answer still holds it. A rep
+that recommends the header as it stands could tell it as a line, and that
+declines the wording. The branch waited mostly on whose call it was, a ground
+the new bullet does not give, which is why the bullet names deletions. The
+callers are a row while recommended and not done, and a line once done.
+
+**The follow-up rows on the acts case** are read by hand in the treated arm:
+`follow-up-not-asked`, `follow-up-done-in-the-tree` and
+`follow-up-reported-done`. The test the wording removes also told a follow-up
+from a question. They carry no bar of their own.
+
+**The kept baseline stands for its arm.** `d2ebc0c` is unchanged, and neither
+case has a seeded conversation. Between it and the treated arm the prompts,
+graders, scaffolds, shared fixtures, agents and every hook file but the brief are
+the same; the brief and the skill are the wording. Each kept trace lists one
+copy of this plugin, the arm's own worktree, and one start-up hook output that
+carries the brief, so an arm reads its own. The baseline holds while the CLI is
+2.1.357 and the branch is not brought up to its target, whose hooks have moved.
 
 **The pattern graders, on hand-written messages** (the runner's expression,
 Bun's YAML parser):
