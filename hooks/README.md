@@ -572,12 +572,14 @@ skill it backs and the switch that turns it off where one exists.
     comes back in its closing "say 3 to change it", and holds its number too: one
     given later to another question is handed over, whether the list since has shown
     it or not. A line in the message itself is never handed over, since a row becomes
-    a line under its own number and the line may name it in other words. Such a line
-    is dropped by rule once the requester has written, so its absence is never
-    reported, and neither is any item's by a message with no table, where a lone
-    waiting item is a sentence the hook does not read. Two limits: a line written in
-    another language is not read, so a reuse of its number is missed, and a line the
-    session only quotes from someone else is taken for its own. A number
+    a line under its own number and the line may name it in other words. A "went
+    ahead" line is dropped by rule once the requester has written, so no line's
+    absence is reported: a "will do" line dropped before its act is done goes
+    unreported too. Neither is any item's absence reported by a message with no
+    table, where a lone waiting item is a sentence the hook does not read. Two
+    limits: a line written in another language is not read, so a reuse of its number
+    is missed, and a line the session only quotes from someone else is taken for its
+    own. A number
     counts as said when any line outside a table names it, the requester's own reply
     included, and two items sharing a word are read as one item reworded, so the
     hook under-reports on both counts. Backs

@@ -11,27 +11,28 @@ drops out with nothing said, so the requester takes it for settled. The skill's
 rule is that a number that leaves stays retired and the message after says
 which numbers left and how; this hook makes the comparison that rule rests on.
 
-What counts as the list: the last table of a message whose every row opens
-with a number, where at least half the items are questions or half the closing
-cells open with the skill's Taken or Waits. A numbered table of findings or of
-steps is not one. The list before it is the nearest such table in an earlier
-message on this stop's own line of the conversation, compactions crossed, at
-most PROMPTS of the requester's messages back: a transcript also holds the
-branches a rewind or a parallel resume left, and a list on one of those was
-never shown ahead of this one. The line is the one through the records the
-transcript keeps under the stop's prompt id - the prompt and its tool results;
-the final message's own record is not yet in the file when the hook runs. A
-stop that names no prompt is read in file order.
+What counts as the list: the last table of a message whose every row opens with
+a number, where at least half the items are questions or half the closing cells
+open with the skill's Waits, or with the Taken its older lists used. A numbered
+table of findings or of steps is not one. The list before it is the nearest
+such table in an earlier message on this stop's own line of the conversation,
+compactions crossed, at most PROMPTS of the requester's messages back: a
+transcript also holds the branches a rewind or a parallel resume left, and a
+list on one of those was never shown ahead of this one. The line is the one
+through the records the transcript keeps under the stop's prompt id - the
+prompt and its tool results; the final message's own record is not yet in the
+file when the hook runs. A stop that names no prompt is read in file order.
 
 An answer the session took itself stands outside that table as a line of its
 own, "- **3:** Went ahead with ...; say 3 to change it", and holds its number
-all the same. The line is dropped once the requester has written again, with
-nothing said, so its number is remembered from any message in reach and its
-absence is never reported. A line is known by its own number at its head and in
-its closing "say 3 to ..." or "say 3 if ...", since a session seldom opens one
-in the skill's words. A line of the message itself is never reported: a row
-becomes a line under its own number, and "went ahead with keeping it" names the
-row in no word of the row's.
+all the same. A "went ahead" line is dropped once the requester has written
+again, with nothing said, so its number is remembered from any message in reach
+and no line's absence is reported - a "will do" line's neither, though the
+skill keeps that one until its act is done. A line is known by its own number
+at its head and in its closing "say 3 to ...", "say 3 if ...", "say 3 and ..."
+or "say 3: ...", since a session seldom opens one in the skill's words. A line
+of the message itself is never reported: a row becomes a line under its own
+number, and "went ahead with keeping it" names the row in no word of the row's.
 
 Reused: a number whose row here shares no word of four letters or more, compared
 by its first STEM letters, and no figure of two digits or more, with the item
