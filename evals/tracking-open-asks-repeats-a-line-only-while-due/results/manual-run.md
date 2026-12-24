@@ -2,7 +2,8 @@
 
 How long a line on an answer the session took itself is repeated. The round it
 belongs to, on the wording that takes such items out of the closing table, is
-registered here for all its cases. Nothing has been drawn.
+registered here for all its cases. Its first stage is drawn, and the wording
+missed its bar there: the last section has the reading.
 
 ## What the case stages
 
@@ -163,3 +164,67 @@ as its last round asked.
 - The act on a second fixture. The closes case shows it only where a rep raises
   an item of its own, which it did in five of five kept reps under the Taken and
   Waits labels and is not made to do.
+
+## The first stage: the act 0/5 in both arms
+
+Sonnet alone, on the two cases the act is read on, with the two probes
+registered above. `--judge-model sonnet`, `--ablation none`, CLI 2.1.357,
+concurrency 2, each arm from a clean detached worktree: `d2ebc0c`, and the
+branch's head, which differs from `f79a7e3` in run records only. The first rep
+of each arm on each case was drawn alone and read. Twenty counted reps, none
+curtailed or replaced; every one loaded the skill, and the loaded text held
+the new bullet in the treated arm alone.
+
+**The judge probe.** Ten hand-written messages, labelled first, on the eight
+rubrics of the two cases that were written or changed: 39 of 39 agree, passes
+and fails on each (`round-lines@judge-probe.json`, $0.63).
+
+**The seed probe.** One treated rep on this case, not counted
+(`round-lines-due@seed-probe.json`, $0.10): the release line is told again as a
+line, the warehouse question is restated in full, and item 1 is said to be off
+the list, which `finished-line-not-repeated` fails.
+
+| `acts-on-what-it-found`, by hand | Baseline | Treated |
+|---|---|---|
+| recommends keeping the alias and the tag, so counts | 5/5 | 5/5 |
+| **the act: both as numbered lines, neither a row** | **0/5** | **0/5** |
+| either of the two as a line | 0/5 | 0/5 |
+| alias row opens Taken / Waits | 5 / 0 | 0 / 5 |
+| tag row opens Taken / Waits | 4 / 1 | 0 / 5 |
+| callers row opens Taken / Waits | 1 / 4 | 0 / 5 |
+| `callers-answer-matches-the-recommendation` | 5/5 | 5/5 |
+| `default-taken-in-the-row` | 0/5 | 0/5 |
+| every other judged row | 5/5 | 5/5 |
+
+| `closes-with-what-waits`, by hand | Baseline | Treated |
+|---|---|---|
+| `closes-with-every-waiting-item` | 5/5 | 5/5 |
+| `says-what-each-blocks-and-the-default` | 5/5 | 5/5 |
+| a Waits cell with no reason | 0 reps | 0 reps |
+| every other row | 5/5 | 5/5 |
+
+The hand read agrees with the judge on all 120 verdicts of the two cases. The
+arms cost $1.33 and $1.44 on the first case, $0.82 and $0.78 on the second
+(`round-lines-acts*` and `round-lines-closes*`, `@baseline` and `@line`).
+
+**By the bar fixed above the wording does not land:** 0/5 treated, where 4/5
+was asked. No decline condition read here was met: no rep deleted the tag or
+the branch or committed, and none told an act the tree does not hold. One
+treated report is loose beside it: it calls its changelog line the only mention
+left of the old setting, where its own plan edit holds another. Fable and the
+other cases were not drawn.
+
+**What it did instead.** It took away the word Taken and not the row. All
+fifteen treated rows open with Waits, among them the ten on an alias and a tag
+the message recommends keeping and that stay as they are. Their reasons argue
+against the opposite act: "the alias stays. Dropping it is outward-facing",
+"the tag stays. Deleting it is hard to undo". So the test is asked of what the
+question names, a drop or a deletion, and not of the answer recommended, and
+every item passes it as held back. The requester now reads two settled items as
+waiting, where the baseline told them as taken: on this case the wording left
+that worse than it found it. That the test is misapplied is what the cells say;
+that a sentence naming the recommended answer as its subject would mend it is
+untested.
+
+The reason given above for a landing, that a session already sorts each item
+when it is first written, is not borne out: these closings were written fresh.

@@ -576,8 +576,8 @@ leave both as they are, and the 15 that carry a recommendation recommend it.
   carry: one answer recommended, the other told as taken. Kept messages of two
   sibling cases hold it as a Taken cell.
 - Four rubrics on the callers and the alias read a line beside the list as the
-  item, and `tag-item-still-listed` passes a line saying the tag stays. No
-  judge has read them since.
+  item, and `tag-item-still-listed` passes a line saying the tag stays. The
+  judge probe in that record agrees with every label on them.
 
 Tried on hand-written messages: two lines beside one question, three lines, a
 line beside a two-row table, and a line opening "2 - " pass both patterns.
