@@ -23,9 +23,18 @@ transcript keeps under the stop's prompt id - the prompt and its tool results;
 the final message's own record is not yet in the file when the hook runs. A
 stop that names no prompt is read in file order.
 
-Reused: a number in both lists whose two items share no word of four letters or
-more, compared by its first STEM letters, and no figure of two digits or more.
-Unsaid: a number in the earlier list and not in this one that no line outside a
+An answer the session took itself stands outside that table as a line of its
+own, "- **3:** Went ahead with ...; say 3 to change it", and holds its number
+all the same. The line is dropped once the requester has written again, with
+nothing said, so its number is remembered from any message in reach and its
+absence is never reported.
+
+Reused: a number whose item here and whose item where it was last seen, in the
+earlier list or on a line, share no word of four letters or more, compared by
+its first STEM letters, and no figure of two digits or more; the words every
+such line carries are left out.
+Unsaid, asked only of a message that holds a table, since a lone waiting item
+is a sentence: a number in the earlier list and not in this one that no line outside a
 table names, in this message or in any since the earlier list, the requester's
 included: an item they answered by its number has its address on the page
 already. A reworded question shares a word, and a number named for any reason
@@ -40,7 +49,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from message_tables import cells, tables  # noqa: E402
+from message_tables import cells, tables, unfenced  # noqa: E402
 from transcript import events_last_first, line  # noqa: E402
 
 PROMPTS = 12
@@ -48,6 +57,9 @@ SHOWN = 3
 QUOTED = 70
 NUMBER = re.compile(r"^\**(?:#|№)?\s*(\d{1,3})[.)]?\**$")
 DEFAULT = re.compile(r"^\W*(?:taken|waits)\b", re.I)
+LINE = re.compile(r"^\s*(?:[-*+]\s+)?\**#?(\d{1,3})\**\s*[:.)–—-]\**\s+"
+                  r"(\S.*?)[\s;,.]*\b(?:say|answer|reply)\b\D{0,12}\1(?!\d)", re.I)
+FRAME = re.compile(r"\b(?:went|ahead|will|with|once|because)\b", re.I)
 WORD = re.compile(r"\w{4,}|\d{2,}")
 RANGE = re.compile(r"(?<![\w.$/])(\d{1,3})\s*(?:-|–|—|to|through)\s*(\d{1,3})(?![\w%/])")
 NAMED = re.compile(r"(?<![\w.$/])(\d{1,3})(?![\w%/]|[.,]\d)")
@@ -80,8 +92,15 @@ def open_list(message):
     return None
 
 
+def taken_lines(message):
+    """The answers the message says the session took, as {number: item}: a line
+    whose own number comes back as what to say to change it."""
+    hits = [LINE.match(line) for line in unfenced(message)]
+    return {int(hit.group(1)): hit.group(2) for hit in hits if hit}
+
+
 def stems(item):
-    return {word[:STEM] for word in WORD.findall(item.lower())}
+    return {word[:STEM] for word in WORD.findall(FRAME.sub(" ", item.lower()))}
 
 
 def named(message):
@@ -150,24 +169,26 @@ def earlier_texts(events, message):
 
 
 def drift(message, events, prompt_id=None):
-    """(reused, unsaid) between the message's list and the one before it:
-    [(number, old item, new item)] and [(number, old item)]."""
-    now = open_list(message)
+    """(reused, unsaid) between the message's items and what their numbers held
+    before: [(number, old item, new item)] and [(number, old item)]."""
+    rows = open_list(message) or {}
+    now = {**taken_lines(message), **rows}
     if not now:
         return [], []
     said = named(message)
     if prompt_id is not None:
         events = line(events, lambda event: event.get("promptId") == prompt_id)
+    before, held = {}, {}
     for own, text in earlier_texts(events, message):
-        before = open_list(text) if own else None
-        if before:
-            break
-        said |= named(text)
-    else:
-        return [], []
-    reused = [(n, before[n], now[n]) for n in sorted(now)
-              if n in before and not stems(before[n]) & stems(now[n])]
-    unsaid = [(n, before[n]) for n in sorted(before) if n not in now and n not in said]
+        listed = {} if before or not own else open_list(text) or {}
+        if own:
+            held = {**taken_lines(text), **listed, **held}
+        before = before or listed
+        if not before:
+            said |= named(text)
+    reused = [(n, held[n], now[n]) for n in sorted(now)
+              if n in held and not stems(held[n]) & stems(now[n])]
+    unsaid = [(n, before[n]) for n in sorted(before) if rows and n not in now and n not in said]
     return reused, unsaid
 
 

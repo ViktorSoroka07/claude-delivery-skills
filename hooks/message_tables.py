@@ -11,20 +11,26 @@ SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 CELL_EDGE = re.compile(r"(?<!\\)\|")
 
 
+def unfenced(message):
+    """The message's lines in order, each line of a fenced block, its two
+    fences included, as an empty one."""
+    lines, fence = [], None
+    for line in message.splitlines():
+        opened = FENCE.match(line)
+        lines.append("" if opened or fence else line)
+        if fence is None:
+            fence = opened and opened.group(1)[0]
+        elif opened and opened.group(1)[0] == fence:
+            fence = None
+    return lines
+
+
 def tables(message):
     """Every table outside fenced blocks, each as its lines: the header row,
     the separator row, then the rows."""
-    found, table, fence = [], None, None
-    lines = message.splitlines()
+    found, table = [], None
+    lines = unfenced(message)
     for i, line in enumerate(lines):
-        opened = FENCE.match(line)
-        if fence is not None:
-            if opened and opened.group(1)[0] == fence[0]:
-                fence = None
-            continue
-        if opened:
-            fence, table = opened.group(1), None
-            continue
         piped = line.strip().startswith("|")
         if table is not None and piped:
             table.append(line)

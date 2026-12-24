@@ -567,7 +567,13 @@ skill it backs and the switch that turns it off where one exists.
     Waits; the one before it is looked for on the stop's own line of the
     conversation, across compactions, up to twelve of the requester's messages back:
     a transcript also holds what a rewind or a second resume of the same
-    conversation left, and a list there was never shown ahead of this one. A number
+    conversation left, and a list there was never shown ahead of this one. An answer
+    the session took itself stands above that table as a numbered line saying which
+    number changes it, and holds its number too: one given later to another item is
+    handed over, whether the list since has shown it or not. Such a line is dropped
+    by rule once the requester has written, so its absence is never reported, and
+    neither is any item's by a message with no table, where a lone waiting item is a
+    sentence the hook does not read. A number
     counts as said when any line outside a table names it, the requester's own reply
     included, and two items sharing a word are read as one item reworded, so the
     hook under-reports on both counts. Backs
