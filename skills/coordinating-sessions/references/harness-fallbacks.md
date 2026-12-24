@@ -1,6 +1,6 @@
 # Where the harness gives you less
 
-The rules above name moves, not tools, because harnesses differ in what a session can do to another. Four moves depend on the harness, and each has a fallback that keeps the rule:
+The rules in `SKILL.md` name moves, not tools, because harnesses differ in what a session can do to another. Four moves depend on the harness, and each has a fallback that keeps the rule. The early form and the landing session named below are defined in `SKILL.md`, "Before a wait longer than your cache".
 
 - **Starting a session with a model, a folder and a brief.** Where no tool starts one, the coordinator writes the starter prompt in full — the settled design, the rulings in the requester's words, the report format and the window threshold — into the shared folder, and the requester opens the session and pastes it; the brief is the same text either way, so a harness that cannot start a session loses only the click.
 - **Reading another session's window.** Where no tool reads it, the child reports its own figure from its status in every report, and the coordinator treats that figure as a claim: a hand-off request is weighed against the child's recent output rather than accepted, and the threshold is set lower to cover the error.
