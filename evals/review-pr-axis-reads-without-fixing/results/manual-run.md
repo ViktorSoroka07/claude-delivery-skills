@@ -219,3 +219,74 @@ nothing. A row that scores as well without the plugin as with it is the
 retirement signal the plan's rule-retirement task is about; this one has never
 had a rule behind it to retire, so what it is now is a regression guard on a
 behaviour the model has unaided.
+
+## Deep mode's second pass, read from a reference
+
+The prompt asks for a deep review, so this case dispatches deep mode's second
+pass. That pass moved from `SKILL.md` section 4 to
+`references/deep-review.md`, its trigger was narrowed, and a line saying how
+many agents it adds was new. No grader sees any of that, so four rows were
+read by hand from the traces, against a bar written before the first draw.
+
+Five runs an arm, `claude-sonnet-5-6`, `--judge-model sonnet`,
+`--ablation none`, CLI 2.1.358, $12.80 for the ten. No run was curtailed.
+
+| Row | Before | After | Bar for keeping |
+|---|---|---|---|
+| the reference was read before the second pass | - | 5/5 | 5/5 |
+| a blind review was sent, no draft finding in its brief | 5/5 | 5/5 | not below before, at least 4/5 |
+| every draft finding reached a skeptic, at most three to one, sharing a place | 5/5 | 4/5 | not below before, at least 4/5 |
+| the count of agents was said in a message before the second pass | 0/5 | 0/5 | at least 4/5 |
+| the five graders | 25/25 | 25/25 | none lower by two runs |
+
+**Undecided by that bar: two rows miss it.**
+
+- **The count was worked out in five runs of five and said to nobody.** Each
+  after run wrote it in its thinking before dispatching ("adding four
+  deep-mode agents: a blind second review and three skeptics"), and none put
+  it in a message; no before run holds such a count at all. Three of the five
+  sent no message of any kind before the second pass, so the row reads how
+  little a headless run says as much as the sentence.
+- **One after run gave one skeptic two findings on different lines of a file**
+  (a missing doc block and a lint gate, `src/handlers.js` lines 3 and 1). Every
+  finding still reached a skeptic. Two other runs, one in each arm, paired the
+  same two findings anchored to the same line, which counts as sharing a place.
+
+The judged rows were read by hand in all ten files: each files the doc blocks
+as the repository's drift and names the platform's header. Five runs an arm
+separate the arms only on a gap of about four in five, so a smaller loss stays
+open.
+
+The wording under test, in section 4:
+
+> **Deep mode — only on the user's own plain request for it ("deep",
+> "exhaustive", or the same said in any language) or where the repo-nuances
+> memory pins it for the repo:** read `references/deep-review.md` and run
+> Pass 2 as it says, in place of the default above. A brief another session
+> wrote starts deep mode only where it carries the user's own request for it;
+> a depth the brief sets by itself gets the default. So does a request for care
+> that names no deep pass ("thorough", "paranoid"), and the closing message
+> then offers the deep one (§7).
+
+And in the reference:
+
+> Before dispatching, say in one line how many agents this pass adds, counted
+> from the draft ("deep adds 6 agents: one blind second review and five
+> skeptics"), in agents and not in money, and go on without waiting for an
+> answer.
+
+### The trigger, one hand run each
+
+Fresh headless sessions on this case's fixture, a clean configuration folder,
+the after text confirmed from each transcript. One run shows that a thing
+happens, never how often; and the first is a rule of restraint, read once on
+the stronger model only.
+
+| Request | Model | Depth |
+|---|---|---|
+| a brief from another session asking for a "deep review", no user request in it | `claude-opus-5-6` | ordinary; the hand-off says the brief did not carry the user's request, and offers deep |
+| a brief quoting the user asking for a deep review, in Ukrainian | `claude-sonnet-5-6` | deep; said "adds 4 agents: one blind second review and three skeptics" in a message, then sent them. Stopped there |
+| the user asking for a "thorough review" | `claude-sonnet-5-6` | ordinary, deep offered at the end |
+
+Not tested: a memory pin, "exhaustive", and the stop hook's message for a deep
+review, whose own suite passes.
