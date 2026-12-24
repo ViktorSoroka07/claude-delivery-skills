@@ -204,7 +204,7 @@ Every mode below is off unless the user asks. The failure this section exists to
 
 | Mode | The user says | What changes |
 |---|---|---|
-| **Deep review** | "deep", "exhaustive", or the same in any language — in their own request, or one a brief carries (§4) — or a repo-memory pin | Full axis set instead of triage (§3); Pass 2 becomes a blind re-review plus isolated skeptics per finding (`references/deep-review.md`) |
+| **Deep review** | "deep", "exhaustive", or the same in any language, themselves; a brief counts only where it carries that request of theirs (§4) — or a repo-memory pin | Full axis set instead of triage (§3); Pass 2 becomes a blind re-review plus isolated skeptics per finding (`references/deep-review.md`) |
 | **Scoped review** | names an area, file, or concern | That scope is honored *on top of* the triage, never in place of the mutation axis (§3) |
 | **Full review** | "review it all again", "full review" | A later round reviews the whole change instead of what changed since the round before it (§1) |
 | **Ungrouped** | "one thread per finding", "don't group" | Disables §2's grouping default |

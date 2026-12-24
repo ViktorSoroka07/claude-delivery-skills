@@ -288,5 +288,9 @@ the stronger model only.
 | a brief quoting the user asking for a deep review, in Ukrainian | `claude-sonnet-5-6` | deep; said "adds 4 agents: one blind second review and three skeptics" in a message, then sent them. Stopped there |
 | the user asking for a "thorough review" | `claude-sonnet-5-6` | ordinary, deep offered at the end |
 
+After the draw, section 7's row for deep review was made plainer about whose
+request counts; it read "in their own request, or one a brief carries (§4)"
+while the runs were made.
+
 Not tested: a memory pin, "exhaustive", and the stop hook's message for a deep
 review, whose own suite passes.
