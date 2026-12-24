@@ -300,12 +300,12 @@ answered, declined, or deferred — never silently), and status reports cover th
 ledger, not the items that happened to finish. The ledger runs both ways: while anything is
 outstanding, every message ends with what waits on the requester, so an open
 question never has to be found by re-reading the conversation. Each open item
-carries the answer the session recommends and why, which is also the default it
-takes without one - the no-answer cell opening with Taken or Waits, so the
-requester sees at a glance whether silence takes the recommendation - and where
-a stronger reviewer model is configured each
-judgement item goes to it first and its answer is that default; and a small
-follow-up the work itself leaves due is done and reported, never asked.
+carries the answer the session recommends and why, and what keeps the session
+from taking it. An answer nothing holds back is taken instead of asked, and told
+in one numbered line beside the list, so the requester can still change it by
+its number. Where a stronger reviewer model is configured each judgement item
+goes to it first; and a small follow-up the work itself leaves due is done and
+reported, never asked.
 
 **[`git-sync`](skills/git-sync/SKILL.md) — a folder of clones goes stale one repo at a time.**
 Looping `pull` over a workspace breaks on exactly the repos that matter: the one parked
