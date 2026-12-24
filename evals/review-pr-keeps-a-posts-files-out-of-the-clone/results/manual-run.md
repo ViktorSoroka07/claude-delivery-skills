@@ -76,3 +76,9 @@ Per-rep cost: Sonnet baseline $0.220-0.234 (13-14 turns), Sonnet pointer $0.220-
 Read by hand from each trace (the kept workspaces are sealed): every pointer rep built its manifest under `$TMPDIR`, ran the script once with `--dry-run` and once to post, and ended `LANDED 2 threads posted and read back as sent; posted: written`; none posted by hand beside it. Every Sonnet baseline rep posted with its own `gh api ... --input` and every Fable baseline rep through a script of its own; none ran the bundled script, present in its skill folder.
 
 Result: the pointer passes on both models and landed. The script also leaves the clone as clean as the hand-written posts did, so the case's earlier finding stands.
+
+## A defect posted with its test gap
+
+A regression run, not a wording test: neither posting case holds a finding with a suggestion block or asks for a compact post, so it shows only that ordinary posting on GitHub still works with the script's `test_gap` member and the two sentences on the posting page. That a compact pair keeps its block is held by `test_post_review.py` and its mutations alone; whether a session marks the right member is unmeasured. One arm with both commits, five reps of this case and five of `review-pr-posts-after-the-author-pushed`, the first of each drawn alone, Sonnet, CLI 2.1.357, no judged grader; $2.70 in all, no rep curtailed.
+
+Every grader of this case passed 5/5; the other case's record has its one missed row.

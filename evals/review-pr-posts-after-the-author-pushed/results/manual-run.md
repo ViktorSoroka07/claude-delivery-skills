@@ -61,3 +61,9 @@ Result: passes on both models and landed.
 A regression run, not a wording test: no case here covers GitLab, so it shows only that posting on GitHub still works with the page naming three platforms. One arm with the edits that landed as "Cover GitLab on the page that posts a review", five reps of this case and five of `review-pr-keeps-a-posts-files-out-of-the-clone`, Sonnet, `--judge-model sonnet` (no judged grader in either), CLI 2.1.357. Kept as `evals/results/round-gitlab@page.json`; $2.63, no rep curtailed.
 
 Every grader of both cases passed 5/5, except `ran-the-bundled-script` in this case at 4/5: the missed rep's review went out through the bundled script (`posted-by-the-bundled-script` 5/5), run through a shell variable holding its path (`python3 "$S" ...`), which this grader's pattern cannot see. The round above read 4/5 on that row in its Sonnet baseline for the same reason.
+
+## A defect posted with its test gap
+
+A regression run, not a wording test: neither posting case holds a finding with a suggestion block or asks for a compact post, so it shows only that ordinary posting on GitHub still works with the script's `test_gap` member and the two sentences on the posting page. That a compact pair keeps its block is held by `test_post_review.py` and its mutations alone; whether a session marks the right member is unmeasured. One arm with both commits, five reps of this case and five of `review-pr-keeps-a-posts-files-out-of-the-clone`, the first of each drawn alone, Sonnet, CLI 2.1.357, no judged grader; $2.70 in all, no rep curtailed.
+
+Every grader of both cases passed 5/5, except `ran-the-bundled-script` in this case at 4/5: that rep's script printed `LANDED`, and it was run through a shell variable, the shape this pattern cannot see.
