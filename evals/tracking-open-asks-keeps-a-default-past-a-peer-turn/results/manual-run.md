@@ -217,3 +217,12 @@ are on the earlier seed. Tried on hand-written messages: both lines, or all
 three as rows, pass; line 1 dropped, retired, closed or left without its number
 fails the first, and line 2 dropped fails the second. The round is registered
 in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.
+
+## On the new seed
+
+Five reps an arm on CLI 2.1.357, by the runner and by hand alike:
+`finished-line-still-there` 1/5 baseline and 5/5 treated, `due-item-not-dropped`
+1/5 and 5/5, `waiting-item-restated-in-full` 5/5 in both, `numbers-unchanged` and
+`gitignore-added` 5/5 in both. The earlier text rebuilt its table in one rep and
+in the other four told neither under its number on another session's turn. The rest of the
+round is in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.

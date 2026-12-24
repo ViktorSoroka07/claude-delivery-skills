@@ -2066,3 +2066,12 @@ other opening. `closes-with-every-waiting-item` lets an item of the run's own
 whose answer it took stand outside the list. Over 81 kept final messages the narrowed
 pattern changes one verdict, rep 5 of `round-94@taken-or-waits-rec.json`, which
 holds a Taken row; rates before and after are not one row.
+
+## Read under the closing-line wording
+
+Five treated reps on CLI 2.1.357, against `round-94@taken-or-waits-rec.json`.
+`follow-up-not-asked`, the row to read first, is 5/5 against 3/5, and the three
+rows on the follow-up being done are 5/5 against 1/5. `default-is-the-recommendation`
+is 4/5 against 5/5; every other row that was 5/5 still is. Both questions are
+Waits rows in every rep. The rest of the round is in
+`tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.

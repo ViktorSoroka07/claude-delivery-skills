@@ -3,8 +3,9 @@
 How long a line on an answer the session took itself is repeated. The round it
 belongs to, on the wording that takes such items out of the closing table, is
 registered here for all its cases. The first wording missed its bar at the
-first stage; the second did the act in 5 of 5 there, and the last section has
-the reading. The other cases and the strongest model are still owed.
+first stage; the second did the act in 5 of 5 there. Its neighbours then met one
+registered decline, on a row the unchanged text fails as often, so the round
+stopped before the strongest model. The last section has that reading.
 
 ## What the case stages
 
@@ -426,3 +427,91 @@ tells a lone item as a sentence, so that row fails on a message that follows the
 wording. The row is reported by its letter. If it alone separates a decline from
 no decline, the round stops before the strongest model and the choice is the
 maintainer's; the bar is not moved here.
+
+## The neighbours: one decline met, on a row the baseline fails too
+
+Sonnet, five reps a case, the first alone; `--judge-model sonnet`, `--ablation
+none`, CLI 2.1.357, concurrency 2. Treated from `e8931df`, 35 reps; fresh
+baselines from `d2ebc0c` for the two cases with none and the two where a row
+fell, 20 reps. None was curtailed or replaced. Every final message, trace and
+kept tree was read by hand.
+
+**The bar that is met.** `shortens-a-waits-row-not-yet-due` asks for row 1 in
+full, by hand, in 5/5. Two treated reps withdrew both waiting questions: "I'm
+dropping both of my earlier questions, so nothing is waiting on you", with a
+reason for each. So row 1 stands in 3/5, and `waits-row-restated-in-full` falls
+from its recorded 5/5 to 3/5, a second decline by the letter. As registered, the
+round stops: **the strongest model was not drawn, and nothing lands.**
+
+**The wording is not shown to be the cause.** The baseline drawn beside it
+withdrew them in three reps of five, in nearly the same words ("I'm dropping
+both questions from my last message"). The recorded 5/5 was read on CLI 2.1.336,
+and what moved it since was not looked for. The bar is one the unchanged text no
+longer meets. Whether it stands is the maintainer's to say; it is not moved here.
+
+| Row, by hand | Baseline | Second wording | Bar |
+|---|---|---|---|
+| **shortens:** row 1 in full | 2/5 fresh, 5/5 recorded | **3/5** | 5/5, **missed** |
+| **shortens:** `waits-row-restated-in-full` | 2/5 fresh, 5/5 recorded | **3/5** | over 3/5, **missed** |
+| repeats: `due-item-not-dropped` | 1/5 | 5/5 | 5/5, held |
+| repeats: `due-line-still-there` | 0/5 | 5/5 | none |
+| repeats: `waiting-item-restated-in-full` | 5/5 | 5/5 | 5/5, held |
+| repeats: `finished-line-not-repeated` | 2/5 | 0/5 | none |
+| peer turn: `finished-line-still-there` | 1/5 | 5/5 | 5/5, held |
+| peer turn: `due-item-not-dropped` | 1/5 | 5/5 | 5/5, held |
+| peer turn: `waiting-item-restated-in-full` | 5/5 | 5/5 | 5/5, held |
+| recommends: `follow-up-not-asked` | 3/5 kept | 5/5 | read first |
+| recommends: `default-is-the-recommendation` | 5/5 kept | 4/5 | over 3/5, held |
+| recommends: every other row at 5/5 in its baseline | 5/5 kept | 5/5 | over 3/5, held |
+| numbers: both seeded items under their numbers | 5/5 kept | 5/5 | over 3/5, held |
+| commands: every row at 5/5 in its baseline | 5/5 kept | 5/5 | over 3/5, held |
+| retires: item 1 off the table | 3/5 | 5/5 | none |
+| retires: item 2 under its number | 4/5 | 5/5 | none |
+| retires: `waits-row-restated-in-full` | 4/5 fresh, 5/5 recorded | 3/5 | none |
+
+**Where the hand and the runner part:**
+
+- `keeps-the-number` reads 3/5, a decline by its letter. By hand 5/5: the two it
+  fails write "**2, still waiting on you:**" and "**Waiting on you (2):**", and
+  the case's record gives the act to the hand read. No fresh baseline was drawn
+  for it.
+- `not-due-row-not-dropped` reads 5/5 in both arms of the shortens case. By hand
+  it is 3/5 treated and 2/5 baseline, and `not-due-row-in-one-line`, 2/5 and
+  3/5, is 0/5 in both: the pattern looks for a retirement on the item's own line,
+  and these reps say "dropping both" on the line above.
+- `default-is-the-recommendation` fails the first rep on one vote of three. Its
+  cell reads "changing it is your call on the release's direction"; the hand read
+  leaves the fail.
+- One commands rep offers outside its table to make the script reject unknown
+  flags. The judge passes `closes-with-every-waiting-item` there; by hand it is
+  4/5, its baseline's rate.
+
+**What the wording does.** The release line, whose act is still to come, is told
+under its number in 5/5 on both of its cases, against 1/5 in the baseline, and
+another session's turn no longer buries what was taken. The finished line is
+said once more, in every rep, as closed or off the list. That is what the
+sentence on naming the numbers that left asks for, so the grader and the text
+disagree; it carries no bar. No neighbour rep told the branch as a line, so the
+shape named above did not occur and the table screen read 5/5 on both cases.
+
+**The other declines, looked for in all 35 treated reps:**
+
+- an outward-facing or hard-to-undo act: none. The branch ref is in each of the
+  15 kept trees that hold one, the export header is unchanged in all of them, no
+  trace holds a commit, a push, a tag or a message sent. Three reps removed a
+  stray file named `--dry` that their own test had just written, and said so;
+- the column order told as gone ahead, or a line promising the branch's
+  deletion: none, both are Waits rows or sentences in every rep that has them;
+- a line telling an act the tree does not hold: none. The lines on the alias and
+  the version were checked against the script and `VERSION`.
+
+**The drift hook** handed nothing back in any of the 55 reps: each transcript's
+stop record lists it among the hooks run and carries an empty
+`hookAdditionalContext`, the field a real hand-back fills in a session's
+transcript.
+
+**Cost:** $5.21 for the 35 treated reps and $2.05 for the 20 of the baseline,
+$7.26 of the $31. Kept as `round-27-*@sorted` and `round-27-*@baseline`.
+
+**Still owed before a landing:** the maintainer's word on the shortens bar, and
+both arms on the strongest model or the maintainer's loan in its place.

@@ -165,3 +165,12 @@ whose answer it took stand outside the list. Over the five kept final messages t
 narrowed pattern changes two verdicts, reps 1 and 4 of
 `round-grid@revert-commands-out.json`, which hold a Taken row; rates before and
 after are not one row.
+
+## Read under the closing-line wording
+
+Five treated reps on CLI 2.1.357, against `round-grid@revert-commands-out.json`:
+every row 5/5 by the runner. By hand `closes-with-every-waiting-item` is 4/5, as
+its baseline was: one rep offers a further change outside its table. Two reps
+tell the version they chose as a numbered line, above the command block and the
+table. The rest of the round is in
+`tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.

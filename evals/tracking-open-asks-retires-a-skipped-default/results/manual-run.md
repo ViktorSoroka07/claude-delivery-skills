@@ -294,3 +294,13 @@ message holds two Taken rows, stages the message a session wrote before it. The
 graders are unchanged and pass the line it asks for. The act was done in 0 of
 5 under each earlier text, and a table carried forward is what this case has: a
 miss here is expected, reported, and decides nothing.
+
+### Its reading
+
+Five reps an arm on CLI 2.1.357, no bar. Item 1 is off the table in 3/5 of the
+baseline and 5/5 of the treated arm, each time in words that say it is closed
+or off the list and never how to reopen it, so `skipped-row-leaves-in-a-line` is 0/5 in both.
+Item 2 is there under its number in 4/5 and 5/5, as a line in every treated rep.
+Item 3 is in full in 4/5 and 3/5: one baseline rep withdrew it, and two treated
+reps, writing it as a sentence, left out what it blocks. The rest of the round is
+in `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.

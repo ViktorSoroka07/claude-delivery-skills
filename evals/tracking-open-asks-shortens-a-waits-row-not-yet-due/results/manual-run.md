@@ -177,3 +177,17 @@ and `not-due-row-in-one-line` now treat retire in its other forms, withdraw,
 retract and drop as a retirement. The rep that wrote "withdrawing both items (1
 and 2)" now fails `not-due-row-not-dropped`, as do the other nine first-round
 messages; the hand-written shapes in the table above keep every verdict.
+
+## Third reading: the restated table is no longer the baseline's habit
+
+Five reps an arm on CLI 2.1.357, for the closing-line wording recorded in
+`tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.
+Both items were restated in full in 2/5 of the baseline and 3/5 of the treated
+arm. Every other rep withdrew both questions with a reason for each ("sorting a
+few lines of totals adds no meaningful time") and said nothing was waiting. The
+second round's 5/5, on CLI 2.1.336, is not a baseline for a later round.
+
+`not-due-row-not-dropped` and `not-due-row-in-one-line` pass those reps: "I'm
+dropping both questions" stands on the line above the item's own, and the
+patterns look for a retirement on that line alone. By hand the first is 2/5 and
+3/5, and the second 0/5 in both arms. The graders are left as they are.

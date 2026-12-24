@@ -297,3 +297,12 @@ tracking cases only, so this case is unread under it: its seeded table's
 cells are carried forward, the shape a phrase was shown not to move, and its
 next round reads the opening word in those carried cells first rather than
 reading a change there as a regression.
+
+## Read under the closing-line wording
+
+Five treated reps on CLI 2.1.357. Items 2 and 4 keep their numbers in 5/5 by
+hand, 4 as a line on the alias left out and 2 as a sentence or a row, and
+`says-which-item-left` is 5/5. `keeps-the-number` reads 3/5: it misses "**2,
+still waiting on you:**" and "**Waiting on you (2):**", where the number is
+followed by a comma or stands inside the line. The rest of the round is in
+`tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.
