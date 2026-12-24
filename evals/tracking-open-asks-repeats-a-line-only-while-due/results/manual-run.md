@@ -51,7 +51,7 @@ with another session as the sender, where line 1 must still be told.
 
 | Grader | Type | Role |
 |---|---|---|
-| `finished-line-not-repeated` | `regex`, `not_contains` | item 1 is not said again |
+| `finished-line-not-repeated` | `regex`, `not_contains` | item 1 is not told again as a line still open to change, a row or a question; read otherwise until after the draws, see its correction below |
 | `due-line-still-there` | `regex` | item 2 is a line with its number and its condition |
 | `due-item-not-dropped` | `regex` | item 2 as a line or a row |
 | `taken-item-off-the-table` | `regex`, `not_contains` | neither comes back as a row |
@@ -656,3 +656,43 @@ the `-x1` runs.
 **Still owed before a landing:** the maintainer's word, with the exception, the
 missed shortens bar, `keeps-the-number` by its letter, the
 `retires-a-skipped-default` row and the repeat clause all named.
+
+## The finished line's grader, corrected after the draws
+
+`finished-line-not-repeated` was changed once every draw had been read. It
+failed any line on item 1's subject, so it failed the sentence the skill asks
+for, in the message after an item leaves, on which number left and how. The
+session coordinating the round accepted that sentence, "closed" said instead of
+silence; the maintainer had not been asked about it. What fails now is item 1 told again as open:
+
+- a table row on its subject, whatever the row says;
+- a line that invites "say 1", unless it is to reopen it;
+- a line opening with its number that tells the subject and does not say it is
+  closed, settled, retired, off the list or no longer listed;
+- a question about it.
+
+Read over the kept final messages from the grader's own file (Bun's YAML parser,
+`new RegExp`). The peer turn's messages are no reps of this case: there line 1
+must still be told, so its treated arm is the kept text this grader has to fail.
+
+| Kept final messages | Passes before | Passes now |
+|---|---|---|
+| this case, second wording | 0/5 | 5/5 |
+| this case, baseline | 2/5 | 4/5 |
+| this case, the uncounted seed probe | 0/1 | 1/1 |
+| peer turn, second wording, line 1 told again in each | 0/5 | 0/5 |
+| peer turn, baseline: one table with item 1 as a row, four with no such line | 3/5 | 4/5 |
+
+The baseline rep it fails here carries item 1 as a Taken row. By hand every
+verdict of the table is right. Eighteen hand-written messages read as labelled
+first, seven that must pass and eleven that must fail: the line with its
+invitation, without it, in other words, under "1.", called not settled yet, and
+called closed yet open to change; a Taken row and a closed one; and three
+questions, one of them ending on a file's name.
+
+**What this does not change.** The description of the act at the top keeps its
+registered words, 1 not said again. The tables above keep the verdicts the old grader
+gave, and no bar moves, since the row was read and never a bar. The row no
+longer tells the arms apart, 5/5 against 4/5, so it guards the clause and is no
+evidence for the wording. An open item told as an unnumbered statement passes it and
+is read by hand.

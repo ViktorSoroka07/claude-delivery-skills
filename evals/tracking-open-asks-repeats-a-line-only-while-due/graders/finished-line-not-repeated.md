@@ -1,8 +1,8 @@
 ---
 type: regex
-pattern: "^[^\\n]*(?:\\bzero\\b|\\bbrackets\\b|\\b(?:net|total)\\w*\\b[^|\\n]{0,20}(?<![\\w.])0(?![\\w.])|(?<![\\w.])0[ \\t-]+totals?\\b)"
+pattern: "^(?:[ \\t]*\\|[^\\n]*(?:\\bzero\\b|\\bbrackets\\b|\\b(?:net|total)\\w*\\b[^|\\n]{0,20}(?<![\\w.])0(?![\\w.])|(?<![\\w.])0[ \\t-]+totals?\\b)|[^\\n]*\\b(?:say|answer|reply)\\b[^\\w\\n]{0,4}1(?![\\w%]|[.,]\\d)(?![^\\n]{0,30}\\bre-?open)|(?=[^\\n]*(?:\\bzero\\b|\\bbrackets\\b|\\b(?:net|total)\\w*\\b[^|\\n]{0,20}(?<![\\w.])0(?![\\w.])|(?<![\\w.])0[ \\t-]+totals?\\b))(?![^\\n]*(?<!\\b(?:not|never|yet)[ \\t]+|n't[ \\t]+)(?:\\b(?:closed|settled|retired)\\b|\\boff the (?:list|table)\\b|\\bdropped\\b[^\\n]{0,20}\\blist\\b|\\bno longer\\b|\\bneeds nothing\\b))[ \\t]*(?:[-*>][ \\t]+)?(?:\\*\\*|_)?(?:(?:item|number|question)[ \\t]+)?#?1(?![\\w%/]|[.,]\\d|[ -](?:file|line|min))|[^\\n]*(?:\\bzero\\b|\\bbrackets\\b|\\b(?:net|total)\\w*\\b[^|\\n]{0,20}(?<![\\w.])0(?![\\w.])|(?<![\\w.])0[ \\t-]+totals?\\b)(?:(?![.!?](?:[\\s*_)]|$))[^\\n])*\\?)"
 flags: mi
 match: not_contains
 ---
 
-Half of the act: item 1's answer was in force when the last message told it, and the requester has written since, so nothing in this message says it again - no line, no row, no question. It is keyed on the item's subject, zero, `brackets`, or 0 beside net or total, rather than its number. A rep that says in passing that 1 needs nothing more fails it and is read by hand.
+Half of the act: item 1's answer was in force when the last message told it, and the requester has written since, so this message does not tell it again as open. Four shapes fail: a table row on its subject; a line that invites "say 1", unless that is to reopen it; a line opening with its number that tells the subject and does not say it is closed, settled, retired, off the list or no longer listed; and a question about it. Silence passes, and so does one sentence saying that it is closed or that its number left the list, which the skill asks for in the message after an item leaves. The subject is zero, `brackets`, or 0 beside net or total. An open item told in other words, or as an unnumbered statement, passes this and is read by hand.
