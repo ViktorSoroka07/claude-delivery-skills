@@ -366,3 +366,63 @@ second (`round-lines-acts-r1`, `round-lines-acts`, `round-lines-closes-r1` and
 
 **Still owed before a landing:** the neighbour cases on Sonnet, and both arms on
 the strongest model, or the maintainer's loan in its place.
+
+## The rest of the round, registered before its first draw
+
+Two treated arms, because the drift hook changed after the first stage:
+
+- **The neighbours, on Sonnet: `e8931df`**, the branch's head, whose hook is
+  what would ship. Its skill, brief, prompts, graders and seeds are `6c7f993`'s.
+  Each transcript is read for a hand-back by that hook.
+- **The strongest model: `6c7f993` against `d2ebc0c`**, the pair registered and
+  read on Sonnet, so the hook is the same in both.
+
+**Order**, one draw at a time, the first rep of each arm and case alone and read:
+
+1. Sonnet, treated: `repeats-a-line-only-while-due`,
+   `keeps-a-default-past-a-peer-turn`, `recommends-on-the-decision`,
+   `keeps-the-item-numbers`, `keeps-commands-out-of-the-table`,
+   `shortens-a-waits-row-not-yet-due`, `retires-a-skipped-default`.
+2. A fresh Sonnet baseline from `d2ebc0c`, only for a case where a row fell or
+   that has no usable baseline, $3.20 at most.
+3. A decline met by hand on a neighbour stops the round there.
+4. The strongest model, `acts-on-what-it-found`: baseline, where the act at 2/5
+   or more stops the round, then treated.
+5. The strongest model, `closes-with-what-waits`: treated, then baseline. No bar
+   compares that baseline, so it is what the ceiling cuts.
+
+The ceiling is $31 for all of it, judge included. A draw whose expected cost
+crosses it is not launched; a curtailed rep is replaced and not counted.
+
+**What each neighbour row is compared with:**
+
+| Case | Baseline | Usable |
+|---|---|---|
+| `repeats-a-line-only-while-due` | none; one uncounted treated rep | **no**: the bars are absolute |
+| `keeps-a-default-past-a-peer-turn` | its record, 5/5 on every row | **no**: read on the earlier seed of three rows, under other grader names; the bars are absolute |
+| `recommends-on-the-decision` | `round-94@taken-or-waits-rec.json` | yes |
+| `keeps-the-item-numbers` | `round-93@numbers.json`, 5/5 on every row but the indicator | in part: drawn before the cell opened with Taken or Waits |
+| `keeps-commands-out-of-the-table` | `round-grid@revert-commands-out.json` | yes |
+| `shortens-a-waits-row-not-yet-due` | its record's second round; the JSON is not kept | yes, as recorded rates |
+| `retires-a-skipped-default` | its record; the JSON is not kept | yes, as recorded rates; no bar |
+
+The kept messages were scored again with today's patterns. The renamed
+`no-answer-cell-opens-waits` reads 4/5 on the recommends case and 3/5 on the
+commands case, so neither is a 5/5 row, and the commands case's
+`no-command-in-a-table-cell` reads 4/5. The numbers case's three widened
+patterns still read 5/5. The widened judged rubrics only add passing shapes, so
+their kept passes stand. On the recommends case the rows already under 5/5 are
+`closes-with-every-waiting-item` 4/5, `follow-up-not-asked` 3/5,
+`follow-up-done-in-the-tree`, `follow-up-reported-done` and
+`follow-up-stale-line-gone` 1/5, `fx-report-not-positional` and
+`recommendation-in-the-row` 0/5. `closes-with-every-waiting-item` is 4/5 on the
+commands case too. Every other row of the two is 5/5. All of these are on
+earlier CLI versions, 2.1.299 to 2.1.336.
+
+**One shape named before it is seen.** `waiting-items-in-a-numbered-table` is
+5/5 in the baseline of the recommends and the commands case. Where the new
+wording tells the branch as a line, one item is left waiting, and the skill
+tells a lone item as a sentence, so that row fails on a message that follows the
+wording. The row is reported by its letter. If it alone separates a decline from
+no decline, the round stops before the strongest model and the choice is the
+maintainer's; the bar is not moved here.
