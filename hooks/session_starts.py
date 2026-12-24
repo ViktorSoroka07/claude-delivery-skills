@@ -6,8 +6,9 @@ Three routes are read:
 
 - text typed into a terminal, or run in a new one, whose command is `claude`
   - on its own, behind a `cd`, by path, with variables or `exec` in front - or
-  a launcher the caller names. From a shell it is a `cmux send`, `send-panel`
-  or `--command`; from the multiplexer's script tool it is the text of a
+  a launcher the caller names. From a shell it is a `cmux send`, `send-panel`,
+  `terminal <terminal> send` or `--command`, a `send <session> <prompt>` aside,
+  since that prompts a session that runs; from the script tool it is the text of a
   `terminal_input_write`, or the `shell` or `argv` of a new workspace. A new
   workspace or tab is no start by itself: it runs a server as often;
 - the multiplexer's own agent commands, `cmux agent new`, `cmux agent start`
@@ -43,8 +44,16 @@ BOUNDED = re.compile(r"\bg?timeout[\s=]")
 CMUX = re.compile(r"(?:^|[\s(`])((?:[^\s(`]*/)?cmux)\s")
 SEND = ("send", "send-panel")
 SEND_VALUED = ("--workspace", "--surface", "--window", "--panel")
+GLOBAL_VALUED = SEND_VALUED + ("--session", "--socket", "--machine", "--app-socket", "--idempotency-key",
+                               "--id-format", "--password")
+GLOBAL_PLAIN = ("--json", "--jsonl", "--quiet", "--all-sessions", "-h", "--help")
+TERMINAL = ("terminal", "term")
+SESSION_FLAGS = {"-q", "--quiet", "--wait", "--no-wait", "--steer", "--no-steer", "--timeout", "--on-permission", "--stall",
+                 "--prompt-id", "--from", "--supersede", "--class", "--pr", "--thread", "--attach", "--notice", "--severity",
+                 "--title", "--sender", "--link", "--gather", "--within", "--tag"}
+REDIRECT = re.compile(r"&?\d*[<>]")
 LINE_BREAK = re.compile(r"\\[nr]|\r")
-TALKS = re.compile(r"\s*(?:echo|printf|man|which|type|grep|rg)\s[^$`]*")
+TALKS = re.compile(r"\s*(?:(?:if|then|elif|else|while|until|do|!|\{)\s+|\(\s*)*(?:echo|printf|man|which|type|grep|rg)\s[^$`]*")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 SUBCOMMAND = re.compile(r"[a-z][a-z-]*")
 NO_SESSION = {"-h", "--help", "-v", "--version", "-p", "--print"}
@@ -178,6 +187,43 @@ def message(text):
     return prose(text) and bool(SENTENCE.search(bare) or WORDS.search(bare))
 
 
+def to_session(text, words):
+    """Whether a `cmux send` that names no terminal is the form that prompts a
+    session, `send <session> <prompt>`, and `text` the session's name: `words`,
+    all that follows `send`, hold a flag only that form takes, or a prompt."""
+    if not text or re.search(r"\s", text):
+        return False
+    after = words[words.index(text) + 1:][:1]
+    return any(word.partition("=")[0] in SESSION_FLAGS for word in words) \
+        or any(word == "-" or word[0:1] not in ("-", ")") and not REDIRECT.match(word) for word in after)
+
+
+def typed_text(words):
+    """The text a cmux call types into a terminal: that of `send`, `send-panel`
+    or `terminal <terminal> send --text`, None for any other call."""
+    i = 1
+    while i < len(words) and words[i].startswith(("-", "$", "`")):
+        unknown = words[i].startswith("-") and "=" not in words[i] and words[i] not in GLOBAL_PLAIN
+        valued = unknown and words[i + 1:i + 2] and words[i + 1] not in SEND + TERMINAL \
+            and words[i + 2:i + 3] and words[i + 2] in SEND + TERMINAL
+        i += 2 if words[i] in GLOBAL_VALUED or valued else 1
+    if i < len(words) and words[i] in TERMINAL:
+        at = next((at for at in range(i + 1, len(words)) if words[at].partition("=")[0] == "--text"), i)
+        if "send" not in words[i + 1:at]:
+            return None
+        return words[at].partition("=")[2] or "".join(words[at + 1:at + 2])
+    if i >= len(words) or words[i] not in SEND:
+        return None
+    sent = i = i + 1
+    while i < len(words) and words[i] != "--" and words[i].startswith("-"):
+        i += 2 if words[i] in SEND_VALUED else 1
+    i += words[i:i + 1] == ["--"]
+    if i >= len(words):
+        return None
+    aimed = any(word.partition("=")[0] in SEND_VALUED for word in words)
+    return None if not aimed and to_session(words[i], words[sent:]) else words[i]
+
+
 def sent_texts(words):
     """The texts a cmux call types or runs as commands: every --command value,
     and the text of a send that is no message."""
@@ -187,24 +233,10 @@ def sent_texts(words):
             texts.append(words[i + 1])
         elif word.startswith("--command="):
             texts.append(word.split("=", 1)[1])
-    verb = next((i for i, w in enumerate(words) if w in SEND), None)
-    if verb is None or agent_verb(words):
-        return texts
-    i = verb + 1
-    while i < len(words):
-        word = words[i]
-        if word == "--":
-            i += 1
-            break
-        if word in SEND_VALUED:
-            i += 2
-        elif word.startswith("-"):
-            i += 1
-        else:
-            break
-    if i < len(words):
-        held = HELD.fullmatch(words[i])
-        text = held.group(3) if held else words[i]
+    text = typed_text(words)
+    if text is not None:
+        held = HELD.fullmatch(text)
+        text = held.group(3) if held else text
         texts += [] if prose(text) else [text]
     return texts
 

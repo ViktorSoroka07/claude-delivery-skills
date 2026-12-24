@@ -252,7 +252,7 @@ skill it backs and the switch that turns it off where one exists.
     card, a fork, a cloud session), help, headless and subcommand runs, a start
     whose words a variable may expand to flags, one that names an agent or a settings
     file of its own, a call that sets `ANTHROPIC_MODEL`, prose typed to a session,
-    a script it cannot read, a `cmux agent start`
+    a `cmux send <session> <prompt>`, a script it cannot read, a `cmux agent start`
     that gives no command, another harness, a preset or a session whose settings are
     copied, and a launcher of the user's own; a subagent's model comes from its
     agent definition and is left to `delegating-to-subagents`. It refuses rather than warns because a warning

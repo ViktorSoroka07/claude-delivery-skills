@@ -1569,6 +1569,21 @@ ROWS = [
     ("reads a list whose item is set for changed", text("const a = ['x']; a[0] = 'y'; for (const v of a) cmux.f({t: v});"), [H]),
     ("reads a list changed in a template's code for changed", text("const a = ['x']; g(`${a.push('y')}`); for (const v of a) cmux.f({t: v});"), [H]),
     ("reads a list another list's change stands beside", text("const a = ['x'], b = []; b.push('y'); o.a.push(1); for (const v of a) cmux.f({t: v});"), ["x"]),
+    ("takes a flag's value for no send", shell("cmux notify --title send --body claude"), []),
+    ("takes a word of a command in a folder named cmux for no send", shell("git -C ~/src/cmux log --grep send -- claude"), []),
+    ("takes cmux words an echo in a branch writes for no start", shell("if true; then echo run: cmux send --surface 1 claude; fi") + shell("if x; then y; else echo cmux agent new w; fi") + shell("for a in b; do printf cmux agent new w; done") + shell("{ echo cmux agent new w; }"), []),
+    ("reads a start in a branch and a loop", shell("if x; then cmux send --surface 1 claude; else cmux agent new w; fi") + shell("for a in b; do cmux send --surface 1 claude; done"), [(None, True), ("w", True), (None, True)]),
+    ("takes a prompt to a session named claude for no start", shell('cmux send claude "how far are you?"') + shell('cmux send claude -q "is it safe?"') + shell('cmux send --no-wait claude "go on"') + shell("cmux send claude -"), []),
+    ("reads a typed start whose words stand unquoted", shell("cmux send --surface 1 claude 'fix it'") + shell("cmux --workspace 1 send claude 'fix it'") + shell("cmux send claude -n w"), [(None, True)] * 3),
+    ("reads a send whose target stands past its text", shell("cmux send 'claude -n w' --surface 1"), [("w", True)]),
+    ("reads a send to a named session of cmux", shell("cmux --session s send 'claude -n w'") + shell("cmux --socket=/s send 'claude -n w'"), [("w", True)] * 2),
+    ("reads a terminal's send", shell("cmux terminal t1 send --text 'claude -n w'") + shell("cmux term current send --wait none --text='claude -n w'") + shell("cmux --session s terminal send --text 'claude -n w'"), [("w", True)] * 3),
+    ("reads a send behind an option it does not know", shell("cmux --id-format refs send --surface s1 claude") + shell("cmux --password x send --surface s1 claude") + shell("cmux --id-format refs --json send --surface s1 claude") + shell("cmux --odd x terminal t1 send --text claude") + shell("cmux --odd x send-panel --panel 1 claude") + shell("cmux --odd send --surface s1 claude"), [(None, True)] * 6),
+    ("reads a terminal's send behind options of its own", shell("cmux terminal t1 --json send --text claude") + shell("cmux terminal --workspace w1 t1 send --text claude"), [(None, True)] * 2),
+    ("takes a command named behind an option for no send", shell("cmux --json notify send claude") + shell("cmux --json agent send claude") + shell("cmux --quiet notify --title send --body claude"), []),
+    ("takes a word past a terminal's text for no send", shell("cmux terminal t1 note --text claude send"), []),
+    ("takes a message to a terminal named claude for no start", shell("cmux terminal claude send --text 'npm test'") + shell("cmux terminal claude send --wait none"), []),
+    ("reads a send whose flag's word a variable holds", shell("cmux $GLOBAL send 'claude -n w'"), [("w", True)]),
 ]
 for name, got, wanted in ROWS:
     print("PASS: start reader " + name if got == wanted else "FAIL: start reader %s (%r, wanted %r)" % (name, got, wanted))
