@@ -1596,6 +1596,7 @@ for cmd in 'cmux agent new w -m claude -d "p"' 'cmux agent new w --harness claud
   contains "start-model hook names an agent's own model word: $cmd" "$out" "\`-m claude/<model>\` on the \`cmux agent new\` command"
   lacks "start-model hook asks for no bare model id: $cmd" "$out" "--model <id>"
 done
+contains "start-model hook names an agent start's launcher words" "$(start_bash 'cmux agent start w --cmd claude --model opus')" "\`--model <id>\` behind the \`--\` of the \`cmux agent start\` command"
 contains "start-model hook names a typed start's flag from the shell" "$(start_bash "cmux send --workspace w 'claude -n w'")" "\`--model <id>\` on the command line"
 contains "start-model hook names a chat's flag from the shell" "$(start_bash 'cmux agents chat new --name w -- "p"')" "\`--model <id>\` on the command line"
 for tool in Bash mcp__ccd_session__start_session mcp__cmux__cmux_exec mcp__my-mux__cmux_exec BashOutput mcp__cmux__cmux_docs mcp__cmux__cmux_exec_log; do

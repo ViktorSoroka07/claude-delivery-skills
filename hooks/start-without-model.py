@@ -37,7 +37,8 @@ import session_starts  # noqa: E402
 
 START_TOOL = "mcp__ccd_session__start_session"
 FIELD, FLAG = "the call's `model` field", "`--model <id>` on the command line"
-AGENT = "`-m claude/<model>` on the `cmux agent new` command"
+AGENT = {"new": "`-m claude/<model>` on the `cmux agent new` command",
+         "start": "`--model <id>` behind the `--` of the `cmux agent start` command"}
 
 
 def filled(value):
@@ -56,7 +57,7 @@ def command_unnamed(command):
     """Where the first start a command leaves without a model would name one."""
     for start in session_starts.in_command(command):
         if start.unnamed:
-            return AGENT if start.verb == "new" else FLAG
+            return AGENT.get(start.verb, FLAG)
     return None
 
 
