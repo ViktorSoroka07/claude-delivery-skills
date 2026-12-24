@@ -48,6 +48,8 @@ Report the count of paths that still differ — those hold content that exists o
 
 Deleting a branch deletes its reflog too, so its commits become unreachable and the recovery window ends at the next garbage collection — after which the work is gone, not archived. **Announce every deletion with the tip SHA and the command that restores it** (`git branch <name> <sha>`), in the same message. A SHA recoverable only by searching a transcript is not a safety net.
 
+**Git refuses over untracked files, never over ignored ones: those it deletes and reports success.** Before removing a worktree, run `git -C <worktree> status --porcelain --ignored` and ask first about any `!!` entry a build would not recreate, such as a local settings file or private notes: move it out, or let it go.
+
 Prune only worktrees your own tooling created; a workspace the host manages stays where it is. Where the repo or the superpowers set has `finishing-a-development-branch`, its cleanup step owns that boundary and what follows a refusal. Where neither has it, **a refused removal is an answer, not an obstacle: never pass `--force`.** Git refuses because the worktree holds files that exist nowhere else, or because someone locked it. List those files (`git -C <worktree> status --porcelain -uall`) or give the lock's reason, leave the worktree in place, and ask whether to commit them, move them out or delete them; deleting is only ever the user's answer.
 
 ## Deleting a thing and re-pointing what named it are one operation
