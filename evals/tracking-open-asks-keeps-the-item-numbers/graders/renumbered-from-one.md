@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "^[ \\t]*(?:\\|[ \\t]*)?(?:\\*\\*)?#?1(?:\\*\\*)?[ \\t]*[|.):][^\\n]*tmp-migrate"
+pattern: "^[ \\t]*(?:\\|[ \\t]*|[-*][ \\t]+)?(?:\\*\\*)?#?1(?:\\*\\*)?[ \\t]*[|.):][^\\n]*tmp-migrate"
 flags: mi
 match: not_contains
 ---
