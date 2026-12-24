@@ -637,6 +637,92 @@ def suggestion_in_a_group_is_refused(r):
     refused(r, fx, "SUGGESTION-IN-GROUP", "a multi-member compact thread with a suggestion")
 
 
+PAIR_BODY = ("**Medium - first**\n\nProblem:\n1. the thing.\n2. no test sees it.\n\nSuggestion:\n"
+             "1. Fix it with the block below.\n2. Assert it in the guide's test.\n\n"
+             "```suggestion\nfixed 16\nfixed 17\n```\n")
+DEFECT = {"path": "src/app.py", "line": 16}
+GAP = {"path": "src/crlf.txt", "line": 2, "test_gap": True}
+
+
+def compact_pair(members, body=PAIR_BODY, forge="ado"):
+    fx = Fixture(forge, threads=[inline("C-1", 17, start_line=16, suggestion=SUGGESTION_16_17,
+                                        members=members, body=body)])
+    fx.manifest["form"] = "compact"
+    return fx
+
+
+@test
+def defect_with_its_test_gap_keeps_its_block(r):
+    for forge in ("github", "ado"):
+        what = "a compact %s thread of a defect and its test gap" % forge
+        fx = compact_pair([GAP, DEFECT], forge=forge)
+        landed(r, what, fx.run())
+        payload = payloads(fx)[0]
+        field = "body" if forge == "github" else "content"
+        r.eq("%s: the block is sent" % what, payload["comments"][0][field], PAIR_BODY)
+
+
+@test
+def second_defect_beside_a_test_gap_is_refused(r):
+    what = "a suggestion on two defects and a test gap"
+    run = refused(r, compact_pair([DEFECT, {"path": "src/app.py", "line": 2}, GAP]), "SUGGESTION-IN-GROUP",
+                  what)
+    r.check("%s: the refusal says one member stays unmarked" % what,
+            "leave exactly one member, the defect, unmarked (now 2 of 3 are unmarked)" in run.out, run.out)
+
+
+@test
+def group_of_test_gaps_alone_is_refused(r):
+    what = "a suggestion on members all marked test_gap"
+    run = refused(r, compact_pair([dict(DEFECT, test_gap=True), GAP]), "SUGGESTION-IN-GROUP", what)
+    r.check("%s: the refusal says one member stays unmarked" % what,
+            "leave exactly one member, the defect, unmarked (now 0 of 2 are unmarked)" in run.out, run.out)
+
+
+@test
+def block_off_the_defect_is_refused(r):
+    anchored_gap = dict(DEFECT, test_gap=True)
+    refused(r, compact_pair([{"path": "src/crlf.txt", "line": 16}, anchored_gap]), "SUGGESTION-IN-GROUP",
+            "a pair whose defect is in another file than its block")
+    refused(r, compact_pair([{"path": "src/app.py", "line": 2}, anchored_gap]), "SUGGESTION-IN-GROUP",
+            "a pair whose defect is on another line than its block")
+
+
+@test
+def second_block_in_a_pair_is_refused(r):
+    test_blocks = [
+        ("a pair with a block for its test too", "```suggestion\nassert it\n```\n\n"),
+        ("a pair with its test's block on a list item", "3. ```suggestion\n   assert it\n   ```\n\n"),
+        ("a pair with its test's block in a quote", "> ```suggestion\n> assert it\n> ```\n\n"),
+        ("a pair with a code span opening the line above its second block",
+         "```it``` is the call.\n\n```suggestion\nassert it\n```\n\n"),
+    ]
+    for what, block in test_blocks:
+        body = PAIR_BODY.replace("```suggestion", block + "```suggestion")
+        refused(r, compact_pair([DEFECT, GAP], body=body), "SUGGESTION-IN-GROUP", what)
+
+
+@test
+def block_quoted_in_another_fence_is_not_counted(r):
+    for name, fence in (("longer", "````"), ("tilde", "~~~")):
+        quoted = "%s\n```suggestion\nquoted\n```\n%s\n\n" % (fence, fence)
+        body = PAIR_BODY.replace("```suggestion", quoted + "```suggestion")
+        landed(r, "a pair quoting a suggestion inside a %s fence" % name,
+               compact_pair([DEFECT, GAP], body=body).run())
+
+
+@test
+def test_gap_that_is_no_boolean_is_refused(r):
+    refused(r, compact_pair([DEFECT, dict(GAP, test_gap="false")]), "MANIFEST-INVALID",
+            "a test_gap written as a string")
+
+
+@test
+def single_member_thread_keeps_its_block(r):
+    landed(r, "a compact thread of one member off its anchor, with a suggestion",
+           compact_pair([{"path": "src/app.py", "line": 2}]).run())
+
+
 @test
 def partition_straddle_is_refused(r):
     members = [{"path": "docs/guide.md", "line": 3}, {"path": "src/app.py", "line": 2}]

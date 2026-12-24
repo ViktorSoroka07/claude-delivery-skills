@@ -45,6 +45,13 @@ READ_RETRIES = 3
 READ_RETRY_PAUSE = 2
 SHA = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 TAG = re.compile(r"<[A-Za-z][A-Za-z0-9]*>")
+# A whole fenced block, the fence also opening on a quote or list-item line. The lookaheads take the
+# full run of fence characters, without which a long run costs quadratic time, and leave out an inline
+# code span at a line's start.
+FENCED_BLOCK = re.compile(
+    r"(?ms)^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t]))*[ \t]*"
+    r"(?P<fence>(?P<char>`|~)(?P=char){2,})(?!(?P=char))(?!(?<=`)[^\n]*`)[ \t]*(?P<info>[^\n]*)"
+    r".*?(?:^[ \t>]*(?P=fence)(?P=char)*[ \t]*\r?$|\Z)")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 TOP_FIELDS = {"schema", "forge", "repo", "request", "reviewed_sha", "verified_head", "form", "pending",
@@ -80,6 +87,13 @@ class Suggestion:
 
 
 @dataclass(frozen=True)
+class Member:
+    path: Optional[str]
+    line: Optional[int]
+    test_gap: bool
+
+
+@dataclass(frozen=True)
 class Thread:
     key: str
     path: Optional[str]
@@ -87,7 +101,7 @@ class Thread:
     start_line: Optional[int]
     body: str
     suggestion: Optional[Suggestion]
-    members: Tuple[Tuple[Optional[str], Optional[int]], ...]
+    members: Tuple[Member, ...]
 
     @property
     def first_line(self):
@@ -177,8 +191,11 @@ def parse_thread(raw, index):
             suggestion = parse_suggestion(raw["suggestion"], where, start_line or line, line)
     members = []
     for member in raw.get("members") or []:
-        check_fields(member, MEMBER_FIELDS, MEMBER_FIELDS, where + "'s member")
-        members.append((member["path"], member["line"]))
+        check_fields(member, MEMBER_FIELDS | {"test_gap"}, MEMBER_FIELDS, where + "'s member")
+        test_gap = member.get("test_gap", False)
+        if not isinstance(test_gap, bool):
+            raise invalid("%s's member needs test_gap true or false" % where)
+        members.append(Member(member["path"], member["line"], test_gap))
     return Thread(key, path, line, start_line, body, suggestion, tuple(members))
 
 
@@ -1064,6 +1081,10 @@ def check_anchors(manifest, head):
                            "refuse the whole review" % (t.key, t.path, off[0]))
 
 
+def suggestion_blocks(body):
+    return [m for m in FENCED_BLOCK.finditer(body) if re.match(r"suggestion\b", m["info"])]
+
+
 def check_suggestions(manifest, head):
     for t in manifest.threads:
         if t.suggestion is None:
@@ -1076,14 +1097,30 @@ def check_suggestions(manifest, head):
                        "differ from the ones the finding recorded; drop the block and keep the prose fix"
                        % (t.key, t.path, t.suggestion.start, t.suggestion.end))
     for t in manifest.threads:
-        if t.suggestion is not None and len(t.members) > 1:
+        if t.suggestion is None or len(t.members) < 2:
+            continue
+        fixes = [m for m in t.members if not m.test_gap]
+        if len(fixes) != 1:
             raise Stop("SUGGESTION-IN-GROUP", "%s groups %d findings and carries a suggestion block; "
-                       "turn the block into a plain replacement snippet" % (t.key, len(t.members)))
+                       "turn the block into a plain replacement snippet, or, only where the thread is "
+                       "one defect and the test gap that let it through, set test_gap: true on "
+                       "the gap's member and leave exactly one member, the defect, unmarked (now %d "
+                       "of %d are unmarked)" % (t.key, len(t.members), len(fixes), len(t.members)))
+        defect = fixes[0]
+        if defect.path != t.path or defect.line not in range(t.first_line, t.line + 1):
+            raise Stop("SUGGESTION-IN-GROUP", "%s's suggestion block sits on %s:%d-%d, but its defect is "
+                       "at %s:%s; where the block is the defect's fix, give its member a line the "
+                       "block replaces, otherwise turn the block into a plain replacement snippet"
+                       % (t.key, t.path, t.first_line, t.line, defect.path, defect.line))
+        blocks = len(suggestion_blocks(t.body))
+        if blocks > 1:
+            raise Stop("SUGGESTION-IN-GROUP", "%s carries %d suggestion blocks; keep the defect's and put "
+                       "the test to write in words above it" % (t.key, blocks))
 
 
 def check_partition(manifest, head):
     for t in manifest.threads:
-        inside = ["%s:%s" % m for m in t.members if m[0] in head.files]
+        inside = ["%s:%s" % (m.path, m.line) for m in t.members if m.path in head.files]
         if t.path is None and inside:
             raise Stop("PARTITION", "%s is posted at request level, but its members %s are in the diff "
                        "and would lose their anchor; split the row or anchor it on an in-diff member"

@@ -4,7 +4,7 @@
 
 What the script does, so the session does not do it again:
 
-- **Before any create, it refuses** a request whose head moved past the head its threads were verified at, an anchor on a file outside the diff, a line past the end of its file, a GitHub anchor off a changed line, a suggestion whose lines changed since the review, a suggestion block in a multi-member compact thread, a compact thread at request level whose members sit in the diff, and a findings file already posted.
+- **Before any create, it refuses** a request whose head moved past the head its threads were verified at, an anchor on a file outside the diff, a line past the end of its file, a GitHub anchor off a changed line, a suggestion whose lines changed since the review, a suggestion block in a multi-member compact thread (a defect with its test gap keeps the defect's one block), a compact thread at request level whose members sit in the diff, and a findings file already posted.
 - **It posts and reads every thread back:** one review on GitHub, one thread at a time on Azure DevOps. Placement is compared, and so is the whole body, byte for byte, against the string it sent. A body the forge stored altered is put back in place once, and the read after that decides.
 - **A create whose answer was lost** (a 5xx, a timeout) is read back from the request, never retried.
 - **It writes the findings file's frontmatter `posted:`** after a clean read-back, and no other byte of that file.
@@ -39,7 +39,7 @@ Write it as JSON under `$TMPDIR`, never in the clone:
 - One thread per posted thread, built by the rules of `posting-and-applying.md` and the platform reference: grouping, compact assembly, held open questions, relocated anchors, the GitHub review body's one exception. `key` is unique: the finding's id, or the compact table's row.
 - `path: null` is a request-level thread; on GitHub these become the review's body, joined in manifest order.
 - `start_line` only for a multi-line anchor. `suggestion` only where the body ends in a suggestion block: `start` and `end` are the replaced lines, `original` their text as the finding recorded it, one string a line.
-- `members`, only on a compact thread whose row has more than one member: `[{"path": ..., "line": ...}]`, every member's location.
+- `members`, only on a compact thread whose row has more than one member: `[{"path": ..., "line": ...}]`, every member's location. A member that is the test gap of the thread's defect (SKILL.md §2) also takes `"test_gap": true`. Where every member but one is marked so, the thread may carry a suggestion block: the unmarked member's, and the only one in the body. That member's `line` is then one the block replaces, even where the finding cites a line beside it.
 - An unknown field is refused, so a misspelled key cannot post a wrong anchor.
 
 ## Run it
@@ -66,7 +66,7 @@ Nothing was created by a stop before the post, so fix the cause and run the same
 | `OUT-OF-DIFF` | Move the thread to request level with its `file:line` in the prose. |
 | `LINE-OUT-OF-FILE`, `OFF-DIFF-LINE` | Re-anchor per the platform reference's anchor rules. |
 | `STALE-SUGGESTION` | Drop the block and its `suggestion`; the prose fix stays. |
-| `SUGGESTION-IN-GROUP` | Turn the block into a plain snippet, as compact posting requires. |
+| `SUGGESTION-IN-GROUP` | Turn the block into a plain snippet, as compact posting requires. Where the thread is a defect with its test gap, the defect's block stays: mark the gap's member `test_gap`, anchor the thread on the lines the block replaces, give the defect's member one of those lines, and put the test in words. |
 | `PARTITION` | Repack the compact row: the members the message names belong in an anchored thread. |
 | `PENDING-EXISTS` | The user already has a staged review on the request: ask them. |
 
