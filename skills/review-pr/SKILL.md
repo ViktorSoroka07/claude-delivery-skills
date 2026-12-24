@@ -118,7 +118,7 @@ Choose by trigger, and **state the chosen axes and why in one line before dispat
 | **Repo conventions**    | diff over ~400 lines, or it touches a subsystem with its own CLAUDE.md — below that, just run the gates yourself, which is cheaper than an agent reading the guideline tree |
 | **Test quality**        | tests changed but source did not (otherwise the mutation axis covers it)                                                                                                    |
 
-If the user names an area to review explicitly, honor that on top of the triage. In a deep review (§4 says when one is), run the full set, and say in that same line what deep adds in agents: one blind second review, and one skeptic per finding.
+If the user names an area to review explicitly, honor that on top of the triage. In a deep review (§4 says when one is), run the full set, and say in that same line what deep adds in agents: one blind second review, and one skeptic per finding (unverified in real use; `references/deep-review.md` has the note).
 
 ### Mutation-testing axis (own worktree, runs alongside the readers)
 
