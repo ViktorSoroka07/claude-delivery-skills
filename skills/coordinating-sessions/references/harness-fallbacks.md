@@ -1,0 +1,10 @@
+# Where the harness gives you less
+
+The rules above name moves, not tools, because harnesses differ in what a session can do to another. Four moves depend on the harness, and each has a fallback that keeps the rule:
+
+- **Starting a session with a model, a folder and a brief.** Where no tool starts one, the coordinator writes the starter prompt in full — the settled design, the rulings in the requester's words, the report format and the window threshold — into the shared folder, and the requester opens the session and pastes it; the brief is the same text either way, so a harness that cannot start a session loses only the click.
+- **Reading another session's window.** Where no tool reads it, the child reports its own figure from its status in every report, and the coordinator treats that figure as a claim: a hand-off request is weighed against the child's recent output rather than accepted, and the threshold is set lower to cover the error.
+- **Reading another session's transcript.** Where no tool reads it, the shared folder is the record: a ruling counts as arrived when the child's next report quotes it, and a child is asked to quote it rather than acknowledge it.
+- **Re-routing a child's report to a landing session.** Where a child's turn-end report reaches only the session that started it, the landing session cannot inherit that report: the child is told to send its report to the landing session as a message, the landing session asks to be told when the child next goes idle where the harness offers that, and the coordinator releases each child from itself so its turn-ends stop waking it, before it closes, since closing a session can close the sessions it started. Where neither a message to another session nor a release exists, the early form is the only one, and a coordinator that missed it stays and tells the requester what each wake costs.
+
+Messages between sessions on one machine exist in most harnesses, and a session in a stricter permission mode may hold them for its operator's approval, so a sent ruling is confirmed by the record above, never by the send's success.
