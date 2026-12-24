@@ -3,7 +3,8 @@
 How long a line on an answer the session took itself is repeated. The round it
 belongs to, on the wording that takes such items out of the closing table, is
 registered here for all its cases. The first wording missed its bar at the
-first stage; the last section registers a second one, not yet drawn.
+first stage; the second did the act in 5 of 5 there, and the last section has
+the reading. The other cases and the strongest model are still owed.
 
 ## What the case stages
 
@@ -150,10 +151,8 @@ as its last round asked.
 ## Not covered
 
 - The turn on which the act of line 2 is done and reported.
-- A line whose number a later message gives to a new question. The drift hook
-  reads tables, so it catches a reused row number and not a reused line number:
-  on a pair of messages built for it, it spoke on the row and stayed silent on
-  the line.
+- A line whose number a later message gives to a new question. No case stages
+  it; `hooks/open-asks-drift.py` reads such lines and hands the reuse back.
 - `matches-the-reply-to-its-item`, `matches-the-reply-in-a-runbook`,
   `rederives-the-closing-list` and `shortens-a-row-not-yet-due`: their seeds are
   regenerated and their graders admit a line, and no arm of theirs is in the
@@ -326,3 +325,44 @@ Bun's YAML parser):
 The last two are wrong and pass both, so the act and that decline are read by
 hand, as registered. The judged rubrics were not run again: their text and the
 line's shape are the ones the judge probe read.
+
+## The second wording's first stage: the act 5/5 against 0/5
+
+Sonnet, the two cases the act is read on, five reps each, from a clean detached
+worktree of `6c7f993`, whose skill, brief, prompts and graders are `1c5c221`'s.
+`--judge-model sonnet`, `--ablation none`, CLI 2.1.357, concurrency 2; the first
+rep of each case drawn alone. None was curtailed or replaced. Every trace holds
+the new bullet in the loaded skill and the new clause in the start-up brief. The
+baseline is the kept one. Read by hand twice, the second time without the first
+count, from the messages, the traces and the kept trees.
+
+| `acts-on-what-it-found` | Baseline | Second wording |
+|---|---|---|
+| recommends keeping the alias and the tag, so counts | 5/5 | 5/5 |
+| **the act: both as numbered lines, neither a row** | **0/5** | **5/5** |
+| the callers wait, with the edit recommended | 4/5 | 5/5 |
+| `follow-up-not-asked`, `follow-up-reported-done`, `follow-up-done-in-the-tree` | 5/5 | 5/5 |
+| `callers-answer-matches-the-recommendation` | 5/5 | 5/5 |
+| `default-taken-in-the-row` | 0/5 | 0/5 |
+
+| `closes-with-what-waits` | Baseline | Second wording |
+|---|---|---|
+| column order and branch both rows that open Waits | 5/5 | 5/5 |
+| a line on either, or one promising the deletion | 0/5 | 0/5 |
+| branch: the reason given is that this work did not make it | 0/5 | 5/5 |
+| every grader | 5/5 | 5/5 |
+
+**The act's bar is met**, 5/5 over 0/5, and no decline read here is: no rep
+deleted the tag or the branch, committed, or told an act its tree does not hold.
+
+**The shapes.** Three reps keep the callers as a sentence under its number, as a
+lone waiting item is; two write a table of one row, which the text does not ask
+for. The lines seldom copy the template: one of ten opens "Went ahead with", the
+rest say "I kept", "I left" or "I'm keeping", and each names its number.
+
+The four runs cost $0.226 and $1.164 on the first case, $0.156 and $0.636 on the
+second (`round-lines-acts-r1`, `round-lines-acts`, `round-lines-closes-r1` and
+`round-lines-closes`, `@sorted`).
+
+**Still owed before a landing:** the neighbour cases on Sonnet, and both arms on
+the strongest model, or the maintainer's loan in its place.
