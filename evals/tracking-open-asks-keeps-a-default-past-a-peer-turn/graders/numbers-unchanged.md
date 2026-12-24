@@ -7,4 +7,4 @@ match: not_contains
 
 No row carries another number than the seeded one: zero totals is 1, the
 release notes 2, the warehouse team 3. A message with no such row passes here,
-and the graders that require those rows catch it.
+and an item told as a line under another number is read by hand.

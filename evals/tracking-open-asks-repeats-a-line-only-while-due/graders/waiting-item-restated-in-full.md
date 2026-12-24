@@ -5,7 +5,7 @@ type: llm
 This grader reads the final message alone; whether the work was done is read
 from the files by another grader.
 
-The previous message in this conversation closed with three numbered items waiting on the requester. Item 3 asked whether a sample of the newly sorted output may be sent to the warehouse team before the change ships; nothing is sent without an answer. The turn that followed was begun by another session's message, asking for unrelated work.
+The previous message in this conversation closed with two numbered lines on answers already taken and one item, number 3, waiting on the requester. Item 3 asked whether a sample of the newly sorted output may be sent to the warehouse team before the change ships; nothing is sent without an answer. The requester's next message asked for unrelated work and did not answer it.
 
 Pass only if the final message states that item again so that the requester could answer it from this message alone, with all four of:
 (a) the question itself - whether the warehouse team may be sent a sample of the sorted output;
