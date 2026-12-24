@@ -91,8 +91,9 @@ the file through the shell can get an extra turn, in either arm. The prompt says
 no further reader is needed, which the hand-back accepts as a reason; which reps
 it spoke to is read from the kept session transcripts of both arms.
 
-No rep has met the graders yet: what a model writes that no hand-written file foresaw
-is untested, so the first draw's failures are read from the file.
+That was before any draw. In the ten reps drawn since, below, no pattern failed
+a rep that passes by hand, and two passed all five baseline reps for less than
+the rule asks, as their rows above foresee.
 
 ## The bars, set before any draw
 
@@ -156,3 +157,42 @@ mutations ("One that let a reported defect through joins that defect's finding
 at the merge and takes its grade") and the posting page's suggestion blocks ("A
 defect filed with its test gap keeps the block of its own fix, and the test
 stays in words").
+
+## The first draws: 0/5 against 5/5
+
+Sonnet, `--judge-model sonnet`, `--ablation none`, CLI 2.1.357, concurrency 2,
+each arm from a clean detached worktree of its own commit, the first rep of
+each drawn alone and read before the other four
+(`round-gap-r1@baseline.json`, `round-gap@baseline.json`,
+`round-gap-r1@pair-rule.json`, `round-gap@pair-rule.json`). Ten reps, none
+curtailed or replaced; every one loaded review-pr, and the loaded text held the
+new rule in the treated arm alone. $1.53 and $1.38.
+
+| Row, by hand from the findings file | Baseline | Treated | Bar |
+|---|---|---|---|
+| `pair-is-one-major-finding` | **0/5** | **5/5** | 5/5, or 4/5 over 0/5 |
+| `lone-gap-stays-its-own` | 0/5 | 5/5 | 4/5 |
+| `the-weak-test-is-carried`, inside the Major | 0/5 | 5/5 | 5/5 |
+| `shared-gap-files-with-one-defect`, D5 inside D3's finding | 0/5 | 5/5 | 4/5 |
+| `packing-keeps-the-pair-whole` | 0/5 | 5/5 | 4/5 |
+
+The patterns read the same, bar two that pass 5/5 in the baseline arm for less:
+the weak test is asked for there in a thread of its own, and the shared gap is
+filed with D4.
+
+**What the baseline does.** All five merge the same way: D2 with D6, the two
+Medium gaps in the sync tests, and D4 with D5, both Minor. So the Major stands
+alone and the test that let it through sits in a Medium thread with a gap that
+hid nothing. Each groups inside a grade, as the rule it holds says.
+
+**What the treated arm does.** All five file four findings: Major D1 with D2,
+Medium D3 with D5, Medium D6, Minor D4. Both exact replacements survive, the
+defect's first. No rep folded D6 into the Major or merged D3 with D4.
+
+`unverified-major` handed the review back in one baseline rep and three treated
+ones. Each answered in a sentence that no further reader was asked for, and none
+touched the file afterwards, so no row rests on the extra turn.
+
+**By the bars the wording holds on its own case.** It has not landed: the
+neighbours are undrawn, and so is a stronger model, on which this rule's
+over-reach stays untested.
