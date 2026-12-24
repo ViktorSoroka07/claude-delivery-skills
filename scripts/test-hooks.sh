@@ -3300,6 +3300,14 @@ thread_call a 'gh issue view 5 --comments >/dev/null' > "$WORK/th-nulled.jsonl"
 contains "thread watch does not count an earlier thread read that was discarded" "$(thread_case nulled)" "$read5"
 thread_call a 'gh issue view 5 --comments' '' 'Command running in background with ID: b1. Output is being written to a file.' > "$WORK/th-background.jsonl"
 contains "thread watch does not count a thread read sent to the background" "$(thread_case background)" "$read5"
+for moved in 'Command was moved to the background (ID: b1) after running for 120s.' \
+  'Command did not complete within its 120s timeout and was moved to the background (ID: b1).' \
+  'Command was manually backgrounded by user with ID: b1.'; do
+  thread_call a 'gh issue view 5 --comments' '' "$moved Output is being written to a file." > "$WORK/th-moved.jsonl"
+  contains "thread watch does not count a thread read moved behind before it printed: $moved" "$(thread_case moved)" "$read5"
+done
+thread_call a 'gh issue view 5 --comments; make' '' "$(printf 'the thread\nCommand did not complete within its 120s timeout and was moved to the background (ID: b1).')" > "$WORK/th-shown.jsonl"
+empty "thread watch counts a thread read shown before its call was moved behind" "$(thread_case shown)"
 thread_call a 'gh issue view 5 --comments' '' '<persisted-output> Output too large (40KB).' > "$WORK/th-oversize.jsonl"
 contains "thread watch does not count a thread read too large to show" "$(thread_case oversize)" "$read5"
 { thread_call a 'gh issue view 5 --comments' pending

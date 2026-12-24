@@ -90,7 +90,9 @@ WIT_URL = re.compile(r"_apis/wit/workitems/(?P<num>\d+)(?P<sub>/[a-z]+)?(?:/\d+)
 GIVES_COMMENTS = re.compile(r"\.comments\b(?!\s*(?://\s*\[\])?\)?\s*\|\s*length)|[{,]\s*comments\s*[,}]|^\s*\.\s*$")
 ONLY_COUNTS = re.compile(r"\s*(?:\.\s*\|\s*)?length\s*")
 CURL_NO_BODY = re.compile(r"(?:^| )(?:-[a-zA-Z]*I[a-zA-Z]*|--head|(?:-[a-zA-Z]*o ?|--output[= ])/dev/null)(?: |$)")
-UNSHOWN = ("Command running in background with ID", "<persisted-output>")
+UNSHOWN = ("Command running in background with ID", "Command was moved to the background (ID: ",
+           "Command did not complete within its ", "Command was manually backgrounded by user with ID: ",
+           "<persisted-output>")
 METHOD = re.compile(r"(?:-[a-zA-Z]*X|--request|--method|--http-method)(?:=?([a-zA-Z]+))?$")
 
 VALUED = {
