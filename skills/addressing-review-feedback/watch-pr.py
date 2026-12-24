@@ -34,6 +34,7 @@ import time
 EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONABLE-AT-START", "CHECKS-DONE",
          "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE", "DETACHED")
 EVENTS = EXITS[:7]
+CLOSE_OUT = " merged; its close-out is due now: call the Skill tool with landing-merged-work"
 
 SCHEMA = 1
 FIRST_PROCESSES = ("launchd", "init", "systemd")
@@ -485,12 +486,13 @@ def say(text):
     print(text, flush=True)
 
 
-def finish(events):
+def finish(events, merged):
     name = next(n for n in EVENTS if n in events)
     for event in EVENTS:
         for line in events.get(event, []):
             say("new %s: %s" % (event, line))
-    say("EXIT %s" % name)
+    # On the last line, the one a session that reads only the end of the output still sees.
+    say("EXIT %s%s" % (name, CLOSE_OUT if merged else ""))
     return 0
 
 
@@ -587,7 +589,7 @@ def watch(args):
             if start:
                 events["ACTIONABLE-AT-START"] = start
             if events:
-                code = finish(events)
+                code = finish(events, snap["state"] == "MERGED")
                 save_state(path, st)
                 return code
             save_state(path, st)

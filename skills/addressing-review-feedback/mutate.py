@@ -265,6 +265,16 @@ MUTATIONS = [
      '            add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])',
      "a restart does not report the removal it already reported"),
 
+    # The close-out a merge leaves due.
+    ("merge-names-no-close-out",
+     "CLOSE_OUT if merged else \"\"",
+     '""',
+     "the merged exit names the close-out skill on its last line"),
+    ("unmerged-close-names-the-close-out",
+     'snap["state"] == "MERGED")',
+     'snap["state"] != "OPEN")',
+     "a request closed unmerged names no close-out"),
+
     # The time bound and the exit line.
     ("time-bound-never-reached",
      "if remaining <= 0:",
@@ -360,8 +370,8 @@ MUTATIONS = [
      'len(snap["comments"]["issue_comments"]),',
      "the resume line counts the ids it had seen, not the ids on the request"),
     ("state-saved-before-the-report",
-     "                code = finish(events)\n                save_state(path, st)",
-     "                save_state(path, st)\n                code = finish(events)",
+     '                code = finish(events, snap["state"] == "MERGED")\n                save_state(path, st)',
+     '                save_state(path, st)\n                code = finish(events, snap["state"] == "MERGED")',
      "an event whose report could not be written is reported again on the restart"),
     # The state command's reading of the review threads and the merge state.
     ("thread-listing-stops-at-the-first-page",

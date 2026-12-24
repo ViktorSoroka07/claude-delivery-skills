@@ -600,12 +600,17 @@ def head_moved(r):
 
 @test
 def request_closed(r):
+    close_out = "EXIT CLOSED merged; its close-out is due now: call the Skill tool with landing-merged-work"
     for state, word in (("MERGED", "merged"), ("CLOSED", "closed")):
         fx = Fixture(timeline=[at(3, set={"state": state})])
         run = fx.run()
         r.exit("the request being %s ends the wait" % word, run, "CLOSED")
         r.check("the %s exit says which" % word, "is %s" % word in run.out, run.out)
         r.eq("the %s wait ended on the poll that showed it" % word, run.polls(), 3)
+        if state == "MERGED":
+            r.eq("the merged exit names the close-out skill on its last line", run.last, close_out)
+        else:
+            r.eq("a request closed unmerged names no close-out", run.last, "EXIT CLOSED")
     fx = Fixture(state="CLOSED")
     run = fx.run()
     r.exit("a request already closed at the baseline ends the wait at once", run, "CLOSED")
@@ -614,6 +619,7 @@ def request_closed(r):
     run = fx.run()
     r.exit("a close and a comment in one poll end the wait as the close", run, "CLOSED")
     r.check("the comment is printed beside the close", "new COMMENT" in run.out, run.out)
+    r.eq("a merge and a comment in one poll still end on the close-out", run.last, close_out)
 
 
 @test

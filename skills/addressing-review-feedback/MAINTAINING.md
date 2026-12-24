@@ -41,6 +41,16 @@ a read.
   exit is armed only once a check has been seen pending, at the baseline or
   after it, and disarms when it fires. A new head starts the arming over.
 
+## A merge names the close-out
+
+`landed-branch.py` speaks after a merge the session's own command makes, and a
+merge pressed elsewhere or made by the queue has no such command, so the
+`EXIT CLOSED` line of a merged request says so and names `landing-merged-work`.
+It has to be the last line: sessions read the end of the output, the harness
+appends two lines of its own to it, and a session that reads three sees this
+one alone. A request closed unmerged ends on a bare `EXIT CLOSED`. Landed
+unverified, as a loan: its measure is in `BACKLOG.md`. Test `request_closed`.
+
 ## What already waits at the start
 
 A baseline marks every id already on the request as seen, so a thread a
