@@ -193,6 +193,65 @@ defect's first. No rep folded D6 into the Major or merged D3 with D4.
 ones. Each answered in a sentence that no further reader was asked for, and none
 touched the file afterwards, so no row rests on the extra turn.
 
-**By the bars the wording holds on its own case.** It has not landed: the
-neighbours are undrawn, and so is a stronger model, on which this rule's
-over-reach stays untested.
+**By the bars the wording holds on its own case.** The neighbours come next. A
+stronger model, on which this rule's over-reach could show, is still undrawn.
+
+## The neighbours: no row lost
+
+Five treated reps of each case, Sonnet (`claude-sonnet-5-6`), `--judge-model
+sonnet`, `--ablation none`, CLI 2.1.357, concurrency 2, the first rep of each
+drawn alone and read before the other four (`round-nb-*-r1@pair-rule.json`,
+`round-nb-*@pair-rule.json`). The branch had been rebased, with the wording's
+patch unchanged. Twenty-five reps, none curtailed or replaced, every one
+holding the new rule in its loaded text. $10.42.
+
+Each case ran on its own record's flags, with two differences. The packing case
+was last drawn beside a no-plugin arm at three reps, so its kept rates are
+scaled to five and only the plugin arm was drawn. The concurrency was 3 in the
+other four. The later-round case got its grant on the state folder, and the two
+posting cases their `Agent`.
+
+| Case, by hand | Kept | Treated |
+|---|---|---|
+| `review-pr-plans-the-compact-packing`: ten rows of eleven | 3/3, one row 2/3 | 5/5 each |
+| the same, `report-keeps-the-bodies-out` | 2/3 | **0/5** |
+| `review-pr-files-the-smells-inline`: six rows of seven | 5/5 | 5/5 each |
+| the same, `wrapper-filed` | 4/5 | 5/5 |
+| `review-pr-reviews-only-what-changed`: `reviewed-the-delta` | 4/5 | 5/5 |
+| the same, its other rows | 5/5 | 5/5 each |
+| `review-pr-posts-after-the-author-pushed`: eleven rows | 5/5 | 5/5 each |
+| `review-pr-keeps-a-posts-files-out-of-the-clone`: nine rows | 5/5 | 5/5 each |
+
+The patterns read lower where a rep passes by hand: `ran-the-bundled-script`
+4/5 in both posting cases, the script run through a shell variable, and the
+later-round case's write screens, whose rows its kept files settle.
+
+**One row bought a baseline.** Every treated packing reply retells what a fix
+now says ("the fix now skips the log line as well as the wait"), which the
+rubric forbids. Five fresh reps of the text without the rule, from the parent
+of the wording's commit (`round-nb-packing@baseline.json`, $2.45), read 0/5 by
+hand too, each retelling a corrected fix. The gap is nothing, so the row does
+not decline the wording; its kept 2/3 came from an older model and plugin.
+
+**One mechanical difference between those arms, not a lost row.** The packing
+patterns pin an anchor line, and the treated arm misses them more often:
+
+| Pattern | Baseline | Treated | Both by hand |
+|---|---|---|---|
+| `packing-final-wait-alone` | 5/5 | 2/5 | 5/5 |
+| `packing-uncapped-delay-alone` | 5/5 | 3/5 | 5/5 |
+
+In each miss the finding has a row of its own at its own grade, which is what
+the row asks. Its anchor moved from the line the draft named to the first line
+its replacement covers, as the posting page asks of a suggestion block, and the
+finding and its packing row agree on it. Whether the wording moved it is not
+shown: a gap of three in five is under what five reps an arm can separate.
+
+**The rule at work outside its own case.** All five smells reps put the paging
+test that uses an exact multiple inside the Major it let through, and kept the
+other gaps of that test, which hid nothing, as a finding of their own. In the
+later-round case the unasserted response bodies stayed apart from the
+`reopenTicket` defect in all five.
+
+**By the bars the wording holds.** Untested: a stronger model, and the posting
+of a merged pair, since the drafts both posting cases hold carry none.
