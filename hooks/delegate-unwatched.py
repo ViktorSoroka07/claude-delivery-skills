@@ -102,7 +102,9 @@ WAIT_ID = re.compile(r'"id\\*":\s*\\*"(bg-\w+|%s)' % UUID)
 PROMPT = re.compile(r'"type":\s*"user"')
 REFUSED = re.compile(r'"retryable":|(?m:^cmux: unknown )')
 STARTED = re.compile(r'"chat":|(?m:^(?:OK|created)\b)')
-MOVED = re.compile(r"Command was moved to the background")
+# The notice stands on a line of its own, after whatever the call had printed.
+MOVED = re.compile(r"(?m)^Command (?:(?:did not complete within its \S+ timeout and )?was moved to the background \(ID: "
+                   r"|was manually backgrounded by user with ID: )")
 REPORTS_BACK = "you get a note here when its turn ends"
 TOLD_KEY = re.compile(r"`([^`]+)`")
 

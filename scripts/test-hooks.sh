@@ -1349,6 +1349,7 @@ def ended(status):
 
 STAYS = "cmux agent new w --parent lead p"
 BEHIND = "Command running in background with ID: bg1. Output is being written"
+LIMIT = "Command did not complete within its 60s timeout and was moved to the background (ID: bg1). Output is being written to: /tmp/bg1.output. You will be notified when it completes."
 STOP = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_002", "name": "TaskStop", "input": {"task_id": "bg1"}}]}}
 F = "cmux.f({t: %s});"
 ROWS = [
@@ -1549,7 +1550,12 @@ ROWS = [
     ("leaves a parent's agent whose bounded wait ended well", left("timeout 20 " + STAYS), []),
     ("names a parent's agent nothing stays for", left(STAYS + " > /dev/null 2>&1 &") + left(STAYS + " &") + left("(%s) & sleep 1" % STAYS) + left("{ %s; } &" % STAYS) + left("nohup " + STAYS), ["w"] * 5),
     ("leaves a parent's agent beside signs that send nothing behind", left("cd /w && %s 2>&1" % STAYS) + left(STAYS + " &> 'a & b'"), []),
-    ("names a parent's agent whose wait the shell tool moved behind", left(STAYS, "Command was moved to the background (ID: bg1) after running for 120s."), ["w"]),
+    ("names a parent's agent whose wait the shell tool moved behind", left(STAYS, "Command was moved to the background (ID: bg1) after running for 120s. Output is being written to: /tmp/bg1.output."), ["w"]),
+    ("names a parent's agent whose wait outlasted the shell tool's limit", left(STAYS, LIMIT), ["w"]),
+    ("names a parent's agent whose wait was cut after it printed", left(STAYS, "created w (0b1c2d3e)\n" + LIMIT + "\nSession cwd remains /w; directory changes made by the backgrounded command do not apply to subsequent commands."), ["w"]),
+    ("names a parent's agent whose wait the user sent behind", left(STAYS, "Command was manually backgrounded by user with ID: bg1. Output is being written to: /tmp/bg1.output."), ["w"]),
+    ("leaves a parent's agent whose reply quotes a wait moved behind", left(STAYS, "created w (0b1c2d3e)\nThe tool said: " + LIMIT) + left(STAYS, "created w (0b1c2d3e)\nIt said: Command was moved to the background (ID: bg1) after running for 120s."), []),
+    ("leaves a parent's agent whose reply opens a line with the words alone", left(STAYS, "created w (0b1c2d3e)\nCommand was moved to the background, so I waited."), []),
     ("names a parent's agent once its background wait was stopped", left(STAYS, BEHIND, background=True, then=[ended("killed")]) + left(STAYS, BEHIND, background=True, then=[STOP]), ["w"] * 2),
     ("leaves a parent's agent whose background wait ended well", left(STAYS, BEHIND, background=True, then=[ended("completed")]), []),
     ("names a parent's agent detached among other letters", left("cmux agent new -dn w --parent lead p"), ["w"]),
