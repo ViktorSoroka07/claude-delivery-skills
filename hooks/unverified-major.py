@@ -68,7 +68,8 @@ DEFAULT_PASS = (
     "reviewed commit%s (create it again and enter it before dispatching if it was removed) and where "
     "its report goes, prompted to refute each finding and then sweep the diff.")
 DEEP_PASS = (
-    "This is a deep review, so run deep mode's Pass 2 now: a blind re-review given none of the draft, "
+    "This review's file records it as deep, so run deep mode's Pass 2 now, as review-pr's "
+    "`references/deep-review.md` says: a blind re-review given none of the draft, "
     "and one skeptic per finding prompted to refute it, each in a read worktree at the reviewed "
     "commit%s (create it again and enter it before dispatching if it was removed).")
 

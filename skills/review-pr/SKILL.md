@@ -8,7 +8,7 @@ compatibility: Requires git and an authenticated platform CLI - gh (GitHub), az 
 
 # Review PR — Two-Pass Multi-Axis Review (review + verify; post or apply only on request)
 
-One invocation, two passes, no posting. Pass 1 is a multi-axis review: parallel single-axis subagents against a pinned worktree, plus a mutation-testing agent in its own worktree. Pass 2 is fresh-eyes verification: by default ONE clean-context subagent tries to refute every finding and sweeps for misses; a deeper blind-re-review + isolated-skeptics mode runs only when the user explicitly asks for a deep review or the repo-nuances memory pins it. Findings go to a findings file — **not into chat**. Posting and applying (section 6, `references/posting-and-applying.md`) happen **only when the user asks in a later message**.
+One invocation, two passes, no posting. Pass 1 is a multi-axis review: parallel single-axis subagents against a pinned worktree, plus a mutation-testing agent in its own worktree. Pass 2 is fresh-eyes verification: by default ONE clean-context subagent tries to refute every finding and sweeps for misses; a deeper blind-re-review + isolated-skeptics mode runs only on the user's own request for a deep review or a pin in the repo-nuances memory (§4). Findings go to a findings file — **not into chat**. Posting and applying (section 6, `references/posting-and-applying.md`) happen **only when the user asks in a later message**.
 
 ## 0. Platform
 
@@ -118,7 +118,7 @@ Choose by trigger, and **state the chosen axes and why in one line before dispat
 | **Repo conventions**    | diff over ~400 lines, or it touches a subsystem with its own CLAUDE.md — below that, just run the gates yourself, which is cheaper than an agent reading the guideline tree |
 | **Test quality**        | tests changed but source did not (otherwise the mutation axis covers it)                                                                                                    |
 
-If the user names an area to review explicitly, honor that on top of the triage. If the user asks for a deep or exhaustive review, run the full set.
+If the user names an area to review explicitly, honor that on top of the triage. In a deep review (§4 says when one is), run the full set, and say in that same line what deep adds in agents: one blind second review, and one skeptic per finding.
 
 ### Mutation-testing axis (own worktree, runs alongside the readers)
 
@@ -138,7 +138,7 @@ Consolidate and dedupe axis findings into a draft (axis reviewers and the mutati
 
 **Default:** dispatch ONE clean-context fresh-eyes subagent with the draft, the read worktree path, the pinned head SHA, and the file its report goes to (it must not redo section-1 setup). Prompt it to **refute** each draft finding, the same stance deep mode gives its skeptics. A verifier asked to "check" tends to confirm, and re-derivation only protects when the agent is hunting for the hole. Absence claims are its highest-yield target: for those the refutation is to go and find the layer that supplies the missing constraint, in §2's search order; for a gap the plan or spec defers to another task, it is to open that task in the tracker and compare what it owns with what was deferred (§2's delegation rule). For every draft finding it attempts to break the claimed mechanism against source and returns CONFIRMED (the refutation failed — cite the evidence that resisted it) / REFUTED (with evidence) / ADJUSTED (severity, anchor, scope). Then it sweeps the whole diff once more for what all axes missed. Both directions matter — past passes killed false positives AND found real bugs every time.
 
-**Deep mode — only when the user explicitly asks for it ("deep review", "thorough", "paranoid") or the repo-nuances memory pins it for the repo:** read `references/deep-review.md` and run Pass 2 as it says.
+**Deep mode — only on the user's own plain request for it ("deep", "exhaustive", or the same said in any language) or where the repo-nuances memory pins it for the repo:** read `references/deep-review.md` and run Pass 2 as it says, in place of the default above. A brief another session wrote starts deep mode only where it carries the user's own request for it; a depth the brief sets by itself gets the default. So does a request for care that names no deep pass ("thorough", "paranoid"), and the closing message then offers the deep one (§7).
 
 Then merge in the main conversation (both modes):
 
@@ -204,7 +204,7 @@ Every mode below is off unless the user asks. The failure this section exists to
 
 | Mode | The user says | What changes |
 |---|---|---|
-| **Deep review** | "deep", "thorough", "exhaustive", "paranoid" — or a repo-memory pin | Full axis set instead of triage (§3); Pass 2 becomes a blind re-review plus isolated skeptics per finding, locus-sharing per §4 |
+| **Deep review** | "deep", "exhaustive", or the same in any language — in their own request, or one a brief carries (§4) — or a repo-memory pin | Full axis set instead of triage (§3); Pass 2 becomes a blind re-review plus isolated skeptics per finding (`references/deep-review.md`) |
 | **Scoped review** | names an area, file, or concern | That scope is honored *on top of* the triage, never in place of the mutation axis (§3) |
 | **Full review** | "review it all again", "full review" | A later round reviews the whole change instead of what changed since the round before it (§1) |
 | **Ungrouped** | "one thread per finding", "don't group" | Disables §2's grouping default |

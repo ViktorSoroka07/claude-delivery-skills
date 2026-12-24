@@ -424,8 +424,9 @@ The mutation axis measures rather than reads — its evidence looks like:
 
 That's the default path. [`review-pr`](skills/review-pr/SKILL.md) also carries, on request:
 
-- **deep mode** — a blind re-review plus isolated skeptics per finding; also
-  fires when the repo's memory pins it
+- **deep mode** — a blind re-review plus isolated skeptics per finding, when you
+  ask for a deep review yourself or the repo's memory pins it; a brief another
+  session wrote starts it only where it carries your request
 - **scoped review** — name an area, file, or concern; honored on top of the
   axis triage
 - **full review** — a later round reviews the whole change again instead of
