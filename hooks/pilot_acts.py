@@ -1,8 +1,8 @@
 """The pilot's acts, read from one tool call: a comment posted on an item
 someone else opened, the first edit of a test, fixture, probe or grader file,
-a write to a file whose name holds plan, spec, findings or analysis, and three
-shell acts on a pull request, its review feedback read, its description edited
-and its work landed.
+and two shell acts on a pull request, its review feedback read and its
+description edited; and, for the reach script alone, a merge and a branch
+clean-up.
 
 One definition for the gate, the reach script and the suite, so what is
 stopped and what is counted cannot drift apart. Nothing here runs a program or
@@ -12,19 +12,18 @@ shows and then the forge's tool (`forge_lookup`), the reach script with the
 transcript's records alone, and the suite with invented rows; `Transcript` also
 takes a `table` of openers (rule c), which no tracked caller passes. `acts_of`
 reads each act behind the switch; the readers under it are the criterion alone
-and run whatever the environment says. `PLAN_DOC` is the pattern `scripts/skill-reach.py` counts
-its `plan_doc_write` act by, and the suite fails where the two differ; the exemption of the config
-directory's `plans/` folder is the gate's alone, and the reach script still counts those writes. The pull request
+and run whatever the environment says. The pull request
 acts are defined here alone: `reach_acts` names them as the reach script does, which reads
-them from here, and the switch words `feedback`, `prbody` and `landing` stand for the
+them from here, and the switch words `feedback` and `prbody` stand for the
 reach acts they stop.
 
 A forge has `home` (the repository the session works in, or None),
 `accounts` (lowercase logins the poster is signed in as) and
 `opener(host, repo, number)`, which answers (login, rule) or None. A posting
 whose item the forge cannot answer for is not decided, and a call not decided
-is let through. The gate stops every act but the first test edit, which is
-read by the reach script and by the suite, and never stops a call.
+is let through. The gate stops every act but the first test edit, a merge and
+a branch clean-up, which are read by the reach script and by the suite, and
+never stop a call.
 """
 import json
 import os
@@ -37,7 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import FORGE_ARMS, HEREDOC, blank, erased, expanded, git_verb, moves_folder, segments, spans  # noqa: E402
 
 SWITCH = "DELIVERY_SKILLS_PILOT_ACTS"
-KNOWN = ("comment", "check", "plan", "feedback", "prbody", "landing")
+KNOWN = ("comment", "check", "feedback", "prbody")
 HOST = "github.com"
 OWN = "@created-here"
 
@@ -500,13 +499,8 @@ PROBE = re.compile(r"(?:^|/)probes?/[^/]+$|(?:^|/)(?:[^/]*[-_.])?probe(?:[-_.][^
                    r"|(?:^|/)(?:check|verify)[-_][^/]*\.(?:py|sh|bash|[cm]?js|ts|rb)$")
 RECORD = re.compile(r"(?:^|/)results?/|(?:^|/)docs?/|\.github/workflows/|(?:^|/)node_modules/")
 WRITE = re.compile(r">>?\|?")
-LEAD = r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
-COPY = re.compile(LEAD + r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
-DUMP = re.compile(LEAD + r"(?P<command>cat|git(?:\s+-C\s+\S+)?\s+show)(?=\s|$)")
-UNRESOLVED = re.compile(r"[$`*?\[\]{}]")
-GROUP_END = re.compile(r"[)}]\s*$")
-IN_PLACE = re.compile(r"\b(?:sed|perl)\b.*\s(?:-[a-zA-Z]*i\b|--in-place\b)")
-WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+COPY = re.compile(r"^\s*(?:[({!]\s*|(?:do|then|else|elif|time|sudo|env|command|nohup|exec)\s+|[A-Za-z_]\w*=\S*\s+)*"
+                  r"(?:git\s+)?(?P<command>mv|cp|tee)(?=\s|$)")
 TARGET_FLAG = re.compile(r"^--target-directory=")
 
 
@@ -530,61 +524,32 @@ def command_words(raw, found):
     return words[:next((i for i, w in enumerate(words) if REDIRECTED.match(w)), len(words))]
 
 
-def dumped(raw, stripped):
-    """The files a cat, or the paths a git show of REV:PATH, prints for a redirect to write;
-    None where the segment prints anything else, its standard input among it."""
-    found = DUMP.search(stripped)
-    words = command_words(raw, found) if found else None
-    if not words:
-        return None
-    if words[0] == "git" and "show" not in words:
-        return None
-    args = words[words.index("show") + 1:] if words[0] == "git" else words[1:]
-    if not args or any(a.startswith(("-", "/dev/")) for a in args):
-        return None
-    if words[0] == "cat":
-        return args
-    paths = [a.split(":", 1)[1] for a in args if ":" in a]
-    return paths if len(paths) == len(args) else None
-
-
-def shell_writes(command):
-    """(target, sources, start) for each path a shell command creates or appends to: a
-    redirect's target, tee's arguments, and what cp or mv puts onto a path or into a
-    directory. `sources` names what a cp or mv takes, or what a redirected cat or git show
-    prints, and is None for a write of anything else; `start` is the segment's offset, where
-    its variables are read from."""
-    writes = []
-    for start, _, raw, stripped in segments(command):
-        printed = dumped(raw, stripped)
+def written_paths(command):
+    """The paths a shell command creates or appends to: a redirect's target, tee's arguments,
+    and what cp or mv puts onto a path or into a directory."""
+    paths = []
+    for _, _, raw, stripped in segments(command):
         for found in WRITE.finditer(stripped):
             rest = raw[found.end():].split(None, 1)
-            grouped = GROUP_END.search(stripped[:found.start()])
             if rest and not rest[0].startswith(("&", "(")):
-                writes.append((rest[0].strip("'\""), None if grouped else printed, start))
+                paths.append(rest[0].strip("'\""))
         copy = COPY.search(stripped)
         words = command_words(raw, copy) if copy else None
         if not words:
             continue
         args = [w for w in words[1:] if not w.startswith("-")]
         if words[0] == "tee":
-            writes += [(a, None, start) for a in args]
+            paths += args
             continue
         targets = [w.split("=", 1)[1] for w in words if TARGET_FLAG.match(w)]
         targets += [t for flag, t in zip(words, words[1:]) if flag == "-t"]
         if targets:
-            writes += [(os.path.join(t, os.path.basename(a)), [a], start)
-                       for t in targets for a in args if a not in targets]
+            paths += [os.path.join(t, os.path.basename(a)) for t in targets for a in args if a not in targets]
         elif len(args) >= 2 and args[-1].endswith("/"):
-            writes += [(args[-1] + os.path.basename(a), [a], start) for a in args[:-1]]
+            paths += [args[-1] + os.path.basename(a) for a in args[:-1]]
         elif len(args) >= 2:
-            writes.append((args[-1], args[:-1], start))
-    return writes
-
-
-def written_paths(command):
-    """The paths a shell command creates or appends to."""
-    return [target for target, _, _ in shell_writes(command)]
+            paths.append(args[-1])
+    return paths
 
 
 def check_paths(tool, given):
@@ -598,121 +563,6 @@ def check_paths(tool, given):
     else:
         return []
     return [p for p in paths if p and is_check_path(p)]
-
-
-# ---- a plan, spec or findings document ---------------------------------------------------------------
-
-PLAN_DOC = re.compile(r"(?:plan|spec|findings|analysis)[^/]*\.md$|/(?:plans?|specs?)/(?:[^/]+/)*[^/]+\.md$", re.I)
-
-
-def real(path):
-    """A path with its separators unified, `~` expanded, dots and links resolved and its case
-    folded by the platform's own rule, so two spellings of one place compare equal."""
-    return os.path.normcase(os.path.realpath(os.path.expanduser(path.replace("\\", "/"))))
-
-
-DRIVE_PATH = re.compile(r"^[A-Za-z]:/")
-
-
-def in_config_plans(path):
-    """Whether a path lies under the Claude config directory's `plans/` folder, where the
-    harness keeps its plan-mode scratch file; the directory is $CLAUDE_CONFIG_DIR where that is
-    set and not empty, else ~/.claude. Only an absolute path counts: a relative one is read
-    against this process's directory, which a command may have left with `cd`."""
-    spelled = os.path.expanduser(path.replace("\\", "/"))
-    if not (os.path.isabs(spelled) or DRIVE_PATH.match(spelled)):
-        return False
-    try:
-        folder = real(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "plans"))
-        return real(path).startswith(folder + os.sep)
-    except (OSError, ValueError):
-        return False
-
-
-def is_plan_path(path):
-    return bool(PLAN_DOC.search(path.replace("\\", "/"))) and not in_config_plans(path)
-
-
-def resolved(command, stripped, word, start):
-    """A path as the shell reads it, its variables taken from the command's own assignments;
-    None where a variable, glob or substitution is left that the command does not show."""
-    for name in re.findall(r"\$\{?(\w+)", word):
-        if len(re.findall(r"(?<![\w$])%s=" % re.escape(name), command)) > 1:
-            return None
-    path = os.path.expanduser(expanded(command, stripped, word, start))
-    return None if not path or UNRESOLVED.search(path) else path
-
-
-def shell_targets(command):
-    """Each shell write's target as the shell reads it, or as written where it cannot be."""
-    unfenced, stripped = blank(command)
-    return [resolved(unfenced, stripped, t, s) or t for t, _, s in shell_writes(command)]
-
-
-def written_here(transcripts, skip=None):
-    """The paths a conversation's transcripts show it writing, refused attempts among them: a
-    Write, Edit or NotebookEdit's path and each shell write's target. The call `skip` names is
-    left out, being the one asked about."""
-    paths = []
-    for transcript in transcripts:
-        try:
-            with open(transcript, encoding="utf-8", errors="replace") as fh:
-                lines = [line for line in fh if '"tool_use"' in line]
-        except OSError:
-            continue
-        for line in lines:
-            try:
-                content = (json.loads(line).get("message") or {}).get("content")
-            except (ValueError, AttributeError):
-                continue
-            for block in content if isinstance(content, list) else ():
-                if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("id") == skip:
-                    continue
-                given = block.get("input") if isinstance(block.get("input"), dict) else {}
-                if block.get("name") == "Bash":
-                    paths += shell_targets(str(given.get("command") or ""))
-                elif block.get("name") in WRITE_TOOLS:
-                    paths.append(str(given.get("file_path") or given.get("notebook_path") or ""))
-    return [p for p in paths if p]
-
-
-def touches(source, paths):
-    """Whether a source may be one of `paths`: an unreadable one may be any, a readable one is
-    one where its file name is, read without case as a macOS or Windows disk reads it."""
-    def name(path):
-        return os.path.basename(path.replace("\\", "/").rstrip("/")).lower()
-    return source is None or any(name(p) == name(source) for p in paths)
-
-
-def plan_paths(tool, given, written=()):
-    """The plan documents a Write, an Edit or a shell command writes. A shell copy, move or
-    dump whose every source already existed writes none, since its text is no new writing:
-    `written` holds the paths the conversation wrote, or is a callable returning them, read
-    only where such a copy lands on a plan path; a source that may be one of them, or one
-    the command itself wrote first, keeps the copy a write, as does an in-place edit of the
-    copy in the same command."""
-    if not isinstance(given, dict):
-        return []
-    if tool in ("Write", "Edit"):
-        path = str(given.get("file_path") or "")
-        return [path] if path and is_plan_path(path) else []
-    if tool != "Bash":
-        return []
-    command = str(given.get("command") or "")
-    unfenced, stripped = blank(command)
-    plans, earlier, here = [], [], None
-    edited = [raw for _, _, raw, s in segments(command) if IN_PLACE.search(s)]
-    for target, sources, start in shell_writes(command):
-        if sources is not None and any(os.path.basename(target) in raw for raw in edited):
-            sources = None
-        if target and is_plan_path(target):
-            if sources is not None and here is None:
-                here = list(written() if callable(written) else written)
-            if sources is None or any(touches(resolved(unfenced, stripped, s, start), here + earlier)
-                                      for s in sources):
-                plans.append(target)
-        earlier.append(resolved(unfenced, stripped, target, start) or target)
-    return plans
 
 
 # ---- a pull request's feedback, description and landing ----------------------------------------------
@@ -745,7 +595,6 @@ GH_SUBSTITUTED = re.compile(r"(?:\$\(|`)\s*gh(?=\s)")
 SHELL_WORDS = {
     "feedback": frozenset({"feedback_read"}),
     "prbody": frozenset({"pr_body_edit"}),
-    "landing": frozenset({"merge", "branch_cleanup"}),
 }
 
 
@@ -982,7 +831,7 @@ def reach_acts(command):
 
 
 def shell_words(tool, given, named):
-    """The switch words among feedback, prbody and landing whose act a Bash call performs. The
+    """The switch words among feedback and prbody whose act a Bash call performs. The
     command is split only where the switch names one of them."""
     wanted = [word for word in SHELL_WORDS if word in named]
     if not wanted or tool != "Bash":
@@ -1005,6 +854,4 @@ def acts_of(payload, environ, forge):
         found.append("comment")
     if "check" in named and check_paths(tool, given):
         found.append("check")
-    if "plan" in named and plan_paths(tool, given):
-        found.append("plan")
     return found + shell_words(tool, given, named)

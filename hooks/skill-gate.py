@@ -38,8 +38,6 @@ the gate finds no load and stops once per act, and never blocks.
 Fails open on any error, and wherever the stop cannot be recorded: a stop not
 remembered repeats on every retry, which is a block.
 """
-import functools
-import glob
 import json
 import os
 import re
@@ -71,10 +69,8 @@ ACTS = {
     "memory": ("maintaining-project-memory", "this memory write"),
     "dispatch": ("delegating-to-subagents", "this subagent dispatch"),
     "comment": ("verifying-before-sending", "this comment, review or new issue on an item or repository that is someone else's"),
-    "plan": ("writing-plan-docs", "this plan, spec, findings or analysis document"),
     "feedback": ("addressing-review-feedback", "this read of a pull request's comments, reviews or review threads"),
     "prbody": ("writing-pr-descriptions", "this edit of a pull request's title or description"),
-    "landing": ("landing-merged-work", "this merge or branch clean-up"),
 }
 
 
@@ -201,25 +197,8 @@ def pilot_comment(payload, transcript):
     return ["comment"] if any(r.verdict == "in" for _, r in pilot_acts.comment_firings(command, forge)) else []
 
 
-def pilot_plan(payload):
-    """["plan"] where the call writes a file whose name holds plan, spec, findings or analysis, or one under a plans or specs folder, and only where
-    DELIVERY_SKILLS_PILOT_ACTS names the act. The path decides, and for a shell copy or dump the
-    paths the conversation's transcripts show it writing, its subagents' among them: no lookup,
-    and the act's state and the skill's load are read by `verdict`."""
-    if not os.environ.get("DELIVERY_SKILLS_PILOT_ACTS"):
-        return []
-    import pilot_acts
-    if "plan" not in pilot_acts.enabled(os.environ):
-        return []
-    main = payload.get("transcript_path") or ""
-    base = main[:-len(".jsonl")] if main.endswith(".jsonl") else main
-    family = [main] + sorted(glob.glob(os.path.join(glob.escape(base), "subagents", "*.jsonl"))) if main else []
-    written = functools.partial(pilot_acts.written_here, family, payload.get("tool_use_id"))
-    return ["plan"] if pilot_acts.plan_paths(payload.get("tool_name"), payload.get("tool_input"), written) else []
-
-
 def pilot_pull_request(payload):
-    """The acts among feedback, prbody and landing that a shell command performs, and only where
+    """The acts among feedback and prbody that a shell command performs, and only where
     DELIVERY_SKILLS_PILOT_ACTS names them. The command alone decides: no lookup, and the acts'
     state and the skills' load are read by `verdict`."""
     given = payload.get("tool_input")
@@ -367,7 +346,7 @@ def main():
         return 0
     transcript = own_transcript(payload)
     stops, siblings = [], []
-    for act in acts_of(payload) + pilot_comment(payload, transcript) + pilot_plan(payload) + pilot_pull_request(payload):
+    for act in acts_of(payload) + pilot_comment(payload, transcript) + pilot_pull_request(payload):
         action, state = verdict(payload, act, transcript)
         if action == "sibling":
             stops.append(act)
@@ -391,8 +370,7 @@ def main():
                "loaded it. Call the Skill tool with `delivery-skills:%s`, follow it, then run the "
                "act again - rewritten where the skill changes it." % (what, skill, skill))
     else:
-        written = payload.get("tool_name") in ("Write", "Edit")
-        what, again = ("this write", "make the write again") if written else ("this command", "run the command again")
+        what = "this command"
         grouped = {}
         for a in stops:
             grouped.setdefault(ACTS[a][0], []).append(ACTS[a][1])
@@ -406,8 +384,8 @@ def main():
                     "before the skill was read" % (" and ".join(resent),
                                                    "were" if len(resent) > 1 else "was",
                                                    "they were" if len(resent) > 1 else "it was"))
-        why += (". Call the Skill tool with %s, follow %s, then %s - rewritten where the skill%s change%s it."
-                % ("each" if many else "it", "them" if many else "it", again,
+        why += (". Call the Skill tool with %s, follow %s, then run the command again - rewritten where the skill%s change%s it."
+                % ("each" if many else "it", "them" if many else "it",
                    "s" if many else "", "" if many else "s"))
     skills = " and ".join("`%s`" % skill for skill in dict.fromkeys(ACTS[a][0] for a in stops))
     sys.stdout.write(json.dumps({

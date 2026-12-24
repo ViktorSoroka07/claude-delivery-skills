@@ -4790,7 +4790,7 @@ empty "skill gate stands aside on the retry of a stopped act" "$out"
 out=$(gate_payload Agent g1a '' "$WORK/t-none.jsonl" 'review the diff' toolu_g1a1 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
 contains "skill gate's first stop names the other acts with their skills" "$(reason_of "$out")" "The gate also stops these, once each until its skill loads: a commit (\`delivery-skills:writing-commit-messages\`); a pull request (\`delivery-skills:writing-pr-descriptions\`); a memory write (\`delivery-skills:maintaining-project-memory\`). Load now"
 lacks "skill gate's first stop leaves the stopped act out of the list" "$(reason_of "$out")" "a subagent dispatch ("
-lacks "skill gate lists no pilot act the switch leaves off" "$(reason_of "$out")" "writing-plan-docs"
+lacks "skill gate lists no pilot act the switch leaves off" "$(reason_of "$out")" "addressing-review-feedback"
 { cat "$WORK/t-none.jsonl"; call_line msg_g1a1 toolu_g1a1; stop_result toolu_g1a1 "$(reason_of "$out")"; request_line; } > "$WORK/t-g1a-shown.jsonl"
 { cat "$WORK/t-none.jsonl"; call_line msg_g1a1 toolu_g1a1; stop_result toolu_g1a1 "[another-hook]: refused"; request_line; } > "$WORK/t-g1a-hidden.jsonl"
 out=$(gate_payload Bash g1a '' "$WORK/t-g1a-shown.jsonl" 'git commit -m x' toolu_g1a2 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
@@ -4812,10 +4812,10 @@ lacks "skill gate leaves the list off a stop made only of siblings" "$(reason_of
 out=$(gate_payload Bash g1b '' "$WORK/t-commit.jsonl" 'gh pr create --title t --body b' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=)
 lacks "skill gate leaves a loaded skill out of the list" "$(reason_of "$out")" "a commit ("
 contains "skill gate lists the acts whose skills are not loaded" "$(reason_of "$out")" "a memory write ("
-out=$(gate_payload Agent g1c '' "$WORK/t-none.jsonl" 'review the diff' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS="plan prbody")
-contains "skill gate lists a pilot act the switch names" "$(reason_of "$out")" "a plan, spec, findings or analysis document (\`delivery-skills:writing-plan-docs\`)"
+out=$(gate_payload Agent g1c '' "$WORK/t-none.jsonl" 'review the diff' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS="feedback prbody")
+contains "skill gate lists a pilot act the switch names" "$(reason_of "$out")" "a read of a pull request's comments, reviews or review threads (\`delivery-skills:addressing-review-feedback\`)"
 contains "skill gate lists two acts of one skill as one entry" "$(reason_of "$out")" "a pull request or an edit of a pull request's title or description (\`delivery-skills:writing-pr-descriptions\`)"
-lacks "skill gate lists only the pilot acts the switch names" "$(reason_of "$out")" "landing-merged-work"
+lacks "skill gate lists only the pilot acts the switch names" "$(reason_of "$out")" "verifying-before-sending"
 out=$(gate_payload Bash g1d '' "$WORK/t-none.jsonl" 'git commit -m x && gh pr create --title t --body b' | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=prbody)
 lacks "skill gate leaves out an act whose skill the stop already names" "$(reason_of "$out")" "an edit of a pull request's title or description ("
 contains "skill gate's list says it is for the acts the session makes itself" "$(reason_of "$out")" "Load now, beside what this stop names, those that own an act you will make yourself in this conversation"
@@ -5122,7 +5122,7 @@ PILOT="$ROOT/hooks/pilot_acts.py"
 PA="$WORK/pilot"
 mkdir -p "$PA"
 cat > "$PA/rows.py" <<'EOF'
-import json, os, re, sys
+import json, os, sys
 
 hooks, mode, rows = sys.argv[1:4]
 sys.path.insert(0, hooks)
@@ -5155,6 +5155,14 @@ def report(ok, label, got):
     print("%s\t%s\t%s" % ("ok" if ok else "bad", label, got))
 
 
+def reach_script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("skill_reach", os.path.join(hooks, "..", "scripts", "skill-reach.py"))
+    reach = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reach)
+    return reach
+
+
 def table_rows():
     for line in open(rows, encoding="utf-8"):
         if line.strip() and not line.startswith("#"):
@@ -5174,97 +5182,20 @@ elif mode == "check":
         got = "in" if pilot_acts.check_paths(tool, {key: value.replace("\\n", "\n")}) else "none"
         report(got == want, label, got)
 elif mode == "plan":
-    for want, label, tool, value, *written in table_rows():
-        key = "command" if tool == "Bash" else "file_path"
-        here = written[0].split(",") if written else []
-        got = "in" if pilot_acts.plan_paths(tool, {key: value.replace("\\n", "\n")}, here) else "none"
+    reach = reach_script()
+    for want, label, tool, path in table_rows():
+        got = "in" if "plan_doc_write" in reach.tool_acts(tool, {"file_path": path}) else "none"
         report(got == want, label, got)
-elif mode == "plan-pattern":
-    reach = os.path.join(hooks, "..", "scripts", "skill-reach.py")
-    found = re.search(r'"plan_doc_write": re\.compile\(r"([^"]+)", re\.I\)', open(reach, encoding="utf-8").read())
-    report(bool(found), "the reach script's plan_doc_write pattern is found", "found" if found else "missing")
-    report(bool(found) and found.group(1) == pilot_acts.PLAN_DOC.pattern,
-           "the gate's plan pattern is the reach script's, character for character", pilot_acts.PLAN_DOC.pattern)
-    report(pilot_acts.PLAN_DOC.flags & re.I == re.I, "and matches without regard to case", pilot_acts.PLAN_DOC.flags)
-elif mode == "plan-config":
-    home = os.path.expanduser("~")
-    cfg = os.path.join(home, "alt-config")
-    win = "C:\\Users\\v\\.claude"
-    rows = [
-        # (verdict, label, config directory variable or None, path)
-        ("in", "a plan under docs/plans stops with no config variable", None, "docs/plans/x.md"),
-        ("in", "a spec under docs/specs stops with no config variable", None, "docs/specs/y.md"),
-        ("in", "a file named plan-v1.md elsewhere stops", None, "scratch/plan-v1.md"),
-        ("in", "a plan under docs/plans stops with a config variable set", cfg, "docs/plans/x.md"),
-        ("in", "the default plans folder stops where the variable names another", cfg, os.path.join(home, ".claude", "plans", "p.md")),
-        ("in", "a plans folder inside a project's own .claude stops", None, "/work/repo/.claude/plans/p.md"),
-        ("in", "a plans folder deeper in the config directory stops", None, os.path.join(home, ".claude", "skills", "s", "plans", "p.md")),
-        ("in", "a sibling folder that merely starts with plans stops", None, os.path.join(home, ".claude", "plans-old", "plan-p.md")),
-        ("in", "a path that climbs out of the plans folder stops", None, os.path.join(home, ".claude", "plans", "..", "x-plan.md")),
-        ("in", "a path that climbs into docs/plans from the folder stops", None, os.path.join(home, ".claude", "plans", "..", "..", "repo", "docs", "plans", "a.md")),
-        ("in", "a Windows path to a repository's docs/plans stops", None, "C:\\work\\widgets\\docs\\plans\\x.md"),
-        ("in", "a Windows config variable does not exempt a repository's plans", win, "C:\\work\\docs\\plans\\x.md"),
-        ("none", "the harness plan file passes with no config variable", None, os.path.join(home, ".claude", "plans", "learned-harness-kept-1.md")),
-        ("none", "a nested file in the harness plans folder passes", None, os.path.join(home, ".claude", "plans", "sub", "x-plan.md")),
-        ("none", "the harness plan file passes under the variable's folder", cfg, os.path.join(cfg, "plans", "learned-harness-kept-1.md")),
-        ("none", "a tilde path to the harness plan file passes", None, "~/.claude/plans/learned-harness-kept-1.md"),
-        ("none", "a Windows path to the plans folder passes under a Windows variable", win, "C:\\Users\\v\\.claude\\plans\\a-plan.md"),
-        ("none", "a network path under a network variable passes", "\\\\srv\\share\\.claude", "\\\\srv\\share\\.claude\\plans\\a-plan.md"),
-        ("none", "forward slashes into a Windows variable's folder pass", win, "C:/Users/v/.claude/plans/a-plan.md"),
-        ("none", "a path that climbs and returns into the plans folder passes", None, os.path.join(home, ".claude", "plans", "..", "plans", "x.md")),
-        ("in", "a plans folder whose path holds the default one's as its tail stops", None, "/elsewhere" + os.path.realpath(home) + "/.claude/plans/p.md"),
-        ("in", "a path holding a null byte stops, being unreadable", None, os.path.join(home, ".claude", "plans", "a\0b-plan.md")),
-    ]
-    import tempfile
-    scratch = tempfile.mkdtemp()
-    try:
-        os.makedirs(os.path.join(scratch, "real", "plans"))
-        os.symlink(os.path.join(scratch, "real"), os.path.join(scratch, "link"))
-        rows += [
-            ("none", "a variable naming a link passes a path through its target", os.path.join(scratch, "link"), os.path.join(scratch, "real", "plans", "x-plan.md")),
-            ("none", "a variable naming a folder passes a path through a link to it", os.path.join(scratch, "real"), os.path.join(scratch, "link", "plans", "x-plan.md")),
-        ]
-    except OSError:
-        pass
-    for want, label, var, path in rows:
-        if var is None:
-            os.environ.pop("CLAUDE_CONFIG_DIR", None)
-        else:
-            os.environ["CLAUDE_CONFIG_DIR"] = var
-        try:
-            got = "in" if pilot_acts.plan_paths("Write", {"file_path": path}, []) else "none"
-        except Exception as e:
-            got = "raised " + type(e).__name__
-        report(got == want, label, got)
-    os.environ.pop("CLAUDE_CONFIG_DIR", None)
-    here = os.getcwd()
-    os.makedirs(os.path.join(home, ".claude", "plans"), exist_ok=True)
-    os.chdir(os.path.join(home, ".claude"))
-    try:
-        got = "in" if pilot_acts.plan_paths("Write", {"file_path": "plans/q3-plan.md"}, []) else "none"
-        report(got == "in", "a relative path stops from a working directory that is the config directory", got)
-        got = "in" if pilot_acts.plan_paths("Bash", {"command": "cd /work/repo && echo x > plans/q3-plan.md"}, []) else "none"
-        report(got == "in", "a relative shell target stops though the process sits in the config directory", got)
-    finally:
-        os.chdir(here)
-    harness = os.path.join(home, ".claude", "plans", "learned-harness-kept-1.md")
-    got = "in" if pilot_acts.plan_paths("Bash", {"command": "echo x > " + harness}, []) else "none"
-    report(got == "none", "a shell redirect onto the harness plan file passes", got)
-    got = "in" if pilot_acts.plan_paths("Edit", {"file_path": harness}, []) else "none"
-    report(got == "none", "an edit of the harness plan file passes", got)
-    os.environ["CLAUDE_CONFIG_DIR"] = ""
-    got = "in" if pilot_acts.plan_paths("Write", {"file_path": harness}, []) else "none"
-    report(got == "none", "an empty config variable reads as unset", got)
-    os.environ.pop("CLAUDE_CONFIG_DIR", None)
-elif mode in ("feedback", "prbody", "landing"):
+elif mode in ("feedback", "prbody"):
     for want, label, tool, value in table_rows():
         got = "in" if pilot_acts.shell_words(tool, {"command": value.replace("\\n", "\n")}, {mode}) else "none"
         report(got == want, label, got)
+elif mode == "landing":
+    for want, label, _, command in table_rows():
+        got = "in" if pilot_acts.reach_acts(command.replace("\\n", "\n")) & {"merge", "branch_cleanup"} else "none"
+        report(got == want, label, got)
 elif mode == "shell-parity":
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("skill_reach", os.path.join(hooks, "..", "scripts", "skill-reach.py"))
-    reach = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reach)
+    reach = reach_script()
     four = frozenset({"feedback_read", "pr_body_edit", "merge", "branch_cleanup"})
     seen = set()
     for _, label, tool, value in table_rows():
@@ -5280,7 +5211,8 @@ elif mode == "shell-parity":
                "reach %s, gate %s, words stopped %s, words counted %s" % (
                    sorted(counted), sorted(read), sorted(w for w in stops if stops[w]), sorted(w for w in counts if counts[w])))
     report(seen == four, "the rows between them hold all four acts", sorted(seen))
-    report(frozenset().union(*pilot_acts.SHELL_WORDS.values()) == four, "the switch words stand for exactly the four acts",
+    report(frozenset().union(*pilot_acts.SHELL_WORDS.values()) == {"feedback_read", "pr_body_edit"},
+           "the switch words stand for exactly the feedback read and the description edit",
            sorted(frozenset().union(*pilot_acts.SHELL_WORDS.values())))
     report(four <= set(reach.ACTS), "the reach script's legend names all four acts", sorted(four - set(reach.ACTS)))
     for word, acts in pilot_acts.SHELL_WORDS.items():
@@ -5515,12 +5447,6 @@ elif mode == "acts":
     check = payload("Write", file_path="tests/cache.test.ts", content="x")
     both = payload("Bash", command='gh issue comment 1 --body "The cache key ignores the locale." && cat > tests/a.test.ts <<EOT\nx\nEOT')
     print(json.dumps([pilot_acts.acts_of(p, env, forge) for p in (comment, check, both)]))
-elif mode == "acts-plan":
-    env = {pilot_acts.SWITCH: sys.argv[4]} if len(sys.argv) > 4 else {}
-    write = {"tool_name": "Write", "tool_input": {"file_path": "docs/plans/x.md", "content": "x"}}
-    redirect = {"tool_name": "Bash", "tool_input": {"command": "cat > docs/plans/x.md <<EOT\nx\nEOT"}}
-    test = {"tool_name": "Write", "tool_input": {"file_path": "tests/cache.test.ts", "content": "x"}}
-    print(json.dumps([pilot_acts.acts_of(p, env, Forge()) for p in (write, redirect, test)]))
 elif mode == "acts-shell":
     env = {pilot_acts.SWITCH: sys.argv[4]} if len(sys.argv) > 4 else {}
     def shell(command):
@@ -5722,65 +5648,11 @@ in @@ a spec named in capitals @@ Write @@ SPEC.md
 in @@ a file in a nested specs folder @@ Write @@ a/specs/b/c.md
 in @@ an analysis file @@ Write @@ research/analysis-q3.md
 in @@ a Windows path @@ Write @@ C:\work\widgets\docs\plans\x.md
-in @@ a redirect onto a plan @@ Bash @@ echo more >> docs/plans/x.md
-in @@ a heredoc into a findings file @@ Bash @@ cat > notes/review-findings-3.md <<'EOT'\nbody\nEOT
-in @@ a copy onto a plan of a draft this conversation wrote @@ Bash @@ cp /tmp/draft.md docs/plans/x.md @@ /tmp/draft.md
-in @@ a copy into a plans folder of a draft this conversation wrote @@ Bash @@ cp -t docs/plans/ /tmp/draft.md @@ /tmp/draft.md
-in @@ tee onto a spec @@ Bash @@ printf 'x' | tee SPEC.md
-in @@ a move onto a plan of a draft written here under another folder @@ Bash @@ mv /tmp/draft.md docs/plans/x.md @@ /work/draft.md
-in @@ tee after an and-list @@ Bash @@ true && tee -a docs/plans/x.md < /tmp/a
-in @@ a copy behind an assignment @@ Bash @@ LC_ALL=C cp /tmp/a docs/plans/x.md @@ /tmp/a
-in @@ a copy inside a loop, its source a loop variable @@ Bash @@ for f in a; do cp $f docs/plans/x.md; done
-in @@ a copy after then @@ Bash @@ if true; then cp /tmp/a docs/plans/x.md; fi @@ /tmp/a
-in @@ tee under sudo @@ Bash @@ printf x | sudo tee SPEC.md
-in @@ a git move onto a plan of a file written here @@ Bash @@ git mv old.md docs/plans/x.md @@ old.md
-in @@ a plan written under an ungated name, then copied into place @@ Bash @@ cp notes/draft.txt docs/plans/x.md @@ /repo/notes/draft.txt,/repo/src/a.py
-in @@ a draft written earlier in the same command, then copied @@ Bash @@ cat > notes.txt <<'EOT'\nbody\nEOT\ncp notes.txt docs/plans/x.md
-in @@ a draft redirected, then copied in an and-list @@ Bash @@ printf x > /tmp/n.txt && cp /tmp/n.txt SPEC.md
-in @@ a draft redirected through a variable, then copied @@ Bash @@ F=/tmp/n.txt; printf x > $F && cp /tmp/n.txt SPEC.md
-in @@ a copy whose source is a variable the command never sets @@ Bash @@ cp $DRAFT docs/plans/x.md
-in @@ a copy whose sources are a glob @@ Bash @@ cp /tmp/reader-*.md docs/plans/q/
-in @@ a copy whose source is a substitution @@ Bash @@ cp "$(ls -t *.md | head -1)" docs/plans/x.md
-in @@ a dump of a file this conversation wrote @@ Bash @@ cat /tmp/notes.txt > docs/plans/x.md @@ /tmp/notes.txt
-in @@ a dump through cat with a flag @@ Bash @@ cat -n docs/a.md > docs/plans/x.md
-in @@ a dump of a whole commit @@ Bash @@ git show HEAD > docs/plans/x.md
-in @@ a dump of a tree @@ Bash @@ git show HEAD: > docs/plans/x.md
-in @@ a dump changed on its way through a pipe @@ Bash @@ git show HEAD:docs/a.md | sed s/a/b/ > docs/plans/x.md
-in @@ a dump of a blob whose name this conversation wrote elsewhere @@ Bash @@ git show origin/main:docs/specs/x-design.md > /tmp/spec.md @@ /other/x-design.md
-in @@ a dump through a cat reading its standard input @@ Bash @@ cat - > docs/plans/x.md
-none @@ a copy of a plan another session wrote, named by a variable the command sets @@ Bash @@ P=~/.claude/plans/learned-harness.md; ls -la $P && cp $P plan-pinned.md @@ /repo/src/a.py,plan-pinned-old.md
-in @@ authored lines and an existing file printed by one group @@ Bash @@ (echo '# Plan: new feature'; echo; cat ~/notes/existing.md) > docs/plans/feature-plan.md
-in @@ a heredoc and an existing file printed by one group @@ Bash @@ (cat <<'EOT'\n# Plan\nEOT\ncat existing.md) > docs/plans/p.md
-in @@ a loop's output redirected onto a plan @@ Bash @@ for f in a.md b.md; do cat $f; done > docs/plans/p.md
-in @@ cat reading its standard input by path @@ Bash @@ cat /dev/stdin <<'EOT' > docs/plans/p.md\n# Plan\nEOT
-in @@ a template copied, then filled in place in the same command @@ Bash @@ cp docs/plans/TEMPLATE.md docs/plans/x-plan.md && sed -i '' 's/TITLE/New feature/' docs/plans/x-plan.md
-in @@ a source variable set twice, the draft the second time @@ Bash @@ SRC=docs/plans/TEMPLATE.md; if [ -f /tmp/draft.md ]; then SRC=/tmp/draft.md; fi; cp $SRC docs/plans/p.md
-in @@ a source variable set twice, the second quoted @@ Bash @@ SRC=TEMPLATE.md\nSRC="/tmp/draft.md"\ncp "$SRC" docs/plans/p.md
-in @@ a git show whose verb is glued to a quote @@ Bash @@ git show"x" HEAD:draft.md > docs/plans/p.md
-in @@ a draft written here with another case of its name @@ Bash @@ cp /tmp/draft.md docs/plans/p.md @@ /tmp/Draft.md
-none @@ a copy of an attachment the person gave @@ Bash @@ cp ~/.cache/tool/attachments/b3c9.md plan-pinned.md 2>&1
-none @@ a copy into a plans folder by -t of a plan another session wrote @@ Bash @@ cp -t docs/plans/ ~/.claude/plans/a.md
-none @@ a copy into a plans folder by its trailing slash of a plan another session wrote @@ Bash @@ cp ~/.claude/plans/a.md docs/plans/
-none @@ a move of a document this conversation did not write @@ Bash @@ git mv docs/old-notes.md docs/plans/x.md
-none @@ a dump of a spec from the target branch @@ Bash @@ git show origin/main:docs/specs/x-design.md > /tmp/spec.md
-none @@ a dump of a spec named by a variable, twice in an or-list @@ Bash @@ S=docs/specs/x-design.md; git show origin/main:$S > /tmp/spec.md 2>/dev/null || git show origin/main:$S > scratch/spec.main.md
-none @@ a dump of a plan behind -C @@ Bash @@ git -C repo show HEAD:docs/plans/x.md > /tmp/plan.md
-none @@ two existing specs joined by cat @@ Bash @@ cat docs/specs/a.md docs/specs/b.md > /tmp/specs.md
-none @@ a search for the word git mv @@ Bash @@ grep -n 'git mv' docs/plans/x.md docs/plans/y.md
-none @@ a search for the word tee @@ Bash @@ grep -n tee docs/plans/x.md
-none @@ a search for the word cp @@ Bash @@ grep cp docs/plans/x.md
-none @@ a search for the word mv @@ Bash @@ rg mv SPEC.md
-none @@ a search for the word cp in two files @@ Bash @@ grep cp docs/plans/x.md docs/plans/y.md
-none @@ a search for the word mv in two files @@ Bash @@ rg mv SPEC.md docs/plans/y.md
 none @@ the readme @@ Write @@ README.md
 none @@ a skill file whose folder is named for plans @@ Write @@ skills/writing-plan-docs/SKILL.md
 none @@ a source file named for a planner @@ Write @@ src/planner.py
 none @@ a text file under plans @@ Write @@ docs/plans/x.txt
 none @@ a backup of a plan @@ Write @@ plan.md.bak
-none @@ a read of a plan @@ Bash @@ cat docs/plans/x.md
-none @@ a copy out of a plans folder @@ Bash @@ cp docs/plans/x.md /tmp/copy.md
-none @@ a redirect to the null device @@ Bash @@ ls docs/plans/ > /dev/null 2>&1
-none @@ the path quoted in an echo @@ Bash @@ echo 'wrote > docs/plans/x.md'
 none @@ the notebook tool @@ NotebookEdit @@ docs/plans/x.md
 EOF
 cat > "$PA/feedback-rows.txt" <<'EOF'
@@ -5929,7 +5801,6 @@ none @@ a help run @@ Bash @@ gh pr merge 5 --help
 none @@ a dry run @@ Bash @@ git branch -D old --dry-run
 none @@ the command in an echo's quotes @@ Bash @@ echo 'git branch -D old'
 none @@ the command in a heredoc body @@ Bash @@ cat <<'EOT'\ngh pr merge 5\nEOT
-none @@ the notebook tool @@ NotebookEdit @@ gh pr merge 5
 EOF
 cat > "$PA/shell-mixed-rows.txt" <<'EOF'
 none @@ a merge then a clean-up @@ Bash @@ git merge feature && git branch -d feature
@@ -5972,8 +5843,6 @@ pilot_rows comment-nohome "$PA/nohome-rows.txt"
 pilot_rows comment-noaccounts "$PA/noaccounts-rows.txt"
 pilot_rows check "$PA/check-rows.txt"
 pilot_rows plan "$PA/plan-rows.txt"
-pilot_rows plan-pattern /dev/null
-pilot_rows plan-config /dev/null
 pilot_rows feedback "$PA/feedback-rows.txt"
 pilot_rows prbody "$PA/prbody-rows.txt"
 pilot_rows landing "$PA/landing-rows.txt"
@@ -6000,18 +5869,6 @@ contains "pilot switch: empty, nothing is read" "$(acts_with '')" '[[], [], []]'
 contains "pilot switch: a word the gate does not know reads nothing" "$(acts_with commit)" '[[], [], []]'
 contains "pilot switch: a known word among unknown ones reads that act" "$(acts_with 'commit,check,x')" '[[], ["check"], ["check"]]'
 contains "pilot switch: a longer word is not a known one" "$(acts_with comments)" '[[], [], []]'
-acts_plan_with() { # $1 = the switch's value, or the word unset
-  if [ "$1" = unset ]; then
-    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-plan /dev/null 2>&1
-  else
-    "$PY" "$PA/rows.py" "$ROOT/hooks" acts-plan /dev/null "$1" 2>&1
-  fi
-}
-contains "pilot switch: the plan act is read where it is named" "$(acts_plan_with plan)" '[["plan"], ["plan"], []]'
-contains "pilot switch: the plan act and the first test edit are read side by side" "$(acts_plan_with check,plan)" '[["plan"], ["plan"], ["check"]]'
-contains "pilot switch: the plan act is not read where only the other acts are named" "$(acts_plan_with comment,check)" '[[], [], ["check"]]'
-contains "pilot switch: unset, the plan act is not read" "$(acts_plan_with unset)" '[[], [], []]'
-contains "pilot switch: a longer word is not the plan act" "$(acts_plan_with plans)" '[[], [], []]'
 acts_shell_with() { # $1 = the switch's value, or the word unset
   if [ "$1" = unset ]; then
     "$PY" "$PA/rows.py" "$ROOT/hooks" acts-shell /dev/null 2>&1
@@ -6021,13 +5878,11 @@ acts_shell_with() { # $1 = the switch's value, or the word unset
 }
 contains "pilot switch: the feedback act is read only where it is named" "$(acts_shell_with feedback)" '[["feedback"], [], [], [], [], []]'
 contains "pilot switch: the prbody act is read only where it is named" "$(acts_shell_with prbody)" '[[], ["prbody"], [], [], [], []]'
-contains "pilot switch: the landing act is read once for a merge and a clean-up" "$(acts_shell_with landing)" '[[], [], ["landing"], [], ["landing"], []]'
-contains "pilot switch: the three pull request acts are read side by side" "$(acts_shell_with 'landing, PrBody ,feedback')" '[["feedback"], ["prbody"], ["landing"], [], ["landing"], []]'
-contains "pilot switch: the pull request acts and the plan act are read side by side" "$(acts_shell_with plan,landing)" '[[], [], ["landing"], ["plan"], ["landing"], []]'
-contains "pilot switch: where only the other acts are named, no pull request act is read" "$(acts_shell_with comment,check,plan)" '[[], [], [], ["plan"], [], []]'
+contains "pilot switch: the two pull request acts are read side by side" "$(acts_shell_with 'PrBody ,feedback')" '[["feedback"], ["prbody"], [], [], [], []]'
+contains "pilot switch: where only the other acts are named, no pull request act is read" "$(acts_shell_with comment,check)" '[[], [], [], [], [], []]'
 contains "pilot switch: unset, no pull request act is read" "$(acts_shell_with unset)" '[[], [], [], [], [], []]'
 contains "pilot switch: empty, no pull request act is read" "$(acts_shell_with '')" '[[], [], [], [], [], []]'
-contains "pilot switch: a longer word is not the landing act" "$(acts_shell_with landings)" '[[], [], [], [], [], []]'
+contains "pilot switch: a longer word is not the feedback act" "$(acts_shell_with feedbacks)" '[[], [], [], [], [], []]'
 contains "pilot switch: a shorter word is not the feedback act" "$(acts_shell_with feed)" '[[], [], [], [], [], []]'
 
 # The gate itself with the switch off: no stop, no state, and no run of the forge's tool.
@@ -6094,85 +5949,15 @@ for setting in unset empty unknown; do
 x
 EOT" toolu_pa3 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a first test written through a redirect is not stopped" "$out"
-  out=$(gate_payload Write "pa4-$setting" '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/docs/plans/x.md" toolu_pa4 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
-  empty "pilot switch $setting: a write to a plan is not stopped" "$out"
   out=$(gate_payload Bash "pa5-$setting" '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments" toolu_pa5 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: a read of a pull request's review threads is not stopped" "$out"
   out=$(gate_payload Bash "pa6-$setting" '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x" toolu_pa6 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
   empty "pilot switch $setting: an edit of a pull request's title or description is not stopped" "$out"
-  out=$(gate_payload Bash "pa7-$setting" '' "$WORK/t-none.jsonl" "gh pr merge 5 --squash && git branch -D old" toolu_pa7 | gate_hook "$PA_ENV" PATH="$PA/shim:$PATH")
-  empty "pilot switch $setting: a merge and a branch clean-up are not stopped" "$out"
   after=$(find "$GSTATE" -type f | sort | tr '\n' ' ')
   check "pilot switch $setting: the gate's state folder gains no file" "$before" "$after"
 done
 empty "pilot switch off: the forge's tool is never run" "$(cat "$PA/gh.log")"
 
-# The plan act through the gate: a write to a plan, spec or findings document is stopped once, with the skill
-# that owns it named, and passes once that skill is loaded, on its retry, and where the switch does not name it.
-gate_plan() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan; }
-PA_PLAN="$WORK/pilot-repo/docs/plans/x.md"
-out=$(gate_plan Write pp1 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp1)
-pp1=$out
-contains "pilot plan: a write to a plan document is stopped" "$out" "$DENY"
-contains "pilot plan: the stop names writing-plan-docs" "$out" "delivery-skills:writing-plan-docs"
-contains "pilot plan: the stop says what it stops" "$out" "this plan, spec, findings or analysis document"
-contains "pilot plan: the person watching is told it is a pause" "$out" "delivery-skills paused this plan, spec, findings or analysis document so the session can load \`writing-plan-docs\` first"
-check "pilot plan: the stop is recorded under the plan act" "yes" "$([ -f "$GSTATE/delivery-skills-gate/pp1-main-plan" ] && echo yes)"
-{ call_line msg_pp1 toolu_pp1; stop_result toolu_pp1 "$(reason_of "$pp1")"; request_line; } > "$WORK/t-pp1.jsonl"
-out=$(gate_plan Write pp1 '' "$WORK/t-pp1.jsonl" "$PA_PLAN" toolu_pp1b)
-empty "pilot plan: the retry passes" "$out"
-skill_call writing-plan-docs > "$WORK/t-pp-loaded.jsonl"
-out=$(gate_plan Write pp2 '' "$WORK/t-pp-loaded.jsonl" "$PA_PLAN" toolu_pp2)
-empty "pilot plan: a write passes once writing-plan-docs is loaded" "$out"
-out=$(gate_plan Edit pp3 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp3)
-contains "pilot plan: an edit of a plan is stopped" "$out" "delivery-skills:writing-plan-docs"
-out=$(gate_plan Bash pp4 '' "$WORK/t-none.jsonl" "cat > $PA_PLAN <<'EOT'
-x
-EOT" toolu_pp4)
-contains "pilot plan: a plan written through a redirect is stopped" "$out" "delivery-skills:writing-plan-docs"
-out=$(gate_plan Write pp5 '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/README.md" toolu_pp5)
-empty "pilot plan: a write to a file that is no plan passes" "$out"
-out=$(gate_payload Write pp6 '' "$WORK/t-none.jsonl" "$PA_PLAN" toolu_pp6 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check)
-empty "pilot plan: a switch that does not name the plan act stops nothing" "$out"
-out=$(gate_payload Bash pp7 '' "$WORK/t-none.jsonl" "git commit -m x && echo y > $PA_PLAN" toolu_pp7 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan)
-contains "pilot plan: a command holding a commit and a plan write names both skills" "$out" "\`delivery-skills:writing-commit-messages\` owns this commit and \`delivery-skills:writing-plan-docs\` owns this plan, spec, findings or analysis document"
-# A write that is two acts at once is a write to the session, not a command: it is called so, and told to be made again.
-out=$(gate_payload Write pp8 '' "$WORK/t-none.jsonl" "$CFG/projects/-w/memory/plan.md" toolu_pp8 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan CLAUDE_CONFIG_DIR="$CFG")
-contains "pilot plan: a write that is a memory write and a plan names both skills" "$out" "\`delivery-skills:maintaining-project-memory\` owns this memory write and \`delivery-skills:writing-plan-docs\` owns this plan, spec, findings or analysis document"
-contains "pilot plan: a write stopped for two acts is called a write" "$out" "delivery-skills stops this write once"
-contains "pilot plan: a write stopped for two acts is told to make the write again" "$out" "then make the write again"
-lacks "pilot plan: a write stopped for two acts is not called a command" "$out" "this command"
-lacks "pilot plan: a write stopped for two acts is not told to run a command again" "$out" "run the command again"
-pp_call() { # $1 = tool use id, $2 = tool, $3 = its input as JSON; one transcript line holding that call
-  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"%s","name":"%s","input":%s}]}}\n' "$1" "$2" "$3"
-}
-pp_call toolu_pp_w Write '{"file_path":"/tmp/draft.txt","content":"x"}' > "$WORK/t-pp-draft.jsonl"
-out=$(gate_plan Bash pp-draft '' "$WORK/t-pp-draft.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c1)
-contains "pilot plan: a draft written here under an ungated name, then copied onto a plan, is stopped" "$out" "$DENY"
-mkdir -p "$WORK/t-pp-family/subagents"
-pp_call toolu_pp_x Read '{"file_path":"/tmp/other.txt"}' > "$WORK/t-pp-family.jsonl"
-pp_call toolu_pp_s Write '{"file_path":"/tmp/draft.txt","content":"x"}' > "$WORK/t-pp-family/subagents/agent-a1.jsonl"
-out=$(gate_plan Bash pp-family '' "$WORK/t-pp-family.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c2)
-contains "pilot plan: a draft a subagent of this conversation wrote, copied onto a plan, is stopped" "$out" "$DENY"
-out=$(gate_plan Bash pp-family-sub agent-a1 "$WORK/t-pp-family.jsonl" "cp /tmp/draft.txt $PA_PLAN" toolu_pp_c2s)
-contains "pilot plan: the same copy made by the subagent itself is stopped" "$out" "$DENY"
-out=$(gate_plan Bash pp-read '' "$WORK/t-pp-family.jsonl" "cp /tmp/other.txt $PA_PLAN" toolu_pp_c3)
-empty "pilot plan: a copy of a file the conversation only read passes" "$out"
-check "pilot plan: the passed copy leaves no state behind" "no" "$([ -e "$GSTATE/delivery-skills-gate/pp-read-main-plan" ] && echo yes || echo no)"
-out=$(gate_plan Bash pp-read '' "$WORK/t-pp-family.jsonl" "cat > $PA_PLAN <<'EOT'
-x
-EOT" toolu_pp_c4)
-contains "pilot plan: a plan written later in the same conversation is still stopped" "$out" "$DENY"
-# shellcheck disable=SC2016  # the command under test names a variable for the hook to read, never for this shell to expand
-{ pp_call toolu_pp_b1 Bash '{"command":"printf x > /tmp/bdraft.txt"}'
-  pp_call toolu_pp_b2 Bash '{"command":"F=/tmp/vdraft.txt; printf x > $F"}'; } > "$WORK/t-pp-shell.jsonl"
-out=$(gate_plan Bash pp-shell '' "$WORK/t-pp-shell.jsonl" "cp /tmp/bdraft.txt $PA_PLAN" toolu_pp_c5)
-contains "pilot plan: a draft an earlier command redirected, copied onto a plan, is stopped" "$out" "$DENY"
-out=$(gate_plan Bash pp-shell2 '' "$WORK/t-pp-shell.jsonl" "cp /tmp/vdraft.txt $PA_PLAN" toolu_pp_c6)
-contains "pilot plan: a draft an earlier command wrote through a variable, copied onto a plan, is stopped" "$out" "$DENY"
-pp_call toolu_pp_self Bash '{"command":"git show origin/main:docs/specs/spec.md > spec.md"}' > "$WORK/t-pp-self.jsonl"
-out=$(gate_plan Bash pp-self '' "$WORK/t-pp-self.jsonl" "git show origin/main:docs/specs/spec.md > spec.md" toolu_pp_self)
-empty "pilot plan: a dump whose own call is already in the transcript passes" "$out"
 # Two acts of one skill name it once: the stop does not say that skill owns each, nor that none of them is loaded.
 out=$(gate_payload Bash pp9 '' "$WORK/t-none.jsonl" "gh pr create --title x --body y && gh pr edit 5 --body z" toolu_pp9 | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody)
 contains "pilot prbody: a pull request and its description edit name their one skill once" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this pull request and this edit of a pull request's title or description, and this conversation has not loaded it. Call the Skill tool with it, follow it, then run the command again"
@@ -6197,21 +5982,32 @@ pilot_shell_gate() { # $1 = switch word, $2 = its skill, $3 = what it stops, $4 
   empty "pilot $ps_word: the act passes once $ps_skill is loaded" "$out"
   out=$(gate_payload Bash "ps-$ps_word-3" '' "$WORK/t-none.jsonl" "$ps_not" "toolu_ps_${ps_word}_d" | gate_hook DELIVERY_SKILLS_PILOT_ACTS="$ps_word")
   empty "pilot $ps_word: a command that does not do the act passes" "$out"
-  out=$(gate_payload Bash "ps-$ps_word-4" '' "$WORK/t-none.jsonl" "$ps_do" "toolu_ps_${ps_word}_e" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check,plan)
+  out=$(gate_payload Bash "ps-$ps_word-4" '' "$WORK/t-none.jsonl" "$ps_do" "toolu_ps_${ps_word}_e" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check)
   empty "pilot $ps_word: a switch that does not name the act stops nothing" "$out"
 }
 pilot_shell_gate feedback addressing-review-feedback "this read of a pull request's comments, reviews or review threads" "gh api repos/o/r/pulls/5/comments" "gh pr view 5"
 pilot_shell_gate prbody writing-pr-descriptions "this edit of a pull request's title or description" "gh pr edit 5 --body x" "gh pr edit 5 --add-label x"
-pilot_shell_gate landing landing-merged-work "this merge or branch clean-up" "git merge feature && git branch -d feature" "git merge origin/main"
 out=$(gate_payload Bash ps-quiet '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments --jq length" toolu_ps_quiet_a | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback)
 empty "pilot feedback: a count of the review comments passes" "$out"
 check "pilot feedback: the count leaves no state behind" "no" "$([ -e "$GSTATE/delivery-skills-gate/ps-quiet-main-feedback" ] && echo yes || echo no)"
 out=$(gate_payload Bash ps-quiet '' "$WORK/t-none.jsonl" "gh api repos/o/r/pulls/5/comments --jq '.[].body'" toolu_ps_quiet_b | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback)
 contains "pilot feedback: a read of the bodies later in the same conversation is stopped" "$out" "$DENY"
-out=$(gate_payload Bash ps-other '' "$WORK/t-none.jsonl" "git merge feature" toolu_ps_other | gate_hook DELIVERY_SKILLS_PILOT_ACTS=feedback,prbody)
-empty "pilot landing: a switch naming the other pull request acts does not stop a merge" "$out"
-out=$(gate_payload Bash ps-two '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x && gh pr merge 5" toolu_ps_two | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody,landing)
-contains "pilot landing: a command holding a description edit and a merge names both skills" "$out" "\`delivery-skills:writing-pr-descriptions\` owns this edit of a pull request's title or description and \`delivery-skills:landing-merged-work\` owns this merge or branch clean-up"
+out=$(gate_payload Bash ps-two '' "$WORK/t-none.jsonl" "gh pr edit 5 --body x && gh pr view 5 --comments" toolu_ps_two | gate_hook DELIVERY_SKILLS_PILOT_ACTS=prbody,feedback)
+contains "pilot prbody: a command holding a description edit and a feedback read names both skills" "$out" "\`delivery-skills:addressing-review-feedback\` owns this read of a pull request's comments, reviews or review threads and \`delivery-skills:writing-pr-descriptions\` owns this edit of a pull request's title or description"
+
+# A word the switch does not know names nothing, and leaves the words beside it and the acts no switch names as they are.
+gate_unknown() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=plan,landing,feedback; }
+out=$(gate_unknown Write pu1 '' "$WORK/t-none.jsonl" "$WORK/pilot-repo/docs/plans/x.md" toolu_pu1)
+empty "pilot switch: the word plan stops no write to a plan" "$out"
+out=$(gate_unknown Bash pu2 '' "$WORK/t-none.jsonl" "git merge feature && git branch -d feature" toolu_pu2)
+empty "pilot switch: the word landing stops no merge or branch clean-up" "$out"
+out=$(gate_unknown Bash pu3 '' "$WORK/t-none.jsonl" "gh pr view 5 --comments" toolu_pu3)
+contains "pilot switch: feedback beside them still stops a read of the comments" "$out" "delivery-skills stops this read of a pull request's comments, reviews or review threads once"
+out=$(gate_payload Bash pu4 '' "$WORK/t-none.jsonl" "git commit -m x && git merge feature" toolu_pu4 | gate_hook_raw DELIVERY_SKILLS_PILOT_ACTS=plan,landing,feedback)
+contains "pilot switch: a commit beside a merge is stopped for the commit alone" "$out" "delivery-skills stops this commit once"
+contains "pilot switch: the acts ahead name the feedback read" "$(reason_of "$out")" "addressing-review-feedback"
+lacks "pilot switch: the acts ahead name no plan" "$(reason_of "$out")" "writing-plan-docs"
+lacks "pilot switch: the acts ahead name no merge" "$(reason_of "$out")" "landing-merged-work"
 
 # The stop and lookup rows start the extensionless shell shim as the forge's tool, which native Windows Python
 # cannot run; the detector and switch-off rows above stay on every OS.

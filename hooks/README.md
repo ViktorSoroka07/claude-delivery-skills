@@ -159,23 +159,11 @@ skill it backs and the switch that turns it off where one exists.
     `DELIVERY_SKILLS_PILOT_ACTS=comment` adds one more act to it, a `gh` comment or review on
     an item someone else opened, or a new issue in a repository that is neither the working
     one nor one under the poster's own login, stopped until `verifying-before-sending` is
-    loaded, `plan` adds a write to a plan, spec, findings or analysis document, or to any
-    Markdown file under a `plan/`, `plans/`, `spec/` or `specs/` folder, except one under the Claude
-    config directory's own `plans/` folder (`$CLAUDE_CONFIG_DIR/plans/` where that is set, else
-    `~/.claude/plans/`), where the harness keeps its plan-mode file, which is skipped - a shell copy, move or dump (`cat`,
-    `git show REV:PATH`) of one that already existed passes, unless a source shares its file
-    name with a file the conversation, its subagents or the same command wrote, or is not a
-    path the hook can read, such as a variable the command does not set, or the same command then edits the copy in
-    place - stopped until
-    `writing-plan-docs` is loaded, `feedback` adds a shell read of a pull request's review
+    loaded, `feedback` adds a shell read of a pull request's review
     comments or threads that fetches their text - a count, or a thread query or `jq` filter
-    whose output holds no `body` or `diff` field, passes - stopped until `addressing-review-feedback` is loaded, `prbody` adds a
-    `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded,
-    and `landing` adds a `gh pr merge` or `az repos pr` completion, other than one that only arms
-    or disarms auto-merge, a `git merge` that names a branch, is not left unfinished and names
-    no trunk (`main`, `master`, `develop`, `dev`, `trunk`), no ref under `origin/`, `upstream/`
-    or `remotes/`, no upstream and no `HEAD` (or a ref from it), `FETCH_HEAD` or `ORIG_HEAD`, or a `git branch -d` or `-D`, stopped until
-    `landing-merged-work` is loaded; it is off unless the variable is set, and it switches on a pilot that is not yet judged.
+    whose output holds no `body` or `diff` field, passes - stopped until `addressing-review-feedback` is loaded, and `prbody` adds a
+    `gh pr edit` of its title or description, stopped until `writing-pr-descriptions` is loaded;
+    it is off unless the variable is set, and it switches on a pilot that is not yet judged.
 
 ### Unwritable report: `unwritable-report.py`
 
