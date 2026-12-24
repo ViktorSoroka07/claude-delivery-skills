@@ -44,7 +44,7 @@ Purely subtractive rules keep getting violated, because when a fact genuinely ma
 | a preamble: "this fixture is deliberately not the default" | `assertNotEquals(FIXTURE, DEFAULT)` — an assertion that *fails* when broken; the preamble does not |
 | "42 here is the retry ceiling" | a named constant |
 
-If none of the three fit, the fact was not load-bearing — delete it.
+If none of the three fit, delete it, unless it passes the opening self-test (this code confused *you*, this session) and no test locks the fact in: then it stays a comment, in the shape above for an earned one.
 
 ## Facts whose source of truth lives elsewhere
 

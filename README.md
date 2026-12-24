@@ -250,7 +250,7 @@ Four artifacts, one rule: each records the change, never the session that produc
 the correction kept recurring. Zero by default at write-time, an invariant-plus-cost
 shape when one is earned, and the escape hatch that makes the default hold: the
 load-bearing fact becomes an expression, an assertion that fails when broken, or a
-named constant — never prose.
+named constant.
 
 **[`writing-pr-descriptions`](skills/writing-pr-descriptions/SKILL.md) — describe the diff, not the branch.**
 Descriptions accumulate review-round narration and references that die on squash-merge.
