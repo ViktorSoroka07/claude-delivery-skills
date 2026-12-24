@@ -23,8 +23,10 @@ Read from the transcript, in file order, main thread only:
   ran. A start the harness reports on - the app's result says the session's turn
   end comes back as a note - is watched already and is not counted, and neither
   is a `cmux agent new` told whom to report to (`--report-to`), or one that
-  starts a sub-session (`--parent`) and stays to print its reply. One whose
-  call failed, may have ended before the reply or was stopped behind is counted;
+  starts a sub-session (`--parent`) and stays to print its reply. Either
+  is counted where the call's own result shows it failed, which a pipe hides, as
+  does a background call with `--report-to`; a sub-session's also where the call
+  may have ended before the reply or was stopped behind;
 - work a script sends to a session this one did not start - a coordinator that
   took over another's workers - makes that session a child too, unless a prompt
   this session was given names it: that is whom it reports to, or a peer. A

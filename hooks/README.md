@@ -234,9 +234,9 @@ skill it backs and the switch that turns it off where one exists.
   - **Start without model** — refuses a call that starts another Claude Code session
     without naming its model: the desktop app's session-start tool with its `model`
     field empty, or a start through a terminal multiplexer that names none: a `cmux
-    send`, `send-panel` or `--command` text that runs `claude` with neither `--model`
-    nor `ANTHROPIC_MODEL`, a `cmux agent new` or `agents chat new`, a `cmux agent start`
-    whose command is such a `claude`, or
+    send`, `send-panel`, `terminal <terminal> send --text` or `--command` text
+    that runs `claude` with neither `--model` nor `ANTHROPIC_MODEL`, a `cmux
+    agent new` or `agents chat new`, a `cmux agent start` whose command is such a `claude`, or
     the same acts in a script its MCP tool runs (`agents_chat_new`, a start typed with
     `terminal_input_write`, a new workspace whose `shell` or `argv` is one). The MCP
     tool is matched as `cmux_exec` under any server name, since that name is the
@@ -638,8 +638,10 @@ skill it backs and the switch that turns it off where one exists.
     desktop app's start tool with a proposal id or the user's ask; a start whose
     result says its turn end comes back as a note is watched already, and so is a
     `cmux agent new` with `--report-to`, or with `--parent` and no `--detach`, which
-    prints the child's reply, unless its call failed or may have ended before that
-    reply: sent behind, or cut by a time limit or a stop. Work a
+    prints the child's reply, unless the call's own result shows it failed, which a
+    pipe hides, as does a background call with `--report-to`; one with `--parent`
+    is not watched either where the call may have ended before that reply: sent
+    or moved behind, or cut by a time limit or a stop. Work a
     script sends to a session this one did not start counts as a child too, as
     when a coordinator takes over another's workers, unless a prompt it was given
     names that session: a message sent from a shell is how a worker reports, and
