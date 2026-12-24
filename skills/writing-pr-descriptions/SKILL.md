@@ -11,6 +11,8 @@ license: MIT
 
 **Describe the diff, not the branch.** A PR description specifies the net delta between the target branch and the tip — the final state a reviewer or future reader needs — never the branch's internal history. The history (review rounds, fix-ups, rebases, draft phases) already lives in commits and review threads with better provenance; repeating it in the body duplicates a record the reader can get with attribution, while burying what they actually need and making the final state look shakier than it is.
 
+**Unverified in real use.** Sending a GitHub body through the bundled script (Syncing, step 2) landed as a loan; its entry in `BACKLOG.md` holds the reading that keeps it or takes it out. Until then it is followed as written.
+
 ## The contract
 
 A description consists of, in order:
@@ -33,6 +35,7 @@ An existing body's section layout may stay — the contract governs content shap
 
 1. Re-derive the net delta `<base>...tip`.
 2. **Compose against the body as it is now, not a copy fetched earlier.** The description is a shared document: the author edits it, reviewers paste into it, bots append to it. An edit built on a stale copy silently discards whatever landed in between, and the write reports success either way — the loss shows up later, as content that was there and is gone. Fetch the live body immediately before writing, and carry an assertion across the edit over something the other party contributed — the count of embedded images, the presence of a marker block — so a clobber fails the write instead of shipping. This is also what makes a rewrite safe to attempt at all: without the assertion, "I preserved their content" is a hope, not a check.
+   On GitHub, make the fetch and the write one command, `write-pr-body.py`, which sits beside `SKILL.md` in the base directory the skill loader prints: `python3 <skill dir>/write-pr-body.py --repo OWNER/REPO --request N --file BODY.md --new-phrase TEXT`, where TEXT is a phrase only the new text carries (`--removed-phrase` names one only the old text carries). It fetches the live body itself and refuses, printing the text, when that body holds a block the file does not carry and its own earlier writes did not author; a block that goes on purpose is named with `--drop TEXT`, and the stop is answered by carrying the printed block into the file, not by `--drop`. It also refuses a file unchanged since its last write, and after the write it reads the stored body back and looks for the phrase. Add `--attach './shot.png#alt text'` for each screenshot the file references as a local image, and `--dry-run` to run every check and write nothing. Where the script runs, never write a body back by a separate fetch and edit; on Azure DevOps, which it does not cover, keep the fetch, the assertion and the write by hand.
 3. **Re-fold** the affected sections to the new final state — rewrite in place.
 4. Delete framing that stopped being true: draft/lifecycle lines, future tense ("will add"), pre-rebase mechanics, approval anchors.
 5. Fixes to mistakes made on this same branch are not deltas — they appear nowhere.

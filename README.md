@@ -259,7 +259,10 @@ it touches (a screenshot, the output or a sketch in each cell, a screenshot neve
 committed), the deliberate scope boundary with a Rollback line only where a revert
 cannot undo the change, no hard line breaks in a body the forge renders, references
 that survive history rewrites — and at most one living status comment, edited in
-place, never a stack.
+place, never a stack. On GitHub the body is written by a bundled script that
+fetches the live body at the moment of the write, refuses to erase what a bot or
+reviewer added since, refuses a file that has not changed, and reads the stored
+body back for a phrase only the new text carries.
 
 **[`explaining-changes-visually`](skills/explaining-changes-visually/SKILL.md) — a page the requester can retell from.**
 Work is explained in the engineers' words and the team cannot repeat it. A local page in plain words: the short version as a labelled story, the screen's words translated into what they mean for the person, a card per change with its symptom and real numbers, a picture in every card built from the change's real values, a step-by-step flow with a button per case where a request plays out differently by case and the steps between its parts matter, the questions the audience will ask, and a glossary — built from a bundled template. Untested so far; its eval waits in the backlog.
