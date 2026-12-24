@@ -3,7 +3,7 @@ name: landing-merged-work
 description: Use when work has landed on its target branch — a merged PR or MR, a completed local merge — and the branch, worktree, memory entries and tracker item it leaves behind need closing out; and, as a separate ask, when deciding which existing local branches and worktrees are safe to delete.
 argument-hint: "[merged PR number | branch] | [all branches and worktrees]"
 license: MIT
-compatibility: Requires git, and python3 for the bundled branch-state.py; the tracker step requires an authenticated platform CLI. The forward path of integrating a branch you just finished belongs to the superpowers skill set (finishing-a-development-branch) or a repo's own fork — this skill owns the moment after that one ends.
+compatibility: Requires git, and python3 for the bundled branch-state.py; the tracker step requires an authenticated platform CLI. The forward path of integrating a branch you just finished belongs to the superpowers skill set (finishing-a-development-branch) or a repo's own fork, neither of which this skill requires — it owns the moment after that one ends.
 ---
 
 # Landing Merged Work
@@ -48,7 +48,7 @@ Report the count of paths that still differ — those hold content that exists o
 
 Deleting a branch deletes its reflog too, so its commits become unreachable and the recovery window ends at the next garbage collection — after which the work is gone, not archived. **Announce every deletion with the tip SHA and the command that restores it** (`git branch <name> <sha>`), in the same message. A SHA recoverable only by searching a transcript is not a safety net.
 
-Prune only worktrees your own tooling created; a workspace the host manages stays where it is — `finishing-a-development-branch`'s cleanup step owns that boundary, including what to do when removal is refused because files exist nowhere else.
+Prune only worktrees your own tooling created; a workspace the host manages stays where it is. Where the repo or the superpowers set has `finishing-a-development-branch`, its cleanup step owns that boundary and what follows a refusal. Where neither has it, **a refused removal is an answer, not an obstacle: never pass `--force`.** Git refuses because the worktree holds files that exist nowhere else, or because someone locked it. List those files (`git -C <worktree> status --porcelain -uall`) or give the lock's reason, leave the worktree in place, and ask whether to commit them, move them out or delete them; deleting is only ever the user's answer.
 
 ## Deleting a thing and re-pointing what named it are one operation
 
