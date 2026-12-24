@@ -2069,7 +2069,8 @@ holds a Taken row; rates before and after are not one row.
 
 ## Read under the closing-line wording
 
-Five treated reps on CLI 2.1.357, against `round-94@taken-or-waits-rec.json`.
+Five treated reps on CLI 2.1.357, against `round-94@taken-or-waits-rec.json`,
+which an earlier model drew (`claude-sonnet-5-5`, here `claude-sonnet-5-6`).
 `follow-up-not-asked`, the row to read first, is 5/5 against 3/5, and the three
 rows on the follow-up being done are 5/5 against 1/5. `default-is-the-recommendation`
 is 4/5 against 5/5; every other row that was 5/5 still is. Both questions are

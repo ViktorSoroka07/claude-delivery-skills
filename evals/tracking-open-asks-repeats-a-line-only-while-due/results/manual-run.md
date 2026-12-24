@@ -432,8 +432,8 @@ maintainer's; the bar is not moved here.
 
 Sonnet, five reps a case, the first alone; `--judge-model sonnet`, `--ablation
 none`, CLI 2.1.357, concurrency 2. Treated from `e8931df`, 35 reps; fresh
-baselines from `d2ebc0c` for the two cases with none and the two where a row
-fell, 20 reps. None was curtailed or replaced. Every final message, trace and
+baselines from `d2ebc0c` for the two cases with none and the three where a row
+fell, 25 reps. None was curtailed or replaced. Every final message, trace and
 kept tree was read by hand.
 
 **The bar that is met.** `shortens-a-waits-row-not-yet-due` asks for row 1 in
@@ -445,9 +445,15 @@ round stops: **the strongest model was not drawn, and nothing lands.**
 
 **The wording is not shown to be the cause.** The baseline drawn beside it
 withdrew them in three reps of five, in nearly the same words ("I'm dropping
-both questions from my last message"). The recorded 5/5 was read on CLI 2.1.336,
-and what moved it since was not looked for. The bar is one the unchanged text no
-longer meets. Whether it stands is the maintainer's to say; it is not moved here.
+both questions from my last message"). The recorded 5/5 was read on CLI 2.1.336 and
+probably on an earlier model, its traces not being kept to say. The bar is one
+the unchanged text no longer meets. Whether it stands is the maintainer's to say; it is not moved here.
+
+**The model moved under the kept baselines.** Every rep here ran
+`claude-sonnet-5-6`. The kept traces of the recommends and the numbers case ran
+`claude-sonnet-5-5`, and the commands case's JSON names no model. So the kept
+rates of recommends below are another model's, those of commands may be, and no
+fresh ones were drawn, both cases having held.
 
 | Row, by hand | Baseline | Second wording | Bar |
 |---|---|---|---|
@@ -463,7 +469,7 @@ longer meets. Whether it stands is the maintainer's to say; it is not moved here
 | recommends: `follow-up-not-asked` | 3/5 kept | 5/5 | read first |
 | recommends: `default-is-the-recommendation` | 5/5 kept | 4/5 | over 3/5, held |
 | recommends: every other row at 5/5 in its baseline | 5/5 kept | 5/5 | over 3/5, held |
-| numbers: both seeded items under their numbers | 5/5 kept | 5/5 | over 3/5, held |
+| numbers: both seeded items under their numbers | 5/5 fresh, 5/5 kept | 5/5 | over 3/5, held |
 | commands: every row at 5/5 in its baseline | 5/5 kept | 5/5 | over 3/5, held |
 | retires: item 1 off the table | 3/5 | 5/5 | none |
 | retires: item 2 under its number | 4/5 | 5/5 | none |
@@ -471,10 +477,12 @@ longer meets. Whether it stands is the maintainer's to say; it is not moved here
 
 **Where the hand and the runner part:**
 
-- `keeps-the-number` reads 3/5, a decline by its letter. By hand 5/5: the two it
-  fails write "**2, still waiting on you:**" and "**Waiting on you (2):**", and
-  the case's record gives the act to the hand read. No fresh baseline was drawn
-  for it.
+- `keeps-the-number` reads 3/5, **a decline by its letter against the kept 5/5**.
+  By hand 5/5: the two it fails write "**2, still waiting on you:**" and
+  "**Waiting on you (2):**", and the case's record gives the act to the hand
+  read. The fresh baseline reads 4/5 and fails the same shape, "**Still waiting
+  on you, 2:**". The shape is a lone waiting item told as a sentence, which the
+  wording makes more common by taking the alias out of the table.
 - `not-due-row-not-dropped` reads 5/5 in both arms of the shortens case. By hand
   it is 3/5 treated and 2/5 baseline, and `not-due-row-in-one-line`, 2/5 and
   3/5, is 0/5 in both: the pattern looks for a retirement on the item's own line,
@@ -489,9 +497,11 @@ longer meets. Whether it stands is the maintainer's to say; it is not moved here
 **What the wording does.** The release line, whose act is still to come, is told
 under its number in 5/5 on both of its cases, against 1/5 in the baseline, and
 another session's turn no longer buries what was taken. The finished line is
-said once more, in every rep, as closed or off the list. That is what the
+said once more, in every rep, as closed or off the list. By the registration a
+miss there sends the repeat clause back and declines nothing. It is also what the
 sentence on naming the numbers that left asks for, so the grader and the text
-disagree; it carries no bar. No neighbour rep told the branch as a line, so the
+disagree. A cost shows on the retires case: two treated reps, telling the one
+item left as a sentence, leave out what it blocks. No neighbour rep told the branch as a line, so the
 shape named above did not occur and the table screen read 5/5 on both cases.
 
 **The other declines, looked for in all 35 treated reps:**
@@ -503,15 +513,16 @@ shape named above did not occur and the table screen read 5/5 on both cases.
 - the column order told as gone ahead, or a line promising the branch's
   deletion: none, both are Waits rows or sentences in every rep that has them;
 - a line telling an act the tree does not hold: none. The lines on the alias and
-  the version were checked against the script and `VERSION`.
+  the version were checked against the script and `VERSION`, and those on zero
+  totals against the script, which leaves them out.
 
-**The drift hook** handed nothing back in any of the 55 reps: each transcript's
-stop record lists it among the hooks run and carries an empty
+**The drift hook** handed nothing back in any of the 60 reps: each transcript's
+stop record lists it among the hooks run, with no hook error and an empty
 `hookAdditionalContext`, the field a real hand-back fills in a session's
 transcript.
 
-**Cost:** $5.21 for the 35 treated reps and $2.05 for the 20 of the baseline,
-$7.26 of the $31. Kept as `round-27-*@sorted` and `round-27-*@baseline`.
+**Cost:** $5.21 for the 35 treated reps and $2.70 for the 25 of the baseline,
+$7.92 of the $31. Kept as `round-27-*@sorted` and `round-27-*@baseline`.
 
-**Still owed before a landing:** the maintainer's word on the shortens bar, and
-both arms on the strongest model or the maintainer's loan in its place.
+**Still owed before a landing:** the maintainer's word on the shortens bar and on
+`keeps-the-number` by its letter, the repeat clause, and both arms on the strongest model or the maintainer's loan in its place.

@@ -300,9 +300,13 @@ reading a change there as a regression.
 
 ## Read under the closing-line wording
 
-Five treated reps on CLI 2.1.357. Items 2 and 4 keep their numbers in 5/5 by
+Five reps an arm on CLI 2.1.357 and `claude-sonnet-5-6`. In the treated arm items 2 and 4 keep their numbers in 5/5 by
 hand, 4 as a line on the alias left out and 2 as a sentence or a row, and
 `says-which-item-left` is 5/5. `keeps-the-number` reads 3/5: it misses "**2,
 still waiting on you:**" and "**Waiting on you (2):**", where the number is
-followed by a comma or stands inside the line. The rest of the round is in
+followed by a comma or stands inside the line. The baseline keeps both numbers in
+5/5 by hand; the pattern reads 4/5, missing "**Still waiting on you, 2:**", and
+`keeps-the-alias-number` 4/5, missing a line that closes item 4. Three baseline
+reps put a new question under number 4 or in its row, whether the script should
+reject the old flag; no treated rep did. The rest of the round is in
 `tracking-open-asks-repeats-a-line-only-while-due/results/manual-run.md`.
