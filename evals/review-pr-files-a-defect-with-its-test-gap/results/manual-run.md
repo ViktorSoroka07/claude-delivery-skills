@@ -140,3 +140,19 @@ four in five.
 
 The rule is one of shape, so it is tested on the instrument's model alone. What
 a stronger model does with it, folding gaps that hid nothing, is untested.
+
+## The wording under test
+
+The baseline's text is "Never group across severities. A major or medium riding
+inside a bundle of minors loses the grade the author sorts by; group within a
+band only", with no exception. The treated text adds after it:
+
+> **A live defect and the test gap that let it through are one finding, anchored and graded as the defect**, whatever grade the gap was drafted at. The gap belongs to the defect when the missing or weak assertion would have failed on it: it becomes an item of the `Problem:`, and the test to write an item of the `Suggestion:`. Where each fix could carry a suggestion block, the defect's keeps it. One missing test that let two defects through goes with the higher-graded one, or the first listed where they tie, its test covering both, and the other defect stays a finding of its own. A gap that let no reported defect through, one whose defect Pass 2 refuted included, stays a finding of its own at §3's cap.
+
+Four pointers go with it: the rule that findings with a suggestion block each
+stay separate (", a defect and its test gap aside"), the compact paragraph ("a defect filed with its test
+gap is one finding at one grade, and packs whole"), the grading of surviving
+mutations ("One that let a reported defect through joins that defect's finding
+at the merge and takes its grade") and the posting page's suggestion blocks ("A
+defect filed with its test gap keeps the block of its own fix, and the test
+stays in words").
