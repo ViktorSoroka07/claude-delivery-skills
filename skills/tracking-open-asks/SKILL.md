@@ -8,6 +8,8 @@ license: MIT
 
 In a long session, asks drop silently — and the failure is only visible when the requester has to re-ask: "did you create the issue?", "what's the status of everything I asked for?" By then they have paid twice: once waiting, once auditing. The mechanism below exists because a working set of tasks in the head demonstrably loses items that an explicit ledger does not.
 
+**Unverified in real use.** The rule that an item whose recommended answer is also what happens without one is a line, never a row, landed as a loan; its entry in `BACKLOG.md` holds the reading that keeps it or takes it out. Until then it is followed as written.
+
 ## The ledger starts when the asks arrive
 
 - **Enumerate every ask in a multi-part request immediately** — including the small trailing ones ("…and also create an issue for it"), which are precisely the ones that drop while attention is on the big item.
