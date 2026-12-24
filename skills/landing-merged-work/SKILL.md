@@ -14,6 +14,8 @@ Close it out as one operation: **establish it landed → sweep → re-point what
 
 **The scope is the work that landed** — its branch, its worktree, the memory entries and the tracker item that name it — not every local branch. Judging every other local branch and worktree is the second trigger above: a separate ask, priced before it runs (`budgeting-agentic-work`), because each candidate costs a fetch, a containment test and a report line, and the operator who asked about one branch did not buy the rest.
 
+**Unverified in real use.** Two rules for removing a worktree landed as a loan: the look for ignored files before the removal, and no `--force` after a refusal. Their entry in `BACKLOG.md` holds the reading that keeps them or takes them out; until then they are followed as written.
+
 ## Establish it landed — ancestry tests lie about squash-merges
 
 **Read the state in one call before the tests below**, from this skill's base directory: `python3 <base directory>/branch-state.py [<branch>...] [--request]` prints, per branch (every local branch when none is named), its commits ahead and behind the base, how many of the paths it touched still differ from the base (`paths_differing`, a count), its worktree and whether that is clean, its upstream, and `landed_evidence`; `--request` adds the forge's recorded head and whether the branch's tip is inside it (github.com, `gh` signed in). An empty `landed_evidence` is no evidence, not proof the work is unmerged, and a recorded head that is not in the clone needs the fetch below before its row means anything.
