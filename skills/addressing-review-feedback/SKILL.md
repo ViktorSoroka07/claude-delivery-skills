@@ -14,7 +14,7 @@ Review feedback on your own change arrives from three kinds of author on three k
 
 ## 1. Inventory: every surface, every author, before anything else
 
-The mechanics of every read, reply and resolve below are in review-pr's platform reference, which sits beside this skill rather than in it: from the base directory the loader printed, `../review-pr/references/github.md`, `../review-pr/references/ado.md` or `../review-pr/references/gitlab.md`, chosen from `git remote get-url origin` the way review-pr's section 0 chooses it. Read it before the first call.
+The mechanics of every read, reply and resolve below, bar a reply to a GitHub thread, which section 4 sends through a script, are in review-pr's platform reference, which sits beside this skill rather than in it: from the base directory the loader printed, `../review-pr/references/github.md`, `../review-pr/references/ado.md` or `../review-pr/references/gitlab.md`, chosen from `git remote get-url origin` the way review-pr's section 0 chooses it. Read it before the first call.
 
 Pull every surface before forming a single verdict — every *surface*, which is not every thread. The default inventory is four reads, each made once: the request, the thread listing in its default form, the review submission bodies, and the request-level comments; the resolved-thread count comes from what the default thread listing reports, never from a second call. A forge splits feedback across places that do not link to each other, and a bot's own summary line ("N actionable comments") counts only what it chose to post inline:
 
