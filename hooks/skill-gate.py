@@ -48,7 +48,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import INERT, PR_CREATE, SEPARATOR, blank, git_verb  # noqa: E402
-from transcript import SIBLING, UNREAD, stop_outcome  # noqa: E402
+from transcript import SIBLING, UNREAD, openable, stop_outcome  # noqa: E402
 
 GIT_COMMIT = git_verb("commit")
 STORE = r"/projects/[^/\s\"']+/memory"
@@ -225,7 +225,7 @@ def transcript_reads(transcript, skills):
     slash = re.compile(r"<command-name>/?(?:[\w-]+:)?(%s)</command-name>" % names)
     loaded, shown = set(), False
     try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
+        with open(openable(transcript), encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if '"skill"' in line or "<command-name>" in line:
                     loaded.update(call.findall(line) + slash.findall(line))

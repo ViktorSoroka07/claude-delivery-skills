@@ -12,12 +12,23 @@ import re
 
 TAIL_BYTES = 1 << 20
 LOOK = 400
+WINDOWS_MAX_PATH = 260
+
+
+def openable(path):
+    """The path in a form that opens at any length: Windows by default refuses
+    one of 260 characters and more, unless it is given in its extended form."""
+    if os.name != "nt" or len(path) < WINDOWS_MAX_PATH or path.startswith("\\\\?\\"):
+        return path
+    path = os.path.abspath(path)
+    return "\\\\?\\UNC" + path[1:] if path.startswith("\\\\") else "\\\\?\\" + path
 
 
 def events_last_first(path):
     """The transcript's records, last first: what is wanted sits near the end,
     and a transcript runs to megabytes. The last megabyte is read first and
     the rest only if a caller walks past it, the line the seek split rejoined."""
+    path = openable(path)
     size = os.path.getsize(path)
     start = max(0, size - TAIL_BYTES)
     with open(path, "rb") as fh:
@@ -188,7 +199,7 @@ def stop_outcome(path, call, mark, age, window=SIBLING_WINDOW_SECONDS):
     answered = re.compile(r'"tool_use_id"\s*:\s*"%s"' % re.escape(call))
     on_disk, later, records, result = False, False, False, None
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        with open(openable(path), encoding="utf-8", errors="replace") as fh:
             for raw in fh:
                 request = '"api-request"' in raw and requested(raw)
                 records = records or request

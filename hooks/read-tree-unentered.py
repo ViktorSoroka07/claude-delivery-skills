@@ -49,7 +49,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from transcript import SIBLING, UNREAD, stop_outcome  # noqa: E402
+from transcript import SIBLING, UNREAD, openable, stop_outcome  # noqa: E402
 
 PLUGIN = "delivery-skills"
 REVIEWERS = {"axis-reviewer", "refute-verifier", "mutation-tester"}
@@ -158,7 +158,7 @@ def skill_loaded(transcript, skill):
     call = re.compile(r'"skill"\s*:\s*"(?:[\w-]+:)?%s"' % skill)
     slash = re.compile(r"<command-name>/?(?:[\w-]+:)?%s</command-name>" % skill)
     try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
+        with open(openable(transcript), encoding="utf-8", errors="replace") as fh:
             return any(skill in line and (call.search(line) or slash.search(line)) for line in fh)
     except OSError:
         return False

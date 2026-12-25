@@ -5263,6 +5263,49 @@ out=$(printf '{"session_id":"g18","transcript_path":"%s","tool_name":"Bash","too
 check "skill gate exits 0 where its stop cannot be recorded" 0 $?
 empty "skill gate does not stop an act whose stop it cannot record" "$out"
 
+# A gate that cannot open the transcript stops an act whose skill is loaded.
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"Skill","input":{"skill":"review-pr"}}]}}' \
+  '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"stopped by the gate"}]}}' > "$WORK/long-path.jsonl"
+out=$("$PY" -B - "$ROOT/hooks" "$WORK/long-path.jsonl" 2>&1 <<'EOF'
+import importlib.util, ntpath, os, sys, types
+hooks, real = sys.argv[1:]
+sys.path.insert(0, hooks)
+import transcript
+def gate(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(hooks, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+skill, tree = gate("skill-gate"), gate("read-tree-unentered")
+for module in transcript, skill, tree:
+    module.plain, module.openable = module.openable, lambda path: real if path == "too long" else path
+print("events:%d" % len(list(transcript.events_last_first("too long"))))
+print("outcome:%s" % transcript.stop_outcome("too long", "c1", "by the gate", 1000))
+print("skill:%s" % sorted(skill.transcript_reads("too long", ["review-pr"])[0]))
+print("tree:%s" % tree.skill_loaded("too long", "review-pr"))
+openable = transcript.plain
+long = "C:\\p\\" + "d" * 260 + "\\s.jsonl"
+share = "\\\\host\\share\\" + "d" * 260 + "\\s.jsonl"
+transcript.os = types.SimpleNamespace(name="posix", path=ntpath)
+print("elsewhere:%s" % (openable(long) == long))
+transcript.os = types.SimpleNamespace(name="nt", path=ntpath)
+extended = openable(long)
+print("long:%s" % (extended == "\\\\?\\" + long))
+print("share:%s" % (openable(share) == "\\\\?\\UNC" + share[1:]))
+print("short:%s" % (openable("C:\\p\\s.jsonl") == "C:\\p\\s.jsonl"))
+print("again:%s" % (openable(extended) == extended))
+EOF
+)
+contains "a transcript path too long for Windows is given in its extended form" "$out" "long:True"
+contains "a long path on a network share is given in its extended form" "$out" "share:True"
+contains "a transcript path of an ordinary length is left as it is" "$out" "short:True"
+contains "a path already in its extended form is left as it is" "$out" "again:True"
+contains "a long path is left as it is outside Windows" "$out" "elsewhere:True"
+contains "the shared reader opens a transcript by that form" "$out" "events:2"
+contains "what became of a stopped call is read by that form" "$out" "outcome:read"
+contains "the skill gate finds a loaded skill by that form" "$out" "skill:['review-pr']"
+contains "the review-tree gate finds a loaded skill by that form" "$out" "tree:True"
+
 # 21b. The gate formats its table's skill names into its stop at run time, so
 #      no reference check reads them; a name with no skill directory is caught
 #      here or nowhere.
