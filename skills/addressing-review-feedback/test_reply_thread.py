@@ -343,6 +343,15 @@ def test_console_encoding():
           got[2] == "NEW-REPLY" and "Черга порожня?" in got[1], got[1] + got[3])
 
 
+def test_stdout_that_takes_no_blocking_mode():
+    fx = Fixture()
+    path = os.path.join(fx.root, "refusing")
+    os.makedirs(path)
+    with open(os.path.join(path, "sitecustomize.py"), "w", encoding="utf-8") as f:
+        f.write("import os\n\n\ndef refuse(*_):\n    raise OSError(22, 'Invalid argument')\n\n\nos.set_blocking = refuse\n")
+    expect("a stdout whose blocking mode cannot be set", fx.reply("--dry-run", extra={"PYTHONPATH": path}), "DRY-RUN", 0)
+
+
 def test_slow_reader():
     long_one = finding()
     long_one["comments"].append(comment(102, "a-person", "x" * 300000))
@@ -605,6 +614,7 @@ TESTS = [
     ("environment", test_environment), ("cut_off", test_cut_off), ("late_draft", test_late_draft),
     ("reader_gone", test_reader_gone), ("no_reader", test_no_reader), ("long_path", test_long_path),
     ("console_encoding", test_console_encoding),
+    ("stdout_that_takes_no_blocking_mode", test_stdout_that_takes_no_blocking_mode),
     ("slow_reader", test_slow_reader), ("closed_stdout", test_closed_stdout),
     ("client_error_text", test_client_error_text),
     ("unsubmitted_draft", test_unsubmitted_draft),

@@ -396,7 +396,11 @@ def main(argv):
             print("stdout is closed; nothing was posted", file=sys.stderr)
         return 1
     # On a non-blocking stdout a slow reader's full pipe raises, which say() takes for a reader gone.
-    os.set_blocking(sys.stdout.fileno(), True)
+    # Windows sets the mode on a pipe alone, from Python 3.12, and refuses a stdout that is a file.
+    try:
+        os.set_blocking(sys.stdout.fileno(), True)
+    except (AttributeError, OSError):
+        pass
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     args = parse_args(argv)
     if args.print_status_vocab:
