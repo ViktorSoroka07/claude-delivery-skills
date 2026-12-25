@@ -1425,25 +1425,29 @@ written with no positional `$` (a `sed` expression, a named variable), or
 lives in a referenced file, which is read rather than loaded;
 `scripts/check-refs.sh` fails on any `$` followed by a digit in a skill body.
 
-**Which suite runs when.** Seven suites guard the code the plugin ships:
+**Which suite runs when.** Nine suites guard the code the plugin ships:
 `scripts/test-hooks.sh` for the hooks, coordinating-sessions'
 `test_wait_delegate.py` for the wait script, git-sync's `test.sh`, review-pr's
 `test_post_review.py` for the posting script, addressing-review-feedback's
 `test_watch_pr.py` for the watch script and `test_reply_thread.py` for the
-reply script, and writing-pr-descriptions' `test_write_pr_body.py` for the
-body-write script. The last five each carry a mutation sweep, git-sync's
-running for about forty minutes, the watch script's for about twenty, the
-posting script's for about two, the reply script's for under two and the
-body-write script's for under a minute, and a sweep proves only that the
-checks can fail, which nothing changes until a check, its test or the code
-under it does. So each runs at these points, and is not rerun between them:
+reply script, writing-pr-descriptions' `test_write_pr_body.py` for the
+body-write script, writing-status-updates' `test_status_facts.py` for the
+status script and landing-merged-work's `test_branch_state.py` for the branch
+survey. The last seven each carry a mutation sweep, git-sync's running for
+about forty minutes, the watch script's for about twenty, the posting script's
+for about two, the reply script's for under two and the body-write script's for
+under a minute, with no time recorded for the status script's or the branch
+survey's, and a sweep proves only that the checks can fail, which nothing
+changes until a check, its test or the code under it does. So each runs at
+these points, and is not rerun between them:
 
 - **Per change:** the suites that read what the change touched, plus, where a
   suite has a sweep, the mutations of the code the change touched. The posting
-  and watch scripts' `mutate.py`, the reply script's `mutate_reply_thread.py`
-  and the body-write script's `mutate_write_pr_body.py` take them by name;
-  git-sync's `mutate.sh` takes no
-  names, so a change to one of git-sync's checks runs its whole sweep.
+  and watch scripts' `mutate.py`, the reply script's `mutate_reply_thread.py`,
+  the body-write script's `mutate_write_pr_body.py`, the status script's
+  `mutate_status_facts.py` and the branch survey's `mutate_branch_state.py` take
+  them by name; git-sync's `mutate.sh` takes no names, so a change to one of
+  git-sync's checks runs its whole sweep.
 - **At a session's start:** the suite of the code the session will change,
   never a sweep.
 - **After a rebase:** a suite reruns only where the rebase changed a file it
