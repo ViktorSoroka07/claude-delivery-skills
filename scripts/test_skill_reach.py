@@ -415,13 +415,22 @@ def dating(store):
     refuses("and not by a later one", done, "no conversation")
 
 
+def link(folder, name):
+    """A second name for a folder: on Windows a junction, since a symbolic link there needs a right few accounts have."""
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(folder, name)
+    else:
+        os.symlink(folder, name)
+
+
 def discovery(store):
     store.add("kept", [commit()])
     for project in ("-private-tmp-x", "-Users-someone-eval-rounds-y", "-invented-scratch", "-private-var-folders-q-T-z",
                     "-Users-someone-side-session-notes-w"):
         store.add("left", [commit()], project=project)
     store.add("agent-a", [commit()], agent_of="kept")
-    os.symlink(os.path.join(store.projects, "-invented-app"), os.path.join(store.projects, "-invented-link"))
+    link(os.path.join(store.projects, "-invented-app"), os.path.join(store.projects, "-invented-link"))
     done = run(store)
     expect("eval and scratch folders are left out and a linked folder is read once",
            done, reach(done, COMMITS), ["1", "0 (0%)", "0 (0%)", "-"])

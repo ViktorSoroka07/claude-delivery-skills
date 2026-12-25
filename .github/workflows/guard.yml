@@ -102,18 +102,13 @@ jobs:
         timeout-minutes: 15
         run: python3 skills/landing-merged-work/test_branch_state.py
 
-      # The reader of one session's skill loads, on invented transcripts. It
-      # resolves paths under a config folder and has not been run on Windows,
-      # so it is left out there.
+      # The reader of one session's skill loads, on invented transcripts.
       - name: skills-loaded suite
-        if: runner.os != 'Windows'
         timeout-minutes: 15
         run: python3 scripts/test_skills_loaded.py
 
-      # The reach table over invented transcripts. Its fixtures link a folder
-      # and it has not been run on Windows, so it is left out there.
+      # The reach table over invented transcripts.
       - name: skill-reach suite
-        if: runner.os != 'Windows'
         timeout-minutes: 15
         run: python3 scripts/test_skill_reach.py
 
