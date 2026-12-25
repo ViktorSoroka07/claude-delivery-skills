@@ -42,6 +42,12 @@ WRAPPERS = ("timeout", "gtimeout", "nohup", "env", "sh", "bash", "zsh", "dash")
 MAX_WRAPPERS = 4
 READ_RETRIES = 3
 GH_TIMEOUT = 60
+SSH_TIMEOUT = 5
+GITHUB_SSH_HOSTS = ("github.com", "ssh.github.com")
+SSH_WORD = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+SSH_ADDRESS = re.compile(
+    r"^(?:ssh://(?P<url>(?:{word}@)?{word})(?::(?P<port>\d+))?/|(?P<scp>(?:{word}@)?{word}):(?!//|:))"
+    r"/*(?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/*$".format(word=SSH_WORD))
 # A forced colour turns gh's answer into escape sequences, and with no GH_HOST gh takes the host its
 # configuration holds, which need not be github.com.
 CHILD_ENV = {k: v for k, v in os.environ.items() if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")}
@@ -90,11 +96,29 @@ def unreadable(message, fatal=False):
 # --- the request ---------------------------------------------------------------
 
 
+def ssh_hostname(destination, port):
+    """The lowercased host name ssh would connect to, None where it cannot say; `-G` opens no connection."""
+    argv = ["ssh", "-G"] + (["-p", port] if port else []) + ["--", destination, "git-upload-pack"]
+    try:
+        out = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=SSH_TIMEOUT).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"(?m)^hostname (\S+)", out.decode("utf-8", "replace"))
+    return found.group(1).lower() if found else None
+
+
 def remote_repo(url):
-    """(owner, name) of a github.com remote URL in any of its spellings, else None."""
+    """(owner, name) of a remote URL that names github.com, in any spelling or through an ssh alias, else None."""
+    url = url.strip()
     match = re.match(r"^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/]+@)github\.com[:/]+"
-                     r"([^/]+)/([^/]+?)(?:\.git)?/*$", url.strip(), re.I)
-    return (match.group(1), match.group(2)) if match else None
+                     r"([^/]+)/([^/]+?)(?:\.git)?/*$", url, re.I)
+    if match:
+        return match.group(1), match.group(2)
+    match = SSH_ADDRESS.match(url)
+    if match and ssh_hostname(match.group("url") or match.group("scp"), match.group("port")) in GITHUB_SSH_HOSTS:
+        return match.group("owner"), match.group("name")
+    return None
 
 
 def resolve_request(args):
@@ -118,7 +142,8 @@ def resolve_request(args):
         raise Stop("BAD-REQUEST", "no origin remote to read the repository from; pass --repo OWNER/NAME", 2)
     repo = remote_repo(remote)
     if repo is None:
-        raise Stop("UNSUPPORTED-FORGE", "origin is not on github.com, and only GitHub is watched", 2)
+        raise Stop("UNSUPPORTED-FORGE", "origin was not read as a github.com address, and only GitHub is "
+                   "watched; for a github.com request pass its URL or --repo OWNER/NAME", 2)
     return repo[0], repo[1], int(target)
 
 

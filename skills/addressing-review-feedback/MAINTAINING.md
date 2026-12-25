@@ -121,7 +121,9 @@ and with the exits its assertions cover, so an exit added without a fixture
 fails the suite. Every fixture runs the script with a home, a state folder and
 a git configuration of its own (colour forced, and a `url.insteadOf` rule that
 rewrites a GitHub address to its SSH form, which `git remote get-url` applies),
-and with no forge credential in its environment.
+with a stand-in `ssh` on its `PATH`, since the real one finds the user's
+configuration whatever `HOME` says, and with no forge credential in its
+environment.
 
 ## Changing a check means mutating it
 
@@ -157,6 +159,25 @@ holds. A `GH_HOST` naming another host is refused (`UNSUPPORTED-FORGE`, before
 any read) where the request is a number with `--repo`, the one form that says
 no forge of its own; a URL and a number read through `origin` name github.com
 and are watched. Test `the_callers_colour_and_host_do_not_reach_gh`.
+
+## An origin under an ssh alias
+
+A machine with two accounts often gives one of them a host name of its own in
+the ssh configuration, so `origin` reads `some-name:owner/repo`. For an ssh
+address that does not name github.com, `ssh -G` is asked what the name stands
+for, with the user, the port and a command as git would send them, since a
+`Match` block may choose the host by any of them; it prints the settings and
+opens no connection. `gh` resolves such a name too, but `gh repo view` then
+calls the API and picks among the remotes by rules of its own. Only
+`github.com` and `ssh.github.com` (GitHub's name for port 443) are accepted. A
+missing `ssh`, one that answers nothing and one that does not answer in five
+seconds all read as another forge. The name comes from the repository's
+configuration and ssh's may put it into a command line (`Match exec` with
+`%h`), so only letters, digits, dot, dash and underscore are passed, never
+opening with a dash. An `https://` address is read literally: ssh's
+configuration says nothing about it. Tests `an_ssh_alias_origin`,
+`an_ssh_name_for_another_host`, `what_ssh_is_not_asked` and
+`an_ssh_that_cannot_answer`.
 
 ## State and restarts
 
@@ -306,10 +327,13 @@ either direction of change refuses.
   gone before that line, nothing is sent.
 - **"Nothing was posted"** is in the status line of a listing that fails before
   the send, because `UNVERIFIED` also names a reply posted and not read back.
-- **An origin the resolver cannot read** (an SSH host alias, say) keeps the
-  status `UNSUPPORTED-FORGE`, but its message does not call it another forge:
-  it names `--repo` and the URL first, so the caller does not reply by hand
-  without the check.
+- **An ssh configuration git is given and the resolver is not.**
+  `core.sshCommand` and `GIT_SSH_COMMAND` are not read: an alias only they know
+  is refused, and where they send a name elsewhere the plain `ssh -G` still
+  decides. The alias path has no Windows run.
+- **An origin the resolver cannot read** keeps the status `UNSUPPORTED-FORGE`,
+  but neither script's message calls it another forge: each names `--repo` and
+  the URL first, so the caller does not reply by hand without the check.
 - **`POSTED-CROSSED`** also covers a thread that could not be listed again:
   a caller that branches on the status word must not resolve on it.
 - **Text from the forge** is quoted line by line, or folded to one line where

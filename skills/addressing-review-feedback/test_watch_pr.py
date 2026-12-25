@@ -160,12 +160,31 @@ class Fixture:
         write(os.path.join(self.root, "bin", "gh"),
               "#!/bin/sh\nexec %s %s \"$@\"\n" % (python, shlex.quote(FORGE)))
         os.chmod(os.path.join(self.root, "bin", "gh"), 0o755)
+        self.ssh()
         write(os.path.join(self.root, "hostile.gitconfig"), HOSTILE_GIT_CONFIG)
         model = default_model()
         model.update(overrides)
         self.save(model)
         self.state_file = os.path.join(self.root, "state", "delivery-skills", "watch-pr", "acme__tickets__42.json")
         self.extra = {}
+
+    def ssh(self, answer='echo "hostname ${name#*@}"'):
+        """The stand-in `ssh`, which every fixture has: the real one reads the user's configuration whatever
+        HOME says. `answer` is shell run with the destination in $name, after the two lines real `ssh -G`
+        prints above the host name; by default the name stands for itself."""
+        path = os.path.join(self.root, "bin", "ssh")
+        log = shlex.quote(os.path.join(self.root, "ssh.log"))
+        write(path, "#!/bin/sh\nprintf '%%s\\n' \"$*\" >> %s\n"
+                    "for word; do [ \"$seen\" ] && { name=$word; break; }; [ \"$word\" = -- ] && seen=1; done\n"
+                    "echo 'host stand-in'\necho 'user stand-in'\n%s\n" % (log, answer))
+        os.chmod(path, 0o755)
+
+    def ssh_calls(self):
+        try:
+            with open(os.path.join(self.root, "ssh.log"), encoding="utf-8") as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
 
     def env(self):
         keep = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
@@ -778,7 +797,7 @@ def with_origin(fx, url):
     work = os.path.join(fx.root, "work")
     env = dict(fx.env())
     subprocess.run(["git", "init", "-q", work], check=True, capture_output=True, env=env)
-    subprocess.run(["git", "-C", work, "remote", "add", "origin", url], check=True, capture_output=True,
+    subprocess.run(["git", "-C", work, "remote", "add", "--", "origin", url], check=True, capture_output=True,
                    env=env)
     return work
 
@@ -811,6 +830,88 @@ def request_forms(r):
     r.eq("a refused request makes no call", fx.calls(), [])
     fx = Fixture()
     r.exit("no origin and no --repo is refused", fx.run(repo=None), "BAD-REQUEST")
+
+
+def answering(host):
+    return "echo 'hostname %s'" % host
+
+
+def news():
+    return Fixture(timeline=[at(2, append={"issue_comments": request_comment(72, "bob", "found it")})])
+
+
+@test
+def an_ssh_alias_origin(r):
+    for url in ("gh-alias:acme/tickets.git", "git@gh-alias:acme/tickets", "gh_alias.x:/acme/tickets",
+                "ssh://git@gh-alias/acme/tickets.git", "ssh://gh-alias:22/acme/tickets"):
+        fx = news()
+        fx.ssh(answering("github.com"))
+        r.exit("an ssh alias of github.com is watched: %s" % url, fx.run(repo=None, cwd=with_origin(fx, url)),
+               "COMMENT")
+    for url, asked in (("ssh://git@gh-alias:443/acme/tickets", "-G -p 443 -- git@gh-alias git-upload-pack"),
+                       ("gh-alias:acme/tickets", "-G -- gh-alias git-upload-pack")):
+        fx = news()
+        fx.ssh(answering("github.com"))
+        fx.run(repo=None, cwd=with_origin(fx, url))
+        r.eq("ssh is asked with the user, port and a command as git sends them: %s" % url, fx.ssh_calls(), [asked])
+    for host in ("ssh.github.com", "GitHub.com"):
+        fx = news()
+        fx.ssh(answering(host))
+        r.exit("an alias that ssh resolves to %s is watched" % host,
+               fx.run(repo=None, cwd=with_origin(fx, "gh-alias:acme/tickets")), "COMMENT")
+    fx = news()
+    r.exit("GitHub's address for ssh on port 443 is watched",
+           fx.run(repo=None, cwd=with_origin(fx, "ssh://git@ssh.github.com:443/acme/tickets.git")), "COMMENT")
+    fx = Fixture()
+    fx.ssh(answering("github.com"))
+    rc, got, err = fx.state(repo=None, cwd=with_origin(fx, "gh-alias:acme/tickets"))
+    r.check("the state command reads through an ssh alias", rc == 0 and isinstance(got, dict), (rc, got, err))
+
+
+@test
+def an_ssh_name_for_another_host(r):
+    for label, answer in (("another host", answering("ghe.invalid")),
+                          ("a lookalike host", answering("github.com.evil.example")),
+                          ("no host", "exit 255")):
+        fx = Fixture()
+        fx.ssh(answer)
+        run = fx.run(repo=None, cwd=with_origin(fx, "git@gh-alias:acme/tickets"))
+        r.exit("an alias ssh resolves to %s is refused" % label, run, "UNSUPPORTED-FORGE")
+        r.eq("an alias ssh resolves to %s: exit status 2, no forge call" % label, (run.rc, fx.calls()), (2, []))
+        r.check("an alias ssh resolves to %s: the URL and --repo are named as the way on" % label,
+                "pass its URL or --repo OWNER/NAME" in run.last + run.out, run.out)
+
+
+@test
+def what_ssh_is_not_asked(r):
+    for url in ("git@-bad:acme/tickets", "-bad:acme/tickets", "-bad@gh-alias:acme/tickets",
+                "ssh://-bad/acme/tickets", "gh;alias:acme/tickets", "$(alias):acme/tickets"):
+        fx = Fixture()
+        fx.ssh(answering("github.com"))
+        run = fx.run(repo=None, cwd=with_origin(fx, url))
+        r.exit("a name ssh could read as more than a name is refused: %s" % url, run, "UNSUPPORTED-FORGE")
+        r.eq("a name ssh could read as more than a name is not passed to it: %s" % url, fx.ssh_calls(), [])
+    for url in ("https://gh-alias/tickets", "git://gh-alias/tickets", "gh-alias::acme/tickets", "https://gitlab.com/acme/tickets.git",
+                "git@github.com:acme/tickets.git", "ssh://git@github.com/acme/tickets"):
+        fx = news()
+        fx.ssh(answering("github.com"))
+        fx.run(*QUIET, repo=None, cwd=with_origin(fx, url))
+        r.eq("an address that needs no lookup does not reach ssh: %s" % url, fx.ssh_calls(), [])
+
+
+@test
+def an_ssh_that_cannot_answer(r):
+    fx = Fixture()
+    os.remove(os.path.join(fx.root, "bin", "ssh"))
+    os.symlink(shutil.which("git"), os.path.join(fx.root, "bin", "git"))
+    fx.extra["PATH"] = os.path.join(fx.root, "bin")
+    run = fx.run(repo=None, cwd=with_origin(fx, "gh-alias:acme/tickets"))
+    r.exit("an alias with no ssh to ask is refused", run, "UNSUPPORTED-FORGE")
+    fx = Fixture()
+    fx.ssh("sleep 20")
+    run = fx.run(repo=None, cwd=with_origin(fx, "gh-alias:acme/tickets"))
+    r.exit("an ssh that hangs is refused", run, "UNSUPPORTED-FORGE")
+    r.check("an ssh that hangs, or leaves a child behind, is given up on", run.elapsed < 15, run.elapsed)
 
 
 @test

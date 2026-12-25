@@ -72,8 +72,17 @@ class Fixture:
         with open(shim, "w") as f:
             f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, FORGE))
         os.chmod(shim, 0o755)
+        self.ssh()
         self.save({"viewer": ME, "page_size": page_size, "next_id": 900, "faults": faults or {},
                    "requests": {"%s#5" % REPO: {"threads": threads or [finding(), other()]}}})
+
+    def ssh(self, answer='echo "hostname ${name#*@}"'):
+        """The stand-in `ssh`: the real one reads the user's configuration whatever HOME says."""
+        shim = os.path.join(self.bin, "ssh")
+        with open(shim, "w") as f:
+            f.write("#!/bin/sh\nfor word; do [ \"$seen\" ] && { name=$word; break; }; [ \"$word\" = -- ] && seen=1; done\n"
+                    "echo 'host stand-in'\n%s\n" % answer)
+        os.chmod(shim, 0o755)
 
     def load(self):
         with open(os.path.join(self.forge, "model.json"), encoding="utf-8") as f:
@@ -226,6 +235,10 @@ def test_origin():
     got = fx.reply(repo=None)
     refused("an origin under a host alias", fx, got, "UNSUPPORTED-FORGE")
     check("an origin under a host alias: --repo is named as the way on", "pass --repo" in got[1], got[1])
+    fx = Fixture()
+    fx.ssh("echo 'hostname github.com'")
+    clone(fx, "git@github.com-work:owner/repo.git")
+    expect("a number alone, under an ssh alias of github.com", fx.reply(repo=None), "POSTED", 0)
 
 
 def test_crossed():
