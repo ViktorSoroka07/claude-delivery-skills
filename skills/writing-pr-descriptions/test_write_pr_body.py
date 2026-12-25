@@ -1239,6 +1239,21 @@ def test_corrupt_record():
     check("an unreadable record is read as no record, and says so", status == "WRITTEN" and "unreadable" in out, out)
 
 
+def test_closed_stdout():
+    if os.name != "posix":
+        check("cannot be staged off POSIX: there is no shell to close stdout with", True)
+        return
+    fx = Fixture(live="")
+    argv = [sys.executable, SCRIPT, "--repo", REPO, "--request", str(fx.request),
+            "--file", fx.file("NEW1 here.\n"), "--new-phrase", "NEW1"]
+    proc = subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh"] + argv, stderr=subprocess.PIPE, env=fx.env,
+                          cwd=fx.root, timeout=120)
+    err = proc.stderr.decode("utf-8", "replace")
+    check("a closed stdout: the body is written and the exit says so, without a traceback",
+          proc.returncode == 0 and fx.live().strip() == "NEW1 here." and "Traceback" not in err,
+          "%s %s" % (proc.returncode, err))
+
+
 def vocabulary():
     proc = subprocess.run([sys.executable, SCRIPT, "--print-status-vocab"], capture_output=True)
     printed = proc.stdout.decode().split()
@@ -1281,6 +1296,7 @@ TESTS = [
     ("counted_own_blocks", test_counted_own_blocks), ("mixed_image_blocks", test_mixed_image_blocks),
     ("drops_are_reported", test_drops_are_reported), ("live_body_moves", test_live_body_moves),
     ("images_of_other_hosts_are_text", test_images_of_other_hosts_are_text), ("edges", test_edges),
+    ("closed_stdout", test_closed_stdout),
 ]
 
 

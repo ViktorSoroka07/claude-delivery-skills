@@ -1237,6 +1237,19 @@ def the_state_command_refuses_and_fails(r):
             and not any("mutation" in " ".join(c) for c in calls), calls)
 
 
+@test
+def a_run_started_with_stdout_closed(r):
+    if os.name != "posix":
+        r.check("cannot be staged off POSIX: there is no shell to close stdout with", True)
+        return
+    fx = Fixture()
+    proc = subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh"] + fx.argv("42", QUIET), stderr=subprocess.PIPE,
+                          env=fx.env(), cwd=os.path.join(fx.root, "work"), timeout=60)
+    err = proc.stderr.decode("utf-8", "replace")
+    r.check("a closed stdout: the watch runs to its bound with exit 0, without a traceback",
+            proc.returncode == 0 and fx.calls() and "Traceback" not in err, "%s %s" % (proc.returncode, err))
+
+
 # --- the vocabulary ------------------------------------------------------------
 
 

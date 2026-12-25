@@ -188,11 +188,11 @@ class Fixture:
         with open(os.path.join(self.root, "forge", "model.json"), encoding="utf-8") as f:
             return json.load(f)
 
-    def run(self, *args):
+    def run(self, *args, behind=()):
         self.save_model()
         path = os.path.join(self.root, "manifest.json")
         write(path, json.dumps(self.manifest))
-        proc = subprocess.run([sys.executable, SCRIPT, path, *args], cwd=self.clone, env=self.env,
+        proc = subprocess.run([*behind, sys.executable, SCRIPT, path, *args], cwd=self.clone, env=self.env,
                               capture_output=True, timeout=300)
         self.model = self.stored()
         return Run(proc.returncode, proc.stdout.decode("utf-8", "replace"),
@@ -1436,6 +1436,17 @@ def sentinel_token_appears_nowhere(r):
     flags = [a for c in fx.calls() if c["tool"] == "curl" for a in c["argv"]
              if a in ("-v", "--verbose") or a.startswith("--trace")]
     r.eq("no call passes curl a verbose or trace flag", flags, [])
+
+
+@test
+def run_with_stdout_closed(r):
+    if os.name != "posix":
+        r.check("cannot be staged off POSIX: there is no shell to close stdout with", True)
+        return
+    fx = Fixture()
+    run = fx.run(behind=("sh", "-c", 'exec "$@" >&-', "sh"))
+    r.check("a closed stdout: the threads are posted and the exit says so, without a traceback",
+            run.rc == 0 and len(fx.creates()) == 1 and "Traceback" not in run.err, "%s %s" % (run.rc, run.err))
 
 
 # --- the vocabulary ----------------------------------------------------------

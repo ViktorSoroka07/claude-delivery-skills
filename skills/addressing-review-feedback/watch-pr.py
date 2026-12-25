@@ -648,7 +648,8 @@ def parse_args(argv):
 
 
 def main(argv):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
     if args.print_exit_vocab:
         say("\n".join(EXITS))

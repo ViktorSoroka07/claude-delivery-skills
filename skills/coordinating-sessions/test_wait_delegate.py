@@ -655,6 +655,19 @@ def the_report_written_where_nobody_looked(r):
     r.check("the briefed path was never written", not os.path.exists(c.report))
 
 
+@test
+def a_run_started_with_stdout_closed(r):
+    if os.name != "posix":
+        r.check("cannot be staged off POSIX: there is no shell to close stdout with", True)
+        return
+    c = Child()
+    argv = [sys.executable, SCRIPT, "--interval", INTERVAL, "--silence", "0.5", "--report", c.report]
+    proc = subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh"] + argv, stderr=subprocess.PIPE, timeout=25)
+    err = proc.stderr.decode("utf-8", "replace")
+    r.check("a closed stdout: the wait ends on its silence bound with exit 0, without a traceback",
+            proc.returncode == 0 and "Traceback" not in err, "%s %s" % (proc.returncode, err))
+
+
 # --- the vocabulary ------------------------------------------------------------
 
 
