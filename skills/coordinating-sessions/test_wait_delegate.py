@@ -141,13 +141,13 @@ class Child:
     def count_cmd(self):
         return "cat '%s'" % self.count
 
-    def run(self, *args, patience=25):
+    def run(self, *args, patience=25, env=None):
         """Start the script, play the timeline from the moment it reports its baselines read (a start
         slowed by machine load would otherwise move the timeline past the events), and collect it. The
         error stream joins the output: a reader that took the first line holds the rest of the pipe's
         buffer, which a second pipe's collector would not see."""
         proc = subprocess.Popen([sys.executable, SCRIPT, "--interval", INTERVAL] + list(args),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         watchdog = threading.Timer(patience, proc.kill)
         watchdog.start()
         first = proc.stdout.readline()
@@ -223,6 +223,17 @@ def a_question_that_only_reached_the_log(r):
     run = c.run("--silence", "1.2", "--log", c.log, "--question", "waiting for the person",
                 "--status-cmd", c.status_cmd())
     r.exit("a question already in the log at the start is not a new one", run, "SILENT")
+
+
+@test
+def a_question_outside_the_console_encoding(r):
+    c = Child()
+    c.append_log(0.4, "[approval] чекаю на людину: а чи б\n")
+    run = c.run("--silence", "30", "--log", c.log, "--question", "чекаю",
+                env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+    r.exit("a question the console's encoding cannot spell ends the wait", run, "QUESTION")
+    r.check("a question the console's encoding cannot spell is printed as written",
+            "чекаю на людину: а чи б" in run.out, run.out)
 
 
 @test

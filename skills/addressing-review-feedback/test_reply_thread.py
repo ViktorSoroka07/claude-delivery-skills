@@ -335,6 +335,14 @@ def test_long_path():
     check("a file path keeps its spacing", " on docs/My  Notes/a b.py:7, unresolved" in got[1], got[1])
 
 
+def test_console_encoding():
+    fresh = finding()
+    fresh["comments"].append(comment(102, "a-person", "Черга порожня?"))
+    got = Fixture(threads=[fresh]).reply(extra={"PYTHONIOENCODING": "cp1252"})
+    check("a comment the console's encoding cannot spell is printed as written",
+          got[2] == "NEW-REPLY" and "Черга порожня?" in got[1], got[1] + got[3])
+
+
 def test_slow_reader():
     long_one = finding()
     long_one["comments"].append(comment(102, "a-person", "x" * 300000))
@@ -596,6 +604,7 @@ TESTS = [
     ("unlisted_after_the_post", test_unlisted_after_the_post), ("newer_reply", test_newer_reply),
     ("environment", test_environment), ("cut_off", test_cut_off), ("late_draft", test_late_draft),
     ("reader_gone", test_reader_gone), ("no_reader", test_no_reader), ("long_path", test_long_path),
+    ("console_encoding", test_console_encoding),
     ("slow_reader", test_slow_reader), ("closed_stdout", test_closed_stdout),
     ("client_error_text", test_client_error_text),
     ("unsubmitted_draft", test_unsubmitted_draft),

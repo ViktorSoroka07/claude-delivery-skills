@@ -26,6 +26,10 @@ STATE_COMMAND = os.path.join(HERE, "pr-state.py")
 
 # (name, text to find, replacement, target assertion)
 MUTATIONS = [
+    ("output-in-the-system-encoding",
+     'encoding="utf-8", errors="replace")',
+     'errors="replace")',
+     "a comment the console's encoding cannot spell is printed as written"),
     ("forced-colour-kept",
      'if k not in ("CLICOLOR_FORCE", "GH_FORCE_TTY")}',
      "if True}",

@@ -418,6 +418,16 @@ def a_push_starts_a_new_round(r):
 
 
 @test
+def comment_outside_the_console_encoding(r):
+    fx = Fixture(timeline=[at(2, append={"issue_comments": request_comment(12, "carol", "Черга порожня?")})])
+    fx.extra = {"PYTHONIOENCODING": "cp1252"}
+    run = fx.run()
+    r.exit("a comment the console's encoding cannot spell ends the wait", run, "COMMENT")
+    r.check("a comment the console's encoding cannot spell is printed as written", "Черга порожня?" in run.out,
+            run.out + run.err)
+
+
+@test
 def checks_done(r):
     fx = Fixture(checks=[pending("lint"), pending("tests")], timeline=[
         at(2, set={"checks": [run_check("lint"), pending("tests")]}),

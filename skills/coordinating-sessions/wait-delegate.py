@@ -440,6 +440,7 @@ def refuse(args):
 
 
 def main(argv=None):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parser().parse_args(argv)
     if args.print_exit_vocab:
         print("\n".join(EXITS))

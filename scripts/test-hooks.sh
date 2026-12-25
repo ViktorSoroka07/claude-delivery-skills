@@ -10348,6 +10348,9 @@ check "launcher fails as a bare python3 does where no name runs a Python" 49 $rc
 contains "launcher leaves the missing Python's own error for the person to read" "$out" "Python was not found"
 out=$(printf '{"prompt":"hello"}' | CLAUDE_PLUGIN_ROOT="$L/root" sh -c "$(command_for h.py)" 2>&1)
 contains "launcher starts the hook on a machine whose python3 runs" "$out" "ran:hello"
+printf 'import sys\nprint("utf8:%%d" %% sys.flags.utf8_mode)\n' > "$L/root/hooks/mode.py"
+out=$(CLAUDE_PLUGIN_ROOT="$L/root" PYTHONUTF8=0 sh -c "$(command_for mode.py)" 2>&1)
+contains "launcher starts the hook reading and writing UTF-8 whatever the system's encoding" "$out" "utf8:1"
 reader() { # $1 = file; a name that runs no Python and reads whatever input it is handed
   printf '#!/bin/sh\ncat >/dev/null\nexit 49\n' > "$1"; chmod +x "$1"
 }

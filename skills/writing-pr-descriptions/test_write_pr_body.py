@@ -525,6 +525,12 @@ def test_edges():
     got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
     check("a live body that cannot be printed whole still ends in its status", got[2] == "FOREIGN-TEXT" and got[0] == 1, got[1])
 
+    fx = Fixture(live="Їхній опис.")
+    fx.extra = {"PYTHONIOENCODING": "cp1252"}
+    got = fx.run(fx.file("Mine.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
+    check("a live body the console's encoding cannot spell is printed as written",
+          got[2] == "FOREIGN-TEXT" and "Їхній опис." in got[1], got[1])
+
     fx = Fixture(live="")
     fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW1")
     got = fx.run(fx.file("Intro.\n\nNEW1 here.\n"), "--new-phrase", "NEW2", repo="Owner/Repo")

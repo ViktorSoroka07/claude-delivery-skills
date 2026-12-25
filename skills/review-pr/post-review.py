@@ -1321,6 +1321,7 @@ def run(args, workdir, outcome, started):
 
 
 def main(argv):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
     if args.print_status_vocab:
         print("\n".join(STATUSES))

@@ -23,6 +23,10 @@ SUITE = os.path.join(HERE, "test_post_review.py")
 NO_CREATE = ": no create reached the stand-in"
 
 MUTATIONS = [
+    ("output-in-the-system-encoding",
+     'encoding="utf-8", errors="replace")\n    args',
+     'errors="replace")\n    args',
+     "a findings path the console's encoding cannot spell is printed as written"),
     ("forced-colour-kept",
      'if k not in (TOKEN_VAR, "CLICOLOR_FORCE", "GH_FORCE_TTY")}',
      "if k != TOKEN_VAR}",

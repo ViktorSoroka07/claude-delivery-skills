@@ -528,6 +528,17 @@ def findings_file_with_the_placeholder_is_refused(r):
 
 
 @test
+def findings_path_outside_the_console_encoding_is_printed(r):
+    fx = Fixture()
+    fx.manifest["findings_file"] = os.path.join(fx.root, "Огляд", "r1.md")
+    fx.env["PYTHONIOENCODING"] = "cp1252"
+    run = fx.run()
+    r.status("a findings path the console's encoding cannot spell", run, "MANIFEST-INVALID")
+    r.check("a findings path the console's encoding cannot spell is printed as written", "Огляд" in run.out,
+            run.out + run.err)
+
+
+@test
 def ado_run_without_token_is_refused_before_any_call(r):
     fx = Fixture("ado", token=None)
     run = fx.run()

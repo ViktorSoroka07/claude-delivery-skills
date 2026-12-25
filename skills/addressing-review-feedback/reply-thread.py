@@ -397,7 +397,7 @@ def main(argv):
         return 1
     # On a non-blocking stdout a slow reader's full pipe raises, which say() takes for a reader gone.
     os.set_blocking(sys.stdout.fileno(), True)
-    sys.stdout.reconfigure(errors="replace", line_buffering=True)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     args = parse_args(argv)
     if args.print_status_vocab:
         print("\n".join(STATUSES))

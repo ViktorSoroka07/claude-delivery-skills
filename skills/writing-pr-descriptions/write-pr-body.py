@@ -594,7 +594,7 @@ def parse_args(argv):
 
 
 def main(argv):
-    sys.stdout.reconfigure(errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
     if args.print_status_vocab:
         print("\n".join(STATUSES))
