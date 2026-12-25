@@ -210,10 +210,26 @@ git add f.py
 out=$(commit_payload 'git commit -m x' | "$PY" "$COMMIT_HOOK" 2>&1)
 contains "commit hook reports a tell beside a line that is not UTF-8" "$out" "narrative tells"
 lacks "commit hook reads a line that is not UTF-8 without an error" "$out" "Traceback"
-strict_readers() { grep -lE 'text=True|universal_newlines=True' "$@"; }
+strict_readers() { # $@ = Python files; each asking a command for text without errors="replace"
+  "$PY" - "$@" <<'EOF'
+import ast, sys
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as f:
+        calls = [n for n in ast.walk(ast.parse(f.read(), path)) if isinstance(n, ast.Call)]
+    for call in calls:
+        kw = {k.arg: getattr(k.value, "value", None) for k in call.keywords}
+        if (ast.unparse(call.func).startswith("subprocess.") and kw.keys() & {"text", "universal_newlines", "encoding"}
+                and kw.get("errors") != "replace"):
+            print(path)
+EOF
+}
 printf 'subprocess.run(argv, text=True)\n' > "$WORK/strict.py"
 contains "a hook that decodes a command's output strictly is found" "$(strict_readers "$WORK/strict.py")" "strict.py"
-empty "no hook decodes a command's output strictly" "$(strict_readers "$ROOT"/hooks/*.py)"
+printf 'subprocess.run(argv,\n               encoding="utf-8")\n' > "$WORK/named.py"
+contains "a strict decode under a named encoding is found" "$(strict_readers "$WORK/named.py")" "named.py"
+printf 'subprocess.run(argv, encoding="utf-8", errors="replace")\n' > "$WORK/lenient.py"
+empty "a decode that replaces what it cannot read passes" "$(strict_readers "$WORK/lenient.py" 2>&1)"
+empty "no hook decodes a command's output strictly" "$(strict_readers "$ROOT"/hooks/*.py 2>&1)"
 
 # 10. Commit hook: 'git -C <dir> commit' and 'cd <dir> && git commit' target
 #     the named repo - the session repo's staged lines are not that commit's,
@@ -4167,6 +4183,7 @@ contains "unverified-major hook counts a Pass 1 major the session graded down al
 fresh; printf -- '---\nreviewed_sha: 1234567abcdef\ndepth: deep\nfindings: { major: 1 }\n---\n' > "$F"
 out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
 contains "unverified-major hook asks a deep review for deep mode's Pass 2" "$out" "blind re-review given none of the draft"
+contains "unverified-major hook names the file that holds a deep pass's steps" "$out" "references/deep-review.md"
 lacks "unverified-major hook does not ask a deep review for one verifier" "$out" "Dispatch \`delivery-skills:refute-verifier\` now"
 fresh; printf -- '---\nreviewed_sha: 1234567abcdef\nfindings: { "Major": 2 }\n---\n' > "$F"
 out=$(major_run "[W(\"$F\", open(\"$F\").read())]")
@@ -5307,12 +5324,17 @@ print("long:%s" % (extended == "\\\\?\\" + long))
 print("share:%s" % (openable(share) == "\\\\?\\UNC" + share[1:]))
 print("short:%s" % (openable("C:\\p\\s.jsonl") == "C:\\p\\s.jsonl"))
 print("again:%s" % (openable(extended) == extended))
+edge = ["C:\\p\\" + "d" * (n - 5) for n in (259, 260)]
+print("edge:%s %s" % (openable(edge[0]) == edge[0], openable(edge[1]) == "\\\\?\\" + edge[1]))
+print("slashes:%s" % (openable(long.replace("\\", "/")) == extended))
 EOF
 )
 contains "a transcript path too long for Windows is given in its extended form" "$out" "long:True"
 contains "a long path on a network share is given in its extended form" "$out" "share:True"
 contains "a transcript path of an ordinary length is left as it is" "$out" "short:True"
 contains "a path already in its extended form is left as it is" "$out" "again:True"
+contains "a path of 259 characters is left and one of 260 is extended" "$out" "edge:True True"
+contains "a long path written with forward slashes is extended with backslashes" "$out" "slashes:True"
 contains "a long path is left as it is outside Windows" "$out" "elsewhere:True"
 contains "the shared reader opens a transcript by that form" "$out" "events:2"
 contains "what became of a stopped call is read by that form" "$out" "outcome:read"
@@ -10407,6 +10429,9 @@ contains "launcher starts the hook on a machine whose python3 runs" "$out" "ran:
 printf 'import sys\nprint("utf8:%%d" %% sys.flags.utf8_mode)\n' > "$L/root/hooks/mode.py"
 out=$(CLAUDE_PLUGIN_ROOT="$L/root" PYTHONUTF8=0 sh -c "$(command_for mode.py)" 2>&1)
 contains "launcher starts the hook reading and writing UTF-8 whatever the system's encoding" "$out" "utf8:1"
+# The locale is named because Python turns the mode on by itself under C or POSIX, as 3.15 does everywhere.
+out=$(unset PYTHONUTF8; LC_ALL=en_US.UTF-8 CLAUDE_PLUGIN_ROOT="$L/root" sh -c "$(command_for mode.py)" 2>&1)
+contains "launcher turns UTF-8 mode on where the environment does not name it" "$out" "utf8:1"
 reader() { # $1 = file; a name that runs no Python and reads whatever input it is handed
   printf '#!/bin/sh\ncat >/dev/null\nexit 49\n' > "$1"; chmod +x "$1"
 }

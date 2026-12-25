@@ -237,6 +237,12 @@ def a_question_outside_the_console_encoding(r):
 
 
 @test
+def an_argument_that_is_not_utf8(r):
+    run = Child().run(os.fsdecode(b"--no-such-\xff"))
+    r.exit("an argument that is not UTF-8 is refused like any other", run, "BAD-USAGE", 2)
+
+
+@test
 def a_question_in_a_query_of_the_log(r):
     # The same question, kept as a row of a table that a query prints. A row that was there at the
     # start is not new; the same row printed twice is two lines, and the second is.
