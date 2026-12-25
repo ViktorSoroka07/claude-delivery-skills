@@ -38,7 +38,7 @@ ACTS = (
 
 
 def git(args, cwd):
-    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=5)
+    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", timeout=5)
     return out.stdout if out.returncode == 0 else None
 
 

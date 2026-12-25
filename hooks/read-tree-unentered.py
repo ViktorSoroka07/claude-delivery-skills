@@ -68,7 +68,7 @@ PATH_IN_BRIEF = re.compile(r"(?<![\w.~-])(?:[A-Za-z]:)?/[^\s`'\"<>|;,()]+")
 
 def git(args, cwd):
     left = GIT_BUDGET_SECONDS - (time.monotonic() - STARTED)
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=max(left, 0.1))
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", timeout=max(left, 0.1))
 
 
 def said(args, cwd):

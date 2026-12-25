@@ -202,6 +202,19 @@ git add notes.md f.py
 out=$(commit_payload 'git commit -m x' | "$PY" "$COMMIT_HOOK")
 lacks "commit hook skips markdown and earned invariants" "$out" "narrative tells"
 
+# 9b. Commit hook: git gives a file's bytes as they are, so one line in
+#     another encoding must not cost the tells beside it.
+mkrepo t9b
+printf 'name = "\310\354\377"\n# previously a loop\nx = 1\n' > f.py
+git add f.py
+out=$(commit_payload 'git commit -m x' | "$PY" "$COMMIT_HOOK" 2>&1)
+contains "commit hook reports a tell beside a line that is not UTF-8" "$out" "narrative tells"
+lacks "commit hook reads a line that is not UTF-8 without an error" "$out" "Traceback"
+strict_readers() { grep -lE 'text=True|universal_newlines=True' "$@"; }
+printf 'subprocess.run(argv, text=True)\n' > "$WORK/strict.py"
+contains "a hook that decodes a command's output strictly is found" "$(strict_readers "$WORK/strict.py")" "strict.py"
+empty "no hook decodes a command's output strictly" "$(strict_readers "$ROOT"/hooks/*.py)"
+
 # 10. Commit hook: 'git -C <dir> commit' and 'cd <dir> && git commit' target
 #     the named repo - the session repo's staged lines are not that commit's,
 #     and the target repo's staged lines are.

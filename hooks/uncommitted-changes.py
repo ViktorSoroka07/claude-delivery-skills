@@ -27,7 +27,7 @@ def status_paths(cwd):
     try:
         out = subprocess.run(
             ["git", "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True, text=True, timeout=5, cwd=cwd or None)
+            capture_output=True, encoding="utf-8", errors="replace", timeout=5, cwd=cwd or None)
     except Exception:
         return []
     if out.returncode != 0:

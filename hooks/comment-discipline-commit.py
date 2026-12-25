@@ -30,7 +30,7 @@ def added_comment_lines(diff_args, cwd):
     try:
         out = subprocess.run(
             ["git", "diff", "-U0", *diff_args, "--", ":/", *excludes],
-            capture_output=True, text=True, timeout=10, cwd=cwd,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10, cwd=cwd,
         )
     except Exception:
         return []

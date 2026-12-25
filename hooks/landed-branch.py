@@ -78,7 +78,7 @@ ADVICE = (
 
 def git(args, cwd):
     try:
-        out = subprocess.run(["git", "-c", "log.showSignature=false", *args], cwd=cwd, capture_output=True, text=True, timeout=5)
+        out = subprocess.run(["git", "-c", "log.showSignature=false", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", timeout=5)
     except Exception:
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
