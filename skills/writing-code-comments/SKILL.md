@@ -25,6 +25,8 @@ One to two lines, present tense, structured as **invariant + cost of violating i
 
 Never historical or before/after framing — "used to fail", "tightened to require", "without this change", "would otherwise show". Narrative rots as the code evolves and duplicates what commit messages and test labels already record with provenance. The self-test: would the comment still be accurate after a refactor that preserves the invariant? If not, it narrates a fix, not the code. Before committing, grep the draft diff for "otherwise", "used to", "without this", "would" — each hit is a candidate.
 
+The same story in the present tense is still a story. After removing code, leave no comment saying why it is not there ("No fallback here: the cache can be stale"): only the diff's reader misses it, and the commit message answers them. The exception is code that someone who never saw the old version would be tempted to add back, where adding it breaks something; that comment says what the code does and what the tempting alternative costs. (Unverified in real use: landed as a loan; its `BACKLOG.md` entry holds the reading that keeps it or takes it out.)
+
 ## The tense test for future-work markers
 
 Whether a "may need doing later" marker belongs in code is decided by grammatical tense, not subject matter:
@@ -69,6 +71,7 @@ A well-named test case is the spec; the assertions are the mechanism. Preambles 
 | "I'll write it now and clean it up later"            | Later is a second commit and a second review. The self-test works now          |
 | "A future reader might be confused here"             | Were *you* confused, this session? Imagined confusion earns no comment         |
 | "It's a new file, it needs documentation"            | The vacuum is the trap. Names are the spec; zero is still the default          |
+| "I removed the wrong branch, so I'll note why it isn't here" | Only the diff's reader misses it. Keep it only where a fresh reader would add the code back and break something |
 | "The comment explains the bug this prevents"         | The test name and commit already do, with provenance. State the invariant only |
 | "This fact really matters"                           | Then make it executable — expression, assertion, or named constant             |
 | "I'll note which model/version this defaults to"     | Nothing guards a comment. Name the role; the config owns the occupant          |
