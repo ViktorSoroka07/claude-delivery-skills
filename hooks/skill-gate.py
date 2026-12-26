@@ -25,7 +25,8 @@ until the gate's has been shown the next act of its kind is stopped again,
 up to STOPS stops in all. `transcript.stop_outcome` tells a sibling from a retry and
 a reason read from one lost. Where the transcript cannot tell, the act passes.
 
-Claude Code shows every stop to the person watching as a red "hook error", so
+In the terminal Claude Code shows every stop to the person watching as a red
+"hook error", so
 the stop carries a second line addressed to them, which the model never sees.
 
 A subagent's hook input carries its parent's session and transcript plus its
@@ -48,6 +49,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import INERT, PR_CREATE, SEPARATOR, blank, git_verb  # noqa: E402
+from stop_notice import NOTHING_NEEDED  # noqa: E402
 from transcript import SIBLING, UNREAD, openable, stop_outcome  # noqa: E402
 
 GIT_COMMIT = git_verb("commit")
@@ -391,9 +393,8 @@ def main():
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused %s so the session can load %s first and run it again. "
-            "Claude Code labels every hook stop a \"hook error\"; nothing failed, and once the "
-            "session has been shown why and run it again, this act is not paused again in "
-            "this conversation." % (what, skills)
+            "%s Once the session has been shown why and has run it again, this act is not paused "
+            "again in this conversation." % (what, skills, NOTHING_NEEDED)
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

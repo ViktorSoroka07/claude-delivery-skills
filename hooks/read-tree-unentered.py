@@ -49,6 +49,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from stop_notice import MAY_BE_ASKED  # noqa: E402
 from transcript import SIBLING, UNREAD, openable, stop_outcome  # noqa: E402
 
 PLUGIN = "delivery-skills"
@@ -266,7 +267,7 @@ def main():
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused this dispatch so the review can move into its read worktree first. "
-            "Claude Code labels every hook stop a \"hook error\"; nothing failed."
+            "%s" % MAY_BE_ASKED
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

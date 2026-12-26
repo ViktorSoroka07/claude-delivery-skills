@@ -88,6 +88,14 @@ lacks() { # $1 = description, $2 = haystack, $3 = needle
   esac
 }
 
+# A stop's line to the person watching, which no model reads.
+NEEDED=", and nothing is needed from you."
+stop_line() { # $1 = hook, $2 = its output, $3 = how the planned-stop sentence ends
+  line=$(printf '%s' "$2" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])' 2>/dev/null)
+  contains "$1 tells the person its stop is planned" "$line" "This is a planned stop: nothing failed$3"
+  lacks "$1 keeps the harness's label out of that line" "$line" "hook error"
+}
+
 empty() { # $1 = description, $2 = haystack
   if [ -z "$2" ]; then
     echo "PASS: $1"
@@ -1128,6 +1136,7 @@ contains "start-model hook refuses a sent start with no model" "$out" '"permissi
 contains "start-model hook's refusal names the default" "$out" "one tier below your own"
 contains "start-model hook's refusal asks for the model in the start line" "$out" "line that announces the start"
 contains "start-model hook tells the person watching what it stopped" "$out" '"systemMessage": "delivery-skills refused a session start'
+stop_line "start-model hook" "$out" "$NEEDED"
 lacks "start-model hook's refusal names no model id" "$out" "claude-"
 out=$(start_bash "cmux send --workspace w 'claude'")
 contains "start-model hook refuses a bare claude" "$out" '"permissionDecision": "deny"'
@@ -4775,6 +4784,7 @@ contains "findings-folder hook reads a default that holds braces of its own" "$o
 ffresh
 out=$(folder_run Bash "printf x &> $LATER" "$SET" "$XDG")
 contains "findings-folder hook stops a write through &>" "$out" "$DENY"
+stop_line "findings-folder hook" "$out" "$NEEDED"
 ffresh
 out=$(folder_run Bash "printf x 2>&1 > $LATER" "$SET" "$XDG")
 contains "findings-folder hook reads the file past a duplicated descriptor" "$out" "$DENY"
@@ -4989,6 +4999,7 @@ contains "skill gate stops a commit with no load in the transcript" "$out" "$DEN
 contains "skill gate names the commit's skill" "$out" "delivery-skills:writing-commit-messages"
 contains "skill gate's reason opens by saying it is no error" "$out" "Not an error"
 contains "skill gate tells the person watching that its stop is a pause" "$out" "\"systemMessage\": \"delivery-skills paused this commit so the session can load \`writing-commit-messages\` first"
+stop_line "skill gate" "$out" "$NEEDED"
 out=$(gate Bash g1 '' "$WORK/t-none.jsonl" 'git commit -m x')
 empty "skill gate stands aside on the retry of a stopped act" "$out"
 
@@ -5356,7 +5367,7 @@ sys.exit(1 if dead else 0)
 EOF
 }
 mkdir -p "$WORK/dead"
-cp "$ROOT/hooks/shell_text.py" "$ROOT/hooks/transcript.py" "$WORK/dead/"
+cp "$ROOT/hooks/shell_text.py" "$ROOT/hooks/transcript.py" "$ROOT/hooks/stop_notice.py" "$WORK/dead/"
 sed 's/"writing-commit-messages"/"renamed-away"/' "$GATE_HOOK" > "$WORK/dead/gate.py"
 out=$(gate_skills "$WORK/dead/gate.py")
 check "a dead skill name in a copy of the gate's table fails the check" 1 $?
@@ -6819,6 +6830,7 @@ contains "report hook says the write will not happen" "$out" "so that write will
 contains "report hook offers another role where the tools are the reason" "$out" "a role that holds a write tool"
 contains "report hook warns off the shell" "$out" "through the shell"
 contains "report hook tells the person nothing failed" "$out" '"systemMessage"'
+stop_line "report hook" "$out" "$NEEDED"
 out=$(brief b1 Explore "$TO_FILE" '' Agent '' toolu_b1x)
 contains "report hook stops a dispatch sent in the stopped one's message" "$out" "stops this dispatch too, sent in the same message as a dispatch stopped for that file and so written before its reason was read"
 out=$(brief_payload b53 Explore "Write your full notes to /tmp/s/b53.md." | "$PY" -c 'import json, sys
@@ -6945,7 +6957,7 @@ LONG=$("$PY" -c 'print("s" * 200)')
 out=$(brief "$LONG" Explore "$TO_FILE"); out2=$(brief "$LONG" Explore 'Write the full notes to /tmp/s/other.md.')
 contains "report hook stops for a second file in a session whose id is long" "$out$out2" "other.md"
 mkdir -p "$WORK/brief-alone"
-cp "$REPORT_HOOK" "$WORK/brief-alone/"
+cp "$REPORT_HOOK" "$ROOT/hooks/stop_notice.py" "$WORK/brief-alone/"
 out=$(brief_payload b4a general-purpose 'Write your full report to /tmp/s/report-x.md.' | env HOME="$BHOME" TMPDIR="$BSTATE" "$PY" "$WORK/brief-alone/unwritable-report.py" 2>&1)
 check "report hook exits 0 where the modules it reads through are missing" 0 $?
 empty "report hook prints nothing where the modules it reads through are missing" "$out"
@@ -7153,7 +7165,7 @@ gate_flag b41 'done'
 out=$(brief b41 Explore "$TO_FILE" "$WORK/t-unread.jsonl")
 contains "report hook stops where the gate has already stood aside" "$out" "$DENY"
 mkdir -p "$WORK/brief-nogate"
-cp "$REPORT_HOOK" "$ROOT/hooks/transcript.py" "$WORK/brief-nogate/"
+cp "$REPORT_HOOK" "$ROOT/hooks/transcript.py" "$ROOT/hooks/stop_notice.py" "$WORK/brief-nogate/"
 out=$(brief_payload b42 Explore "$TO_FILE" "$WORK/t-unread.jsonl" | env HOME="$BHOME" TMPDIR="$BSTATE" "$PY" "$WORK/brief-nogate/unwritable-report.py")
 contains "report hook stops where there is no gate to ask" "$out" "$DENY"
 
@@ -8620,6 +8632,7 @@ first=$(tree r1 "$R" "$REVIEWER" "Axis: correctness. Read worktree: $READ, pinne
 contains "read-tree hook stops a reader sent into a worktree the session stands outside of" "$first" "$DENY"
 contains "read-tree hook names the tree to enter" "$first" "the read worktree \`$READ_LISTED\`"
 contains "read-tree hook names the call that enters it" "$first" "EnterWorktree"
+stop_line "read-tree hook" "$first" ". Claude Code may ask you to allow the move."
 out=$(tree r1x "$R" "$REVIEWER" "Read worktree: $READ. The mutation agent owns $MUT; leave it alone." toolu_r1x "$WORK/t-review.jsonl" '')
 contains "read-tree hook takes the first tree a brief names as the one its agent is sent into" "$out" "sends an agent into \`$READ_LISTED\`"
 out=$(tree r1 "$R" delivery-skills:refute-verifier "Refute the drafts. Tree: $READ." toolu_r1b "$WORK/t-review.jsonl" '')

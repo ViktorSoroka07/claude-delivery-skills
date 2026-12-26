@@ -143,8 +143,8 @@ skill it backs and the switch that turns it off where one exists.
     being stopped again. Where another hook stops
     the same call the session is shown one reason only, so a stop counts once the
     stopped call's result carries the gate's words, and until it does the next act
-    of its kind is stopped again, up to three stops in all. Claude Code shows every
-    hook stop as a red "hook error", so the stop also prints a line telling the
+    of its kind is stopped again, up to three stops in all. In the terminal Claude
+    Code shows every hook stop as a red "hook error", so the stop also prints a line telling the
     person watching that nothing failed. It finds the memory directory
     where Claude Code keeps it - under the `projects/` of the config directory,
     `~/.claude` or the one `CLAUDE_CONFIG_DIR` names, or of the directory

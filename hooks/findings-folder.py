@@ -41,6 +41,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review_findings import is_findings, passed_over, real, shell_writes, within  # noqa: E402
+from stop_notice import NOTHING_NEEDED  # noqa: E402
 
 LABEL = {
     "DELIVERY_SKILLS_REVIEW_DIR": "`DELIVERY_SKILLS_REVIEW_DIR`",
@@ -119,8 +120,7 @@ def main():
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused a review's findings file headed for a folder the review folder's "
-            "variable moved away from. Claude Code labels every hook stop a \"hook error\"; nothing "
-            "failed, and the same write sent again is not paused."
+            "variable moved away from. %s The same write sent again is not paused." % NOTHING_NEEDED
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

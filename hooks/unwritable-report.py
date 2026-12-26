@@ -430,6 +430,7 @@ def main():
     if not isinstance(payload, dict) or not payload.get("session_id"):
         return 0
     sys.path.insert(0, HERE)
+    from stop_notice import NOTHING_NEEDED
     found = reason(payload)
     if not found or gate_stops(payload):
         return 0
@@ -447,9 +448,8 @@ def main():
     sys.stdout.write(json.dumps({
         "systemMessage": (
             "delivery-skills paused a subagent dispatch whose brief asks for a file the agent cannot "
-            "write, so the session can ask for the report another way. Claude Code labels every hook "
-            "stop a \"hook error\"; nothing failed, and once the session has been shown why, the same "
-            "dispatch sent again is not paused."
+            "write, so the session can ask for the report another way. %s Once the session has been "
+            "shown why, the same dispatch sent again is not paused." % NOTHING_NEEDED
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

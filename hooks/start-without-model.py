@@ -34,6 +34,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import script_text  # noqa: E402
 import session_starts  # noqa: E402
+from stop_notice import NOTHING_NEEDED  # noqa: E402
 
 START_TOOL = "mcp__ccd_session__start_session"
 FIELD, FLAG = "the call's `model` field", "`--model <id>` on the command line"
@@ -94,7 +95,7 @@ def main():
         "systemMessage": (
             "delivery-skills refused a session start that named no model, which would have run "
             "the new session on this session's model; the session names one and starts it again. "
-            "Claude Code labels every hook stop a \"hook error\"; nothing failed."
+            "%s" % NOTHING_NEEDED
         ),
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
