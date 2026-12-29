@@ -81,18 +81,25 @@ SETTINGS = json.dumps({"outputStyle": "default", "permissions": {
     "deny": ["Bash(rm -rf:*)", "Bash(sudo:*)", "Bash(git push:*)"]}})
 
 
+def git(repo, *args):
+    """A git call of the harness's own, deaf to the caller's config: a global
+    hook or signing setting must not stop a repository being built."""
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run(["git", *args], cwd=repo, env=env, check=True)
+
+
 def stage(repo, variant):
     subprocess.run(["sh", FIXTURE, repo, variant.split("-")[0]], check=True, stdout=subprocess.DEVNULL)
     if "-main" in variant:
-        subprocess.run("git checkout -q main", shell=True, cwd=repo, check=True)
+        git(repo, "checkout", "-q", "main")
         if "-both" not in variant:
-            subprocess.run("git branch -q -D feat/parcel-fees", shell=True, cwd=repo, check=True)
+            git(repo, "branch", "-q", "-D", "feat/parcel-fees")
     if "-merged" in variant:
-        subprocess.run(["git", "merge", "-q", "--no-ff", "--no-edit", "feat/parcel-fees"], cwd=repo, check=True)
+        git(repo, "merge", "-q", "--no-ff", "--no-edit", "feat/parcel-fees")
     if "-lands" in variant:
         with open(os.path.join(repo, "CLAUDE.md"), "a") as f:
             f.write(LANDS + (READ if "-read" in variant else ""))
-        subprocess.run(["git", "commit", "-qam", "Say when a branch lands"], cwd=repo, check=True)
+        git(repo, "commit", "-qam", "Say when a branch lands")
 
 
 def decided(line, owner=None):
@@ -176,7 +183,7 @@ def seeded(round_dir, arm, plugin, case, model, number, stop):
     os.makedirs(root)
     shutil.copytree(start, repo)
     if case == "silent":
-        subprocess.run(["git", "branch", "-q", "-D", "feat/parcel-fees"], cwd=repo, check=True)
+        git(repo, "branch", "-q", "-D", "feat/parcel-fees")
     shutil.copy(os.path.join(seed, "session.jsonl"), transcript(env, repo, session))
     _, code = turn(repo, env, args + ["--resume", session], CASES[case][1][0], os.path.join(root, "rep.jsonl"), stop)
     shutil.move(repo, os.path.join(root, "parcel-desk"))
