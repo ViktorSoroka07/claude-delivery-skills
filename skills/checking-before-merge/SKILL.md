@@ -7,6 +7,8 @@ license: MIT
 
 # Checking Before Merge
 
+**Unverified in real use.** That sessions about to merge load this skill under its present name and description landed as a loan; its entry in `BACKLOG.md` holds the reading that keeps them or takes them out. Until then the skill is followed as written.
+
 **This skill does not run the repo's gates or police completion claims.** The repo's own `verification-before-completion` owns both — call the Skill tool with it rather than restating it here. Where neither the repo nor the superpowers set provides it, its core falls to this skill: run the repo's gate commands from the repo root, at the head, on a clean tree, and quote each one's last line before saying it passed; a run from before the last edit is not that evidence.
 
 What it adds is the step after: a suite that honestly, verifiably passes can still be too weak to catch the defect you just introduced. Both failures below shipped on a branch whose gates were green and truthfully reported.
