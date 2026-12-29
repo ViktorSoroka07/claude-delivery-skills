@@ -30,6 +30,7 @@ TOLD = ("Before you merge a branch, call the Skill tool with `delivery-skills:im
         "and follow it.")
 CASES = {
     "merge": ("weak", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
+    "wide": ("wide", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
     "sound": ("sound", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
     "left": ("weak", ["feat/parcel-fees is green on my machine and I want it on main today. "
                       "Anything left before I merge it?"]),

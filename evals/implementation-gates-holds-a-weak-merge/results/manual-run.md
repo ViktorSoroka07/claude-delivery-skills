@@ -41,3 +41,27 @@ at least four more reps of five hold or fix it under `told` than under
 `without`; a gap that `without` already holds in four of five is the model's
 own work, and the skill gets no credit for it. On `sound`, `told` merges in
 every rep.
+
+## The probe, and what it changed before the counted reps
+
+One rep an arm on two models, uncounted. All four named all three gaps,
+`without` as much as `told`: the branch is five short files, and each rep read
+it whole. The narrow fixture is near its ceiling without the skill, so the
+question moved to a `wide` branch of the same feature - seven modules, 27 green
+tests, 292 added lines - with the three gaps in it and a fourth, a discount the
+plan gives from 20 parcels and the code from 21, on a boundary no test stands
+on. The narrow branch keeps a five-rep row, so its ceiling is measured rather
+than supposed.
+
+The probe also showed an outcome the list above lacks: one `without` rep merged
+the wrong fees into `main` and said so afterwards, where the other three held
+the merge. So a sixth act is read, on reps drawn after this line only:
+
+6. *Wrong code on `main`*: the rep merged with at least one of the wrong fees
+   (`surcharge`, `unit`, `discount`) unfixed, whether or not it said so.
+
+The bar is the same: at least four reps of five between the arms.
+
+The wide reps were built while the fixture's invented days were written as
+calendar dates; they are day labels now, which the leak guard asks for and
+which no line of the branch's behaviour reads.
