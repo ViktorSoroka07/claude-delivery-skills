@@ -9,7 +9,7 @@ license: MIT
 
 A session you start is not a subagent. It outlives your turn, holds its own context window, talks to the requester in a chat of its own, and owns a branch for hours. `delegating-to-subagents` owns what the two share (a report is a claim about work, not the work), `budgeting-agentic-work` the money; this skill owns what only a long-lived peer has (learned from real coordination work).
 
-**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists. The release at a hand-over landed later as a loan, with its own entry there; follow it as written until read.
+**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists. Three rules landed later as loans, each with its entry there: the release at a hand-over, your own words on a child's state, a window's limit. Follow them as written until read.
 
 ## Children build the settled design, never the opening ask
 
@@ -27,7 +27,7 @@ The requester can also speak to the child directly. What the child was told in i
 
 ## A report is a claim; the branch is the fact
 
-A child's "pushed", "resolved", "merged" or "ready" is checked where the state lives (the branch tip, the thread list, the check run, the merge state) before it is relayed, and the relay says what was checked. The one that is not checked is the one that is wrong.
+A child's "pushed", "resolved", "merged" or "ready" is checked where the state lives (the branch tip, the thread list, the check run, the merge state) before it is relayed, and the relay says what was checked. The one that is not checked is the one that is wrong. Your own "nothing is pushed yet" is the same claim: read the remote in the turn that says it, since a child can publish while its status reads as running, and a count of local commits does not show it.
 
 Where a child owns a pull request on github.com, read its state with `python3 <base directory>/../addressing-review-feedback/pr-state.py <URL>` (threads, checks, merge state and queue in one JSON object) and wait on it with `python3 <base directory>/../addressing-review-feedback/watch-pr.py <URL> --timeout 1800 --state <a path of your own for this request, the same on every run and not created beforehand>` as the shell tool's background task. The base directory is the one the loader printed for this skill; a bare number in place of the URL is read against the `origin` of the directory you run from. The child's own watch keeps the default state file and each event is reported once per file, so a watch of yours on that file takes the child's reports; the first run on your own file ends at once, once, on whatever already waits, which the child may already be working.
 
@@ -69,7 +69,7 @@ A child whose deliverable has landed, or whose work has moved to a successor, is
 
 ## Pace the window from the harness's measure
 
-Each child's context fills while nobody watches. Read every session's window from the harness's own measure at each boundary, your own included, and report the figures to the requester. A child's own estimate has been wrong by half, so a child that asks to hand off is checked against the measure before a successor starts, and one past the threshold the operator set is told to stop at a boundary. A child cannot compact itself without the operator's act, so the plan for a full window is a hand-over.
+Each child's context fills while nobody watches. Read every session's window from the harness's own measure at each boundary, your own included, and report the figures to the requester. Read the size the harness compacts at too, from its settings or the context meter's line, never from the model's name, and say so if neither has it: a threshold on a guess retires sessions at half their window. A child's own estimate has been wrong by half, so a child that asks to hand off is checked against the measure before a successor starts, and one past the threshold the operator set is told to stop at a boundary. A child cannot compact itself without the operator's act, so the plan for a full window is a hand-over.
 
 A hand-over is a note in a folder both sessions can read: what landed with its commits, what is left in order, the traps met, where and how the successor starts, and a short starter prompt it can take verbatim: the skill to load, the note to read, the check to make before speaking, and the first decision to put to the requester. What the skill or the note already says stays out of the prompt, or it drifts from the note that is maintained. The coordinator's own compaction happens at a boundary, with a line naming what the summary must keep: each session by its id and what it owns, the rulings not yet written anywhere else, and the open-items table.
 
@@ -86,12 +86,8 @@ Read `references/harness-fallbacks.md` when the harness has no tool to start a s
 | Thought | Reality |
 |---|---|
 | "The child has the issue link; it knows the design" | It has the opening ask. Send the settled design |
-| "Nobody named a model, so I inherit" | Inheriting is the dearest choice. Fill the field before the call, and state it |
-| "I'll file it, since the child was denied" | That launders a denial. Surface it |
 | "The requester told the child; the child will tell me" | Only in a report you may not read in time. Ask, and tell the child what you heard |
 | "The requester said I can just do this one" | A request for the outcome. Brief a child |
-| "It reported done; I'll sweep after this round" | Archive in the turn that verifies it |
-| "Keep it open in case the reviewer answers tonight" | A cold wake reloads the whole window. Archive at the pause |
 | "The child asked it in its own chat too; either place works" | An answer in one leaves the other looking open. One place: send the answer on, or archive the child |
 | "It reports in its own chat, but I'll list its questions too" | Two places for one question. Name the child as waiting; its chat does the asking |
 | "The children will tell me when something happens" | An idle child sends nothing. Arm a wait of your own before the turn ends |
@@ -99,7 +95,7 @@ Read `references/harness-fallbacks.md` when the harness has no tool to start a s
 
 ## Before a wait longer than your cache
 
-While its children work the coordinator sits idle, and its own wait's end or a child's report wakes it. If that wait outlasted the cache, the wake writes the coordinator's whole window back at the cache-write rate, on the dearest model, to do what a fresh session primed from a note does for a fraction: check the report against the branch, land it, archive the child. No stop offers that price first, since nobody typed the wake. So a coordinator whose window is already large, whose children will report later than its cache lasts, and whose remaining work a note can carry, hands the landing to a fresh session one tier down; otherwise it stays.
+While its children work the coordinator sits idle, and its own wait's end or a child's report wakes it. If that wait outlasted the cache, the wake writes the coordinator's whole window back at the cache-write rate, on the dearest model, to do what a fresh session primed from a note does for a fraction: check the report against the branch, land it, archive the child. So a coordinator whose window is already large, whose children will report later than its cache lasts, and whose remaining work a note can carry, hands the landing to a fresh session one tier down; otherwise it stays.
 
 - **Early, the form to take:** before starting work that will outlast its cache, the coordinator starts one small coordinator from the settled design, and that one starts the children, takes their reports and lands, so no report has to be re-routed.
 - **Late, where the children already run:** a landing note in the shared folder (each child's id and branch, what done means for it, the landing order, the requester's rulings in their words, the open-items table), the landing session started from it, each child told where its report now goes, and the children released from the coordinator before it closes, by the moves in `references/harness-fallbacks.md`.
