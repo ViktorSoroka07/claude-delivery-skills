@@ -22,7 +22,7 @@ import os
 import re
 import time
 
-from transcript import events_last_first, parsed
+from transcript import events_last_first, openable, parsed
 
 DEFAULT_BUDGET = 20000
 GROWTH = 1.10
@@ -89,7 +89,7 @@ def first_turn(path):
     """The records from the top of the transcript through the first call, or
     None where none has been made within the head."""
     seen, read = [], 0
-    with open(path, "rb") as fh:
+    with open(openable(path), "rb") as fh:
         for line in fh:
             read += len(line)
             if read > HEAD_BYTES:

@@ -34,7 +34,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from transcript import phase  # noqa: E402
+from transcript import isfile, phase  # noqa: E402
 
 DEFAULT_TOKENS = 150000
 HOUR = 3600
@@ -156,7 +156,7 @@ def main():
     limit = threshold()
     path = payload.get("transcript_path") or ""
     if (not limit or payload.get("agent_id") or not payload.get("session_id")
-            or not typed(payload.get("prompt")) or not os.path.isfile(path)):
+            or not typed(payload.get("prompt")) or not isfile(path)):
         return
     tokens, touch, lifetime, entry = cache_state(path)
     headless = (entry or "").startswith("sdk") or os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk")

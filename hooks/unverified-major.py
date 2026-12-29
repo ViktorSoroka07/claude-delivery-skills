@@ -42,7 +42,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review_findings import (frontmatter, is_findings, majors, pass_one_majors, real,  # noqa: E402
                              shell_writes)
-from transcript import events_last_first, with_results  # noqa: E402
+from transcript import events_last_first, isfile, with_results  # noqa: E402
 
 VERIFIER_ROLE = re.compile(r"(?:^|:)refute-verifier$")
 OTHER_ROLES = re.compile(r"(?:^|:)(?:axis-reviewer|mutation-tester)$")
@@ -282,7 +282,7 @@ def remembered(payload, path):
 def main():
     payload = json.load(sys.stdin)
     path = payload.get("transcript_path") or ""
-    if not payload.get("session_id") or not os.path.isfile(path):
+    if not payload.get("session_id") or not isfile(path):
         return
     found = owed(on_line(path, payload.get("prompt_id")), payload.get("prompt_id"))
     if not found or remembered(payload, found[0]) is not False:

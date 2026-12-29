@@ -67,7 +67,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import blank, expanded  # noqa: E402
-from transcript import events_last_first, with_results  # noqa: E402
+from transcript import events_last_first, isfile, with_results  # noqa: E402
 
 ANCHOR = re.compile(
     r"(?:^|[\n;&|(`])[ \t]*(?:(?:then|do|else|if|elif|while|until|\{|!)[ \t]+)*"
@@ -516,7 +516,7 @@ def conversation(payload):
     if path and agent:
         base = path[:-len(".jsonl")] if path.endswith(".jsonl") else path
         path = os.path.join(base, "subagents", "agent-%s.jsonl" % agent)
-    if not path or not os.path.isfile(path):
+    if not path or not isfile(path):
         return None
     events = list(events_last_first(path))
     prompt_id = payload.get("prompt_id")

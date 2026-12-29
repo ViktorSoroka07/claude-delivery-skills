@@ -53,7 +53,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from transcript import LOOK, events_last_first  # noqa: E402
+from transcript import LOOK, events_last_first, isfile  # noqa: E402
 
 MIN_CONTEXT = 100_000
 SHORT_LIFETIME = 300
@@ -161,7 +161,7 @@ def main():
         return
     path = own_transcript(payload)
     call = payload.get("tool_use_id")
-    if not path or not call or not os.path.isfile(path):
+    if not path or not call or not isfile(path):
         return
     found = reading(path, call)
     if not found:

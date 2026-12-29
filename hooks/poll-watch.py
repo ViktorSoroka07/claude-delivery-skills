@@ -37,7 +37,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import argument_at, blank  # noqa: E402
-from transcript import phase, told, with_results  # noqa: E402
+from transcript import isfile, phase, told, with_results  # noqa: E402
 
 CHECKS = 3
 FORGES = ("gh", "az", "glab")
@@ -241,7 +241,7 @@ def main():
     if not state:
         return
     path = payload.get("transcript_path") or ""
-    if not path or not os.path.isfile(path):
+    if not path or not isfile(path):
         return
     events = list(phase(path))
     prompt_id = payload.get("prompt_id")

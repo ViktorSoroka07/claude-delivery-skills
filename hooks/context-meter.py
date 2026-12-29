@@ -70,7 +70,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
-from transcript import phase, told  # noqa: E402
+from transcript import isfile, phase, told  # noqa: E402
 import startup_load  # noqa: E402
 
 AUTO_WINDOW = 400000
@@ -488,7 +488,7 @@ def main():
         before_compaction(payload)
         return
     path = payload.get("transcript_path") or ""
-    if not path or not os.path.isfile(path):
+    if not path or not isfile(path):
         return
     if event == "UserPromptSubmit":
         at_prompt(payload, path)

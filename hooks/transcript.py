@@ -24,6 +24,10 @@ def openable(path):
     return "\\\\?\\UNC" + path[1:] if path.startswith("\\\\") else "\\\\?\\" + path
 
 
+def isfile(path):
+    return os.path.isfile(openable(path))
+
+
 def events_last_first(path, whole=True):
     """The transcript's records, last first: what is wanted sits near the end,
     and a transcript runs to megabytes. The last megabyte is read first and

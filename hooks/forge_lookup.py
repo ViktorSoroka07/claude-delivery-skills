@@ -28,6 +28,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pilot_acts import HOST, Transcript, as_bot  # noqa: E402
 from shell_text import leading_cd, moves_folder  # noqa: E402
+from transcript import openable  # noqa: E402
 
 LIMIT = 3.0
 LOGINS_KEPT = 600
@@ -155,7 +156,7 @@ def read_records(path, deadline):
     """The transcript's JSON records that can matter to rules a and b, None where reading ran past the budget."""
     records = []
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        with open(openable(path), encoding="utf-8", errors="replace") as fh:
             for n, line in enumerate(fh):
                 if n % 256 == 0 and time.monotonic() > deadline:
                     return None

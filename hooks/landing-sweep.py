@@ -45,6 +45,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from transcript import isfile, openable  # noqa: E402
+
 TEXT_DOC = re.compile(r"\.(?:md|mdx|markdown|txt|rst|adoc)$", re.I)
 RULE_FILE = re.compile(
     r"(?:^|/)(?:SKILL|CLAUDE|CLAUDE\.local|AGENTS|GEMINI|CONTRIBUTING|README)\.md$"
@@ -392,7 +395,7 @@ def turn_calls(transcript, prompt_id, cwd):
     id marks, and a relative path the session's own directory's."""
     uses, calls = {}, []
     use_mark = re.compile(rb'"name"\s*:\s*"(?:Edit|Write)"')
-    with open(transcript, "rb") as fh:
+    with open(openable(transcript), "rb") as fh:
         lines = fh.readlines()
     for line in lines:
         if b'"tool_use"' in line and use_mark.search(line):
@@ -1036,7 +1039,7 @@ def stop(payload, budget):
     cwd = os.path.realpath(payload.get("cwd") or os.getcwd())
     snap = load_snapshot(sd, pk)
     transcript = payload.get("transcript_path") or ""
-    calls = turn_calls(transcript, payload.get("prompt_id"), cwd) if os.path.isfile(transcript) else []
+    calls = turn_calls(transcript, payload.get("prompt_id"), cwd) if isfile(transcript) else []
     written = turn_writes(sd, snap, calls, budget)
     if not any(is_rule(p) for p in written):
         return

@@ -59,7 +59,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from message_tables import cells, tables, unfenced  # noqa: E402
-from transcript import events_last_first, line  # noqa: E402
+from transcript import events_last_first, isfile, line  # noqa: E402
 
 PROMPTS = 12
 SHOWN = 3
@@ -237,7 +237,7 @@ def main():
     payload = json.load(sys.stdin)
     message = payload.get("last_assistant_message")
     path = payload.get("transcript_path") or ""
-    if payload.get("stop_hook_active") or not isinstance(message, str) or not os.path.isfile(path):
+    if payload.get("stop_hook_active") or not isinstance(message, str) or not isfile(path):
         return
     reused, unsaid = drift(message, events_last_first(path), payload.get("prompt_id"))
     if not reused and not unsaid:

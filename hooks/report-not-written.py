@@ -43,6 +43,9 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from transcript import openable  # noqa: E402
+
 HAND_BACK = "SubagentHandback"
 TRANSCRIPT_READ = 50 << 20
 PROSE = re.compile(r"\.(?:md|txt|rst|org|adoc)$", re.I)
@@ -66,7 +69,7 @@ def brief_and_calls(path):
     one the harness marks as its own error; None where the transcript cannot
     be read or holds no brief."""
     brief, calls, handed, erred = None, [], False, False
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with open(openable(path), encoding="utf-8", errors="replace") as fh:
         for raw in fh:
             if brief is None and '"user"' not in raw:
                 continue
@@ -182,7 +185,7 @@ def main():
     if not all(isinstance(value, str) and value.strip() for value in (path, reply, payload.get("session_id"),
                                                                       payload.get("agent_id"))):
         return 0
-    if INTERRUPTED.match(reply) or HARNESS_ERROR.match(reply) or os.path.getsize(path) > TRANSCRIPT_READ:
+    if INTERRUPTED.match(reply) or HARNESS_ERROR.match(reply) or os.path.getsize(openable(path)) > TRANSCRIPT_READ:
         return 0
     found = brief_and_calls(path)
     if not found or found[2] or found[3]:
@@ -190,7 +193,6 @@ def main():
     brief, calls, _, _ = found
     spec = importlib.util.spec_from_file_location("unwritable_report", os.path.join(HERE, "unwritable-report.py"))
     report = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, HERE)
     spec.loader.exec_module(report)
     files = [file for file in report.files_to_write(brief) if report_file(brief, file)]
     if not files:
@@ -203,7 +205,7 @@ def main():
     missing = []
     for file in files:
         where = resolved(file, cwd)
-        if not where or os.path.exists(where) or named(calls + [reply], file):
+        if not where or os.path.exists(openable(where)) or named(calls + [reply], file):
             continue
         if report.REFUSED_NAME.match(report.base_name(file)) and not older_than_refusal(payload, report):
             continue

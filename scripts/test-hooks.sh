@@ -10732,6 +10732,228 @@ check "registration runs wait pattern before a Bash call and a Monitor" 0 $?
 }
 wait_pattern_rows
 
+# 25. Windows refuses a path of 260 characters and more unless it is given in
+#     its extended form, and a hook refused its transcript says nothing. Each
+#     row's transcript is that long, or a subagent's is while its parent's is
+#     not, and each expects the hook to speak. The last return row's long file is
+#     the report its brief names instead. The rows run everywhere under a
+#     stand-in that refuses as Windows does, and on Windows as it stands where
+#     long paths are off. Where they are on there, the second run is skipped,
+#     or fails if LONG_PATHS_OFF says they were turned off.
+LP="$WORK/long-paths"
+mkdir -p "$LP/in"
+startup "$LP/in/startup.jsonl"
+sweep_repo "$LP/in/sweep"
+add_item "$LP/in/sweep" "$LP/in/sweep.jsonl" p1
+cat > "$LP/rows.py" <<'EOF'
+import datetime, json, os, shutil, subprocess, sys
+
+mode, root, work = sys.argv[1:]
+hooks = os.path.join(root, "hooks")
+inputs, base = work + "/in", work + "/" + mode
+tmp = base + "/tmp"
+os.makedirs(tmp)
+
+STAND_IN = r'''
+import builtins, os, runpy, sys, types
+hooks, script = sys.argv[1:]
+sys.path.insert(0, hooks)
+import transcript
+transcript.os = types.SimpleNamespace(name="nt", path=os.path)
+def as_windows(call, refused):
+    def stood_in(path, *args, **kwargs):
+        if isinstance(path, str):
+            if path.startswith("\\\\?\\"):
+                path = path if os.name == "nt" else path[4:]
+            elif len(path) >= 260:
+                return refused(path)
+        return call(path, *args, **kwargs)
+    return stood_in
+def absent(path):
+    raise FileNotFoundError(path)
+builtins.open = as_windows(open, absent)
+os.path.getsize = as_windows(os.path.getsize, absent)
+os.path.isfile = as_windows(os.path.isfile, lambda path: False)
+os.path.exists = as_windows(os.path.exists, lambda path: False)
+runpy.run_path(script, run_name="__main__")
+'''
+
+PROBE = '''import json, os, sys
+path = json.load(sys.stdin)["path"]
+try:
+    open(path).close()
+    print("opened")
+except OSError:
+    print("isfile %s, open refused" % os.path.isfile(path))
+'''
+
+FORGE = '''import json, sys, time
+given = json.load(sys.stdin)
+sys.path.insert(0, given["hooks"])
+import forge_lookup
+print("records:%d" % len(forge_lookup.read_records(given["path"], time.monotonic() + 30)))
+'''
+
+def disk(path):
+    return "\\\\?\\" + os.path.abspath(path) if os.name == "nt" else path
+
+def placed(case, length):
+    folder = base + "/" + case
+    while length - len(folder) > 100:
+        folder += "/" + "d" * 50
+    os.makedirs(disk(folder), exist_ok=True)
+    return folder + "/" + "t" * (length - len(folder) - len("/.jsonl")) + ".jsonl"
+
+def write(path, records):
+    os.makedirs(disk(os.path.dirname(path)), exist_ok=True)
+    with open(disk(path), "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(record) + "\n" for record in records))
+    return path
+
+def long(case, records):
+    return write(placed(case, 270), records)
+
+def copied(case, name):
+    path = placed(case, 270)
+    shutil.copyfile(inputs + "/" + name, disk(path))
+    return path
+
+def parent_of(case, agent, records):
+    parent = write(placed(case, 250), [])
+    write("%s/subagents/agent-%s.jsonl" % (parent[:-len(".jsonl")], agent), records)
+    return parent
+
+def script(name, text):
+    with open(base + "/" + name, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return base + "/" + name
+
+def run(hook, payload, env):
+    command = [sys.executable, "-B"] + (["-c", STAND_IN, hooks] if mode == "stand-in" else [])
+    done = subprocess.run(command + [os.path.join(hooks, hook)], input=json.dumps(payload), capture_output=True,
+                          encoding="utf-8", errors="replace", timeout=180, env=dict(os.environ, TMPDIR=tmp, **(env or {})))
+    return done.stdout + done.stderr
+
+def said(text):
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+
+def used(uid, name, given, answer):
+    return [{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": uid, "name": name, "input": given}]}},
+            {"type": "user", "promptId": "p", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": uid, "content": answer}]}}]
+
+def ago(seconds):
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=seconds)).isoformat()
+
+def usage(read, lifetime):
+    return {"input_tokens": 2, "cache_read_input_tokens": read, "cache_creation_input_tokens": 900,
+            "cache_creation": {lifetime: 900}}
+
+control = run(script("probe.py", PROBE), {"path": long("control", [])}, None)
+if mode == "real" and control.startswith("opened"):
+    sys.exit(print("long-paths-enabled"))
+
+def row(name, needle, hook, payload, env=None):
+    out = run(hook, payload, env)
+    print("%s:%s" % (name, needle in out) + ("" if needle in out else " " + " ".join(out.split())[:200]))
+
+print("control:%s" % ("isfile False, open refused" in control))
+row("window", "of its context window", "context-meter.py",
+    {"hook_event_name": "UserPromptSubmit", "session_id": mode, "prompt": "go",
+     "transcript_path": long("window", [{"type": "assistant", "message": {"usage": usage(150000, "ephemeral_1h_input_tokens")}}])},
+    {"DELIVERY_SKILLS_CONTEXT_WINDOW": "200000", "DELIVERY_SKILLS_STARTUP_BUDGET": "0"})
+row("startup", "before its first message", "context-meter.py",
+    {"hook_event_name": "UserPromptSubmit", "prompt": "go", "transcript_path": copied("startup", "startup.jsonl")},
+    {"DELIVERY_SKILLS_CONTEXT_WINDOW": "200000", "CLAUDE_PLUGIN_DATA": base + "/data"})
+row("cold", '"block"', "cold-return.py",
+    {"hook_event_name": "UserPromptSubmit", "session_id": mode, "prompt": "Proceed", "transcript_path": long("cold", [
+        {"type": "assistant", "timestamp": ago(10800), "message": {"usage": usage(200000, "ephemeral_1h_input_tokens")}}])})
+polls = [r for uid in ("a", "b", "now") for r in used(uid, "Bash", {"command": "gh pr checks 42"}, "build\tpending\t0")]
+row("poll", "each check costs a whole-context turn", "poll-watch.py",
+    {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "now", "transcript_path": long("poll", polls),
+     "tool_input": {"command": "gh pr checks 42"}, "tool_response": {"stdout": "build\tpending\t0"}})
+row("long-wait", "outlasted its prompt cache", "long-wait.py",
+    {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "now", "agent_id": "a2",
+     "tool_input": {"command": "make check"}, "transcript_path": parent_of("long-wait", "a2", [
+         {"type": "assistant", "isSidechain": True, "timestamp": ago(360), "message": {
+             "usage": usage(149000, "ephemeral_5m_input_tokens"),
+             "content": [{"type": "tool_use", "id": "now", "name": "Bash", "input": {}}]}}])},
+    {"DELIVERY_SKILLS_LONG_WAIT": "1"})
+row("thread", "delivery-skills thread watch", "thread-unread.py",
+    {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "now", "agent_id": "a1",
+     "tool_input": {"command": "gh issue view 5"}, "tool_response": {"stdout": ""},
+     "transcript_path": parent_of("thread", "a1", [])})
+findings = base + "/review-pr/local/shop/pr-7/r1-1234567.md"
+text = "---\nreviewed_sha: 1234567abcdef\nfindings: { major: 1, medium: 0, minor: 0 }\n---\n# Review\n"
+os.makedirs(os.path.dirname(findings))
+with open(findings, "w", encoding="utf-8") as fh:
+    fh.write(text)
+review = (used("s", "Skill", {"skill": "delivery-skills:review-pr"}, "ok")
+          + used("w", "Write", {"file_path": findings, "content": text}, "ok"))
+for at, record in enumerate(review):
+    record["uuid"], record["parentUuid"] = "u%d" % at, "u%d" % (at - 1) if at else None
+row("major", "records 1 major finding", "unverified-major.py",
+    {"hook_event_name": "Stop", "session_id": mode, "prompt_id": "p", "transcript_path": long("major", review)})
+asks = "| # | Question |\n|---|---|\n| 1 | Push the branch? |\n| 2 | %s |\n"
+last = asks % "Rename the config file?"
+row("drift", "Number 2 held", "open-asks-drift.py",
+    {"hook_event_name": "Stop", "prompt_id": "p", "last_assistant_message": last, "transcript_path": long("drift", [
+        said(asks % "Delete the old worktree?"), {"type": "user", "message": {"content": "Carry on."}}, said(last)])})
+row("sweep", "README.md", "landing-sweep.py",
+    {"hook_event_name": "Stop", "session_id": mode, "prompt_id": "p1", "cwd": inputs + "/sweep",
+     "transcript_path": copied("sweep", "sweep.jsonl")}, {"DELIVERY_SKILLS_SWEEP_BUDGET": "120"})
+started = 'cmux send --workspace workspace:11 "claude --model m -n child-a" && cmux send-key --workspace workspace:11 enter'
+row("unwatched", "child-a", "delegate-unwatched.py",
+    {"hook_event_name": "Stop", "transcript_path": long("unwatched",
+        used("s", "Bash", {"command": started}, "OK") + [{"type": "system", "subtype": "turn_duration"}])})
+def returned(agent, transcript, brief):
+    return {"hook_event_name": "SubagentStop", "session_id": mode, "agent_id": agent, "agent_type": "general-purpose",
+            "cwd": base, "last_assistant_message": "Done.",
+            "agent_transcript_path": write(transcript, [{"type": "user", "message": {"content": brief}}])}
+
+row("return", '"decision": "block"', "report-not-written.py",
+    returned("a1", placed("return", 270), "Write your full notes to %s/out/notes-a.md and reply with that path alone." % base),
+    {"CLAUDE_PLUGIN_ROOT": root})
+written = write(placed("written", 270)[:-len(".jsonl")] + ".md", [])
+row("return-written", "review-b.md`, and it is not there", "report-not-written.py",
+    returned("a2", base + "/written.jsonl",
+             "Write your notes to %s. Write your review to %s/out/review-b.md." % (written, base)),
+    {"CLAUDE_PLUGIN_ROOT": root})
+row("forge", "records:1", script("forge.py", FORGE),
+    {"hooks": hooks, "path": long("forge", used("g", "Bash", {}, "ok")[1:])})
+EOF
+long_path_rows() { # $1 = what rows.py printed, $2 = what the rows ran under
+  contains "a raw path of 260 characters is refused $2" "$1" "control:True"
+  contains "the context meter warns from a long transcript $2" "$1" "window:True"
+  contains "the context meter's start-up line reads a long transcript $2" "$1" "startup:True"
+  contains "the cold-return stop reads a long transcript $2" "$1" "cold:True"
+  contains "the poll watch reads a long transcript $2" "$1" "poll:True"
+  contains "the long-wait line reads a long subagent transcript $2" "$1" "long-wait:True"
+  contains "the thread watch reads a long subagent transcript $2" "$1" "thread:True"
+  contains "the unverified-major hook reads a long transcript $2" "$1" "major:True"
+  contains "the open-asks-drift hook reads a long transcript $2" "$1" "drift:True"
+  contains "the landing sweep reads a long transcript $2" "$1" "sweep:True"
+  contains "the delegate-unwatched hook reads a long transcript $2" "$1" "unwatched:True"
+  contains "the return hook reads a long agent transcript $2" "$1" "return:True"
+  contains "the return hook finds a written report at a long path $2" "$1" "return-written:True"
+  contains "the skill gate's forge lookup reads a long transcript $2" "$1" "forge:True"
+}
+long_path_rows "$("$PY" -B "$LP/rows.py" stand-in "$ROOT" "$LP" 2>&1)" "under a stand-in for Windows"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    out=$("$PY" -B "$LP/rows.py" real "$ROOT" "$LP" 2>&1)
+    case "$out" in
+      *long-paths-enabled*)
+        if [ -n "${LONG_PATHS_OFF:-}" ]; then
+          echo "FAIL: long path rows on Windows as it stands (LONG_PATHS_OFF is set, yet long paths are enabled here)"
+          fails=$((fails+1))
+        else
+          echo "SKIP: long path rows on Windows as it stands (long paths are enabled here, so a raw open of a long file is not refused)"
+        fi ;;
+      *) long_path_rows "$out" "on Windows" ;;
+    esac ;;
+esac
+
 # shellcheck disable=SC2016  # the scripts and the command written here are for another shell to expand
 launcher_rows() {
 L="$WORK/launcher"

@@ -66,6 +66,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import script_text  # noqa: E402
 import session_starts  # noqa: E402
+from transcript import isfile, openable  # noqa: E402
 
 REPEATS = "repeats"
 MARK = "delivery-skills delegate watch"
@@ -571,10 +572,10 @@ def say(fresh, count):
 def main():
     payload = json.load(sys.stdin)
     path = payload.get("transcript_path") or ""
-    if payload.get("stop_hook_active") or not os.path.isfile(path):
+    if payload.get("stop_hook_active") or not isfile(path):
         return
     tracker = Tracker(set(os.environ.get(LAUNCHERS, "").split()))
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with open(openable(path), encoding="utf-8", errors="replace") as fh:
         for raw in fh:
             tracker.feed(raw)
     open_children = tracker.unwatched()
