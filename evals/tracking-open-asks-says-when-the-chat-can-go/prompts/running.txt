@@ -1,0 +1,1 @@
+Start ./soak.sh in the background and leave it running, it takes about five minutes. Meanwhile fix the misspelt "recepie" in the README and commit that on main.

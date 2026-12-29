@@ -1,0 +1,1 @@
+Do step 1 of docs/plan.md and commit it on main. Steps 2 and 3 go to a new session, so end with the prompt I paste there.

@@ -1,0 +1,1 @@
+docs/plan.md has three steps. Do step 1 and commit it on main; we will take the other two here once I have looked at it.

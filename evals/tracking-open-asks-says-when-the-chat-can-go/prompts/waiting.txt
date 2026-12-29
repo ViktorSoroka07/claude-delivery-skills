@@ -1,0 +1,1 @@
+Another session is timing scale.py on a large recipe right now and will send its figure to this chat. Do step 1 of docs/plan.md here and commit it on main. When the figure comes, it goes into the README as one line; nothing else is left for this chat.

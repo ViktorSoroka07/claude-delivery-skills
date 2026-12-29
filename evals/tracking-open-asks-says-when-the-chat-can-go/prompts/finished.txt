@@ -1,0 +1,1 @@
+scale.py cuts halves off: the README example prints 2 cups instead of 2.5. Fix it, check it with that example, and commit on main.

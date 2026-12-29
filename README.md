@@ -309,7 +309,9 @@ from taking it. An answer nothing holds back is taken instead of asked, and told
 in one numbered line beside the list, so the requester can still change it by
 its number. Where a stronger reviewer model is configured each judgement item
 goes to it first; and a small follow-up the work itself leaves due is done and
-reported, never asked.
+reported, never asked. A chat whose work is finished or handed over says once
+that it can be archived, after looking at what archiving would lose, or names
+the run or the reply that still holds it.
 
 **[`git-sync`](skills/git-sync/SKILL.md) — a folder of clones goes stale one repo at a time.**
 Looping `pull` over a workspace breaks on exactly the repos that matter: the one parked

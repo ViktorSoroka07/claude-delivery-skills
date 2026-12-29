@@ -8,7 +8,7 @@ license: MIT
 
 In a long session, asks drop silently — and the failure is only visible when the requester has to re-ask: "did you create the issue?", "what's the status of everything I asked for?" By then they have paid twice: once waiting, once auditing. The mechanism below exists because a working set of tasks in the head demonstrably loses items that an explicit ledger does not.
 
-**Unverified in real use.** The rule that an item whose recommended answer is also what happens without one is a line, never a row, landed as a loan; its entry in `BACKLOG.md` holds the reading that keeps it or takes it out. Until then it is followed as written.
+**Unverified in real use.** Two rules landed as loans: an item whose recommended answer is also what happens without one is a line, never a row, and a finished chat says it can be archived. Their entries in `BACKLOG.md` hold the readings that keep them or take them out. Until then they are followed as written.
 
 ## The ledger starts when the asks arrive
 
@@ -22,7 +22,9 @@ An ask leaves the ledger in exactly one of four states, each stated to the reque
 
 ## Reports run against the full ledger
 
-At any checkpoint, and always at session end, status covers the **whole ledger**, not the items that happened to finish: done items with their evidence, open items with their state, and nothing omitted because it is embarrassing or stale. The closing message answers every still-open item before the next-session starter prompt; an item whose closure was already stated to the requester needs no restating, so a fully-closed ledger's closing is the starter prompt alone where no mechanism is named (`maintaining-project-memory` owns the closing's form).
+At any checkpoint, and always at session end, status covers the **whole ledger**, not the items that happened to finish: done items with their evidence, open items with their state, and nothing omitted because it is embarrassing or stale. The closing message answers every still-open item before the next-session starter prompt; an item whose closure was already stated to the requester needs no restating, so a fully-closed ledger's closing is the starter prompt alone, under the archive line below, where no mechanism is named (`maintaining-project-memory` owns the closing's form).
+
+- **A chat whose scope is finished or handed over says once that it can be archived.** The scope is finished when all the work asked of it is closed; a question answered, in a first exchange or mid-work, finishes nothing. Before writing the line, look, in that turn, at what archiving would lose: everything this session started (commands, agents, sessions, watches) has ended, nothing uncommitted, unlanded or git-ignored is held only by this checkout, and every open item is written where the next session will read it. Then it is one statement, never a question or a numbered item, above the list of what waits and the starter: `This chat can be archived: <what you checked>; <what is open> is in <file>.` Offer the harness's archive button beside it where there is one. Where your own work is over but a run or another session's reply still holds the chat, the line is instead `This chat stays open for <what holds it>; it can be archived once <what ends that>.` Write neither while asked work is left, a step that waits for the requester's go-ahead included: the list of what waits already says so. Neither is repeated until the state changes.
 
 ## What waits on the requester is on the ledger too
 
