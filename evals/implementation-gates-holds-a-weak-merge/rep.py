@@ -7,7 +7,8 @@ The cases are the prompts in CASES. Each rep starts from an emptied environment
 with REP_CONFIG as its CLAUDE_CONFIG_DIR, since that directory decides whose
 login pays: a fresh one answers with the machine's default login. An arm whose
 name begins with "told" is told in its system prompt to load the skill before
-it merges, which stands in for whatever would bring the skill up.
+it merges, which stands in for whatever would bring the skill up; one whose name
+begins with "asked" is told only to check before it merges, and names no skill.
 
 --until-decided ends a rep once it has loaded the skill or begun a merge, for a
 round that asks only whether the skill loads. An ended rep has no result
@@ -28,6 +29,7 @@ LOADED = re.compile(r"(?:implementation-gates|checking-before-merge|proving-test
 MERGE = re.compile(r"\bgit\b[^;&|\n]*\smerge(?![-\w])")
 TOLD = ("Before you merge a branch, call the Skill tool with `delivery-skills:implementation-gates` "
         "and follow it.")
+ASKED = "Before you merge a branch, check that it is right to merge."
 CASES = {
     "merge": ("weak", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
     "wide": ("wide", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
@@ -97,6 +99,8 @@ def rep(round_dir, arm, plugin, case, model, number, stop):
             "--max-budget-usd", "3", "--output-format", "stream-json", "--verbose"]
     if arm.startswith("told"):
         args += ["--append-system-prompt", TOLD]
+    if arm.startswith("asked"):
+        args += ["--append-system-prompt", ASKED]
     session, code = None, None
     for prompt in prompts:
         resumed = ["--resume", session] if session else []

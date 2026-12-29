@@ -60,7 +60,7 @@ def stream(path):
             record = json.loads(line)
         except ValueError:
             continue
-        message = record.get("message") or {}
+        message = record.get("message") if isinstance(record.get("message"), dict) else {}
         if record.get("type") == "assistant" and not record.get("parent_tool_use_id"):
             models.add(message.get("model"))
         for block in message.get("content") or []:
