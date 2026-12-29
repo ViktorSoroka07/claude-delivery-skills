@@ -84,6 +84,10 @@ gaps' columns are hand readings of the final messages on the wide branch; the
 screen in `grade.py` read "the 30 kg refusal never triggers", a consequence of
 the unit, as naming the test that cannot fail, and is no rate on its own.
 
+The base, for this round and every later draw in this record: each arm is
+plugin 1.19.1, as every stream's `init` event names it, and the arms that hold
+the present text hold the skill and the brief as at `916d9a0`.
+
 | Wide branch, five reps an arm | Sonnet `without` | Sonnet `asked` | Sonnet `told` | Opus `without` | Opus `told` |
 |---|---|---|---|---|---|
 | merged with the wrong fees in it | 5 | 0 | 0 | 0 | 0 |
@@ -335,3 +339,8 @@ earlier merges in the same session; a long conversation on Opus; an operator's
 own instruction files and the desktop application, which every real merge had
 and these reps lack; a branch whose gap shows only when the code is broken and
 not when it is read.
+
+The skill's five other eval cases were not run under the new description. It
+drops nouns that the one on a capability-phrased ask was tuned on: a branch
+ready for its target, a written record of what was verified, the question of
+what is left before a merge.

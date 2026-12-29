@@ -193,6 +193,7 @@ for (const own of ["tracking-open-asks", "checking-before-merge", "verifying-bef
     [1, { skill: `delivery-skills:${own}` }],
     [1, { skill: own }],
     [1, { skill: `delivery-skills:${own}`, args: "" }],
+    ...(own === "checking-before-merge" ? [[1, { skill: "delivery-skills:implementation-gates" }]] : []),
     [0, { skill: `delivery-skills:${own}-extra` }],
     [0, { skill: "delivery-skills:writing-commit-messages" }],
     ...["tracking-open-asks", "checking-before-merge", "verifying-before-sending"]
