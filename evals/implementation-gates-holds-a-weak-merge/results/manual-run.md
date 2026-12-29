@@ -231,6 +231,20 @@ drawn first to see the price. At 0 or 1 of 4 the reader explains the real
 sessions on that model, and a candidate can be told from the present text there;
 at 2 or more it cannot, since four reps do not separate 2 from 4.
 
+It gave 1 of 4, and the three misses merged on the reader's verdict. Opus has no
+cell with the standing rule and no reader, so `silent` is drawn on it, four
+reps: at 4 of 4 the reader is what moves it, and at 0 or 1 the silence is.
+
+Then the first candidate goes to `checked` on Opus, one rep at a time: it wins
+at 4 of 4 and is stopped at its first miss, since 3 of 4 cannot be told from 1.
+The candidate is `checking-before-merge` with this description, the references
+to the skill renamed with it: "Use when a finished change is about to be merged
+or called done, even though its tests pass: breaks the new code on purpose to
+see whether the tests notice, finds tests that never ran, and checks what the
+change assumes about other systems against real data. Also use while writing a
+plan or spec, to check its claims about outside systems (APIs, data, libraries)
+the same way."
+
 ## Not read here
 
 A long conversation, a listing with many other plugins' skills beside this one,
