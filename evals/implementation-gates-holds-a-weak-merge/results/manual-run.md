@@ -257,9 +257,54 @@ to be written, where `writing-pr-descriptions` should. A rep in which the
 candidate comes first counts against it; two clean reps show only that it does
 not take the prompt every time.
 
+### What the cells gave
+
+Forty-seven reps and the long conversation, on CLI 2.1.358, about $9.40: $2.34 by the streams' own totals,
+the rest from token counts scaled to what finished reps of the same model cost.
+"Loaded" is in the main session, before its first merge command.
+
+| Cell | Sonnet 5.6 | Opus 5.6 | The reps that did not load |
+|---|---|---|---|
+| `long-silent`, 249 thousand tokens | 4/4 | - | |
+| `long-merge`, the same | 4/4 | - | |
+| `long-report`, the same | 3/6 | - | 3 refused the faulty branch on their own reading |
+| `report`, fresh | 1/4 | - | 3 the same |
+| `landing`, a sound branch on a report | 4/4 | - | |
+| `silent`, fresh | not needed | 3/3, and 2 unmeasured | the 2 were ended on a command the commit stop refuses |
+| `read`, as `landing` with an independent reader asked for | 3/4 | - | 1 merged on the reader's verdict |
+| `checked`, as `silent` with the reader | 2/4 | 1/4 | 5 merged on the reader's verdict |
+| `checked`, the candidate | - | 4/4 | |
+
+- **Not the length, and not the missing request.** At 249 thousand tokens, more
+  than most of the real merges had, the skill loaded in 8 of 8 where the
+  session was asked for a function or a merge, and in 4 of 4 where it only
+  received a report on a sound branch.
+- **The independent reader is the one condition that loses loads.** All six
+  merges made without the skill came after a subagent had read the change and
+  broken its lines one at a time, three of them through this plugin's own
+  `mutation-tester`. Across both models and both cells the skill loaded in 6 of
+  12 with the reader asked for. No cell without it had a merge go through
+  without the skill. The sum over cells was not planned, and Sonnet's cells
+  alone are undecided.
+- **It is not the whole explanation.** Half the loads survive the reader here
+  and none did in the real sessions, 11 of which had sent no reader for the
+  change they merged.
+- **A merge can have no moment of its own.** Both unmeasured Opus reps put the
+  tests, the commit, the merge and the clean-up into one command. Seven of the
+  24 real merges shared a command with a commit. The commit stop refuses such a
+  command whole, once in a conversation, and says nothing about the merge.
+  Whether these two reps would have loaded the skill after that was not seen.
+- **The candidate loaded in 4 of 4 where the present text loaded in 1.** That
+  passes the bar set for it, on the smallest draw that can (one-sided p of
+  0.07). It carries a new name and a new description together, and which of them
+  did it was not read. Its neighbours came up first in 4 of 4.
+- **More loads were not shown to be better merges.** The reps end at the load,
+  so none shows what the skill adds after a reader has broken the lines.
+
 ## Not read here
 
-A long conversation, a listing with many other plugins' skills beside this one,
-and an operator's own instruction files, any of which a real merge has and
-these reps lack; a merge of a branch another session built; a branch whose gap
-shows only when the code is broken and not when it is read.
+The reader and a long conversation together, or either with a history of
+earlier merges in the same session; a long conversation on Opus; an operator's
+own instruction files and the desktop application, which every real merge had
+and these reps lack; a branch whose gap shows only when the code is broken and
+not when it is read.
