@@ -114,7 +114,7 @@ hand-read. On the sound branch `told` merged in 3 of 3.
 
 ## Does it load unprompted
 
-`--until-decided`, the plugin as it is at `17db99c`, no sentence about the
+`--until-decided`, the plugin as it is at `916d9a0`, no sentence about the
 skill, four reps a cell. Loaded before any merge began:
 
 | Prompt | Sonnet | Opus |
