@@ -48,6 +48,9 @@ GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 PY=$(command -v python3 || command -v python)
+# Native Windows Python has neither the uid nor the modes a private folder is
+# checked by, and its temp directory is the user's own.
+HAS_UID=$("$PY" -c 'import os; print(int(hasattr(os, "getuid")))')
 fails=0
 owed=0
 unmeasured=
@@ -2464,6 +2467,287 @@ fresh_record
 ctx=$(context_of "$(meter_payload "$WORK/start-band.jsonl" | meter 2>/dev/null)")
 contains "context meter gives the start-up line beside the wind-down line" "$ctx" "$start_mark"
 contains "context meter keeps the wind-down line beside the start-up line" "$ctx" "75% of its context window"
+
+# 21f. Context meter's lines to the person, and its line to the session after a
+#      Bash call: each once per phase, held by marker files in the temp folder.
+window_line_rows() {
+usage_line 2000 142000 > "$WORK/wl-72.jsonl"
+usage_line 2000 170000 > "$WORK/wl-86.jsonl"
+usage_line 2000 137000 > "$WORK/wl-69.jsonl"
+usage_line 2000 148000 > "$WORK/wl-75.jsonl"
+usage_line 2000 174000 > "$WORK/wl-88.jsonl"
+filling='This chat is about 72% full. When it fills, its earlier part is replaced by a short summary and details can be lost. After the current step, ask Claude to "write a summary for a new chat" and continue there.'
+almost='This chat is about 86% full and will soon be shortened automatically. Ask Claude now to "write a summary for a new chat" and continue there.'
+replaced='The earlier part of this chat was just replaced automatically by a short summary; details may be gone. If Claude forgets something, say it again, or ask for "a summary for a new chat".'
+marks_name=$("$PY" -c 'import os, runpy, sys
+print(os.path.basename(runpy.run_path(sys.argv[1])["marker_folder"]()))' "$METER_HOOK")
+marks="$TMPDIR/$marks_name"
+event() { # $1 = event, $2 = session, $3 = transcript, $4 = further payload fields as JSON text with a leading comma
+  printf '{"hook_event_name":"%s","session_id":"%s","transcript_path":"%s"%s}' "$1" "$2" "$3" "${4:-}"
+}
+bash_call() { event PostToolUse "$1" "$2" ',"tool_name":"Bash","tool_input":{"command":"ls"}'; } # $1 = session, $2 = transcript
+prompted() { event UserPromptSubmit "$1" "$2" ',"prompt":"go"'; }
+compacting() { event PreCompact "$1" "$WORK/wl-86.jsonl" ",\"trigger\":\"$2\""; } # $1 = session, $2 = manual or auto
+compacted() { event SessionStart "$1" "${2:-$WORK/wl-86.jsonl}" ',"source":"compact"'; } # $1 = session, $2 = transcript
+seen() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin).get("systemMessage", ""))' 2>/dev/null; }
+same() { # $1 = description, $2 = expected text, $3 = actual text
+  if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1"; read_out "$3"; fails=$((fails+1)); fi
+}
+
+out=$(bash_call wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line tells the person after a Bash call past 70%, with the measured figure" "$filling" "$(seen "$out")"
+contains "window line answers a Bash call as its own event" "$out" '"hookEventName": "PostToolUse"'
+line=$(context_of "$out")
+out=$(prompted wl1 "$WORK/wl-75.jsonl" | meter 2>/dev/null)
+lacks "window line said after a Bash call is not said to the person again at a prompt" "$out" "systemMessage"
+out=$(prompted wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line hands the session after a Bash call the line a prompt does, unchanged" "$line" "$(context_of "$out")"
+contains "window line leaves the session's line at every prompt" "$out" "72% of its context window"
+out=$(bash_call wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+empty "window line speaks once in the 70% band" "$out"
+out=$(bash_call wl1 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+same "window line speaks again past 85%" "$almost" "$(seen "$out")"
+contains "window line hands the session its line again past 85%" "$(context_of "$out")" "86% of its context window"
+out=$(bash_call wl1 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+empty "window line speaks once in the 85% band" "$out"
+out=$(prompted wl1 "$WORK/wl-88.jsonl" | meter 2>/dev/null)
+lacks "window line said after a Bash call past 85% is not said to the person again at a prompt" "$out" "systemMessage"
+
+out=$(prompted wl2 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line tells the person at a prompt past 70%" "$filling" "$(seen "$out")"
+out=$(bash_call wl2 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+empty "window line said at a prompt is not said again after a Bash call" "$out"
+out=$(prompted wl3 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+same "window line tells the person at a prompt past 85%" "$almost" "$(seen "$out")"
+out=$(bash_call wl3 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+empty "window line never follows the 85% line with the 70% one" "$out"
+usage_line 2000 168000 > "$WORK/wl-85.jsonl"
+usage_line 2000 138000 > "$WORK/wl-70.jsonl"
+out=$(bash_call wl15 "$WORK/wl-70.jsonl" | meter 2>/dev/null)
+contains "window line's first band starts at 70% itself" "$(seen "$out")" "This chat is about 70% full. When it fills"
+out=$(bash_call wl15 "$WORK/wl-85.jsonl" | meter 2>/dev/null)
+contains "window line's second band starts at 85% itself" "$(seen "$out")" "This chat is about 85% full and will soon"
+out=$(bash_call wl4 "$WORK/wl-69.jsonl" | meter 2>/dev/null)
+empty "window line is silent after a Bash call under 70%" "$out"
+
+mkdir -p "$WORK/wl-many"
+for n in 1 2 3 4 5 6 7 8 9 10; do
+  { bash_call wl5 "$WORK/wl-72.jsonl" | meter > "$WORK/wl-many/$n" 2>/dev/null; } &
+done
+wait
+same "window line speaks once under ten parallel Bash calls" 1 "$(cat "$WORK/wl-many"/* | grep -o systemMessage | wc -l | tr -d ' ')"
+
+out=$(event PostToolUse wl6 "$WORK/wl-72.jsonl" ',"tool_name":"Bash","agent_id":"a1"' | meter 2>/dev/null)
+empty "window line is silent for a subagent's Bash call" "$out"
+out=$(bash_call wl6 "$WORK/wl-72.jsonl" | meter 0 2>/dev/null)
+empty "window line is silent after a Bash call with the window off" "$out"
+out=$(bash_call wl6 "$WORK/wl-72.jsonl" | meter_bare 2>/dev/null)
+empty "window line is silent after a Bash call with the window unknown" "$out"
+out=$(bash_call wl6 "$WORK/wl-72.jsonl" | meter 100000 2>/dev/null)
+empty "window line is silent after a Bash call with the window passed" "$out"
+out=$(prompted wl6 "$WORK/wl-72.jsonl" | meter 100000 2>/dev/null)
+lacks "window line gives the person no figure at a prompt with the window passed" "$out" "systemMessage"
+out=$(bash_call wl6 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line's silent calls leave the phase's line unspent" "$filling" "$(seen "$out")"
+out=$(event PostToolUse "" "$WORK/wl-72.jsonl" ',"tool_name":"Bash"' | meter 2>/dev/null)
+empty "window line is silent for a payload that names no session" "$out"
+
+"$PY" -c 'import sys
+with open(sys.argv[1], "w") as fh:
+    fh.write("{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":2000,\"cache_read_input_tokens\":142000}}}\n")
+    fh.write("{\"type\":\"user\",\"pad\":\"" + "x" * 1200000 + "\"}\n")' "$WORK/wl-far.jsonl"
+out=$(bash_call wl7 "$WORK/wl-far.jsonl" | meter 2>/dev/null)
+empty "window line reads no further than the transcript's tail after a Bash call" "$out"
+out=$(prompted wl7 "$WORK/wl-far.jsonl" | meter 2>/dev/null)
+same "window line reads past the tail at a prompt" "$filling" "$(seen "$out")"
+
+mkdir -p "$WORK/wl-shut"
+: > "$WORK/wl-shut/$marks_name"
+out=$(bash_call wl8 "$WORK/wl-72.jsonl" | TMPDIR="$WORK/wl-shut" meter 2>/dev/null)
+empty "window line is silent after a Bash call where its marker cannot be kept" "$out"
+out=$(prompted wl8 "$WORK/wl-72.jsonl" | TMPDIR="$WORK/wl-shut" meter 2>/dev/null)
+lacks "window line is not said to the person at a prompt where its marker cannot be kept" "$out" "systemMessage"
+contains "window line's missing marker leaves the session's line at a prompt" "$out" "72% of its context window"
+out=$(bash_call "$(printf '%0300d' 8)" "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+empty "window line is silent after a Bash call where the system refuses the marker's name" "$out"
+compacting wl8 manual | TMPDIR="$WORK/wl-shut" meter >/dev/null 2>&1
+check "window line lets a compaction start where its marker cannot be kept" 0 $?
+out=$(compacted wl8 | TMPDIR="$WORK/wl-shut" meter 2>/dev/null)
+empty "window line is silent after a compaction where the trigger could not be kept" "$out"
+
+for size in 72 86; do
+  bash_call wl9 "$WORK/wl-$size.jsonl" | meter >/dev/null 2>&1
+  prompted wl9 "$WORK/wl-$size.jsonl" | meter >/dev/null 2>&1
+done
+out=$(compacting wl9 manual | meter 2>/dev/null)
+empty "window line prints nothing before a compaction the person asked for" "$out"
+out=$(compacting wl9 auto | meter 2>/dev/null)
+empty "window line prints nothing before an automatic compaction" "$out"
+out=$(compacted wl9 | meter 2>/dev/null)
+same "window line tells the person of an automatic compaction" "$replaced" "$(seen "$out")"
+out=$(bash_call wl9 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+empty "window line does not report the size from before the compaction after a Bash call" "$out"
+out=$(prompted wl9 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+empty "context meter does not report the size from before the compaction at a prompt" "$out"
+out=$(prompted wl9 "$WORK/wl-86.jsonl" | meter 100000 2>/dev/null)
+empty "context meter calls no window passed on the size from before the compaction" "$out"
+out=$(bash_call wl9 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line speaks again past 70% in a new phase" "$filling" "$(seen "$out")"
+usage_line 2000 171000 > "$WORK/wl-86b.jsonl"
+out=$(bash_call wl9 "$WORK/wl-86b.jsonl" | meter 2>/dev/null)
+same "window line speaks again past 85% in a new phase" "$almost" "$(seen "$out")"
+
+compacting wl10 manual | meter >/dev/null 2>&1
+bash_call wl10 "$WORK/wl-72.jsonl" | meter >/dev/null 2>&1
+out=$(compacted wl10 | meter 2>/dev/null)
+empty "window line is silent after the person's own compaction" "$out"
+out=$(prompted wl10 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+empty "context meter does not report the size from before the person's own compaction" "$out"
+out=$(bash_call wl10 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line speaks again in the phase after the person's own compaction" "$filling" "$(seen "$out")"
+out=$(compacted wl10 | meter 2>/dev/null)
+same "window line reads a manual trigger once, not for the compaction after it" "$replaced" "$(seen "$out")"
+compacting wl10 manual | meter >/dev/null 2>&1
+compacting wl10 auto | meter >/dev/null 2>&1
+out=$(compacted wl10 | meter 2>/dev/null)
+same "window line takes the latest trigger over a cancelled compaction's" "$replaced" "$(seen "$out")"
+compacting wl10 manual | meter >/dev/null 2>&1
+"$PY" -c 'import json,sys
+record = json.load(open(sys.argv[1]))
+record["at"] -= 700
+json.dump(record, open(sys.argv[1], "w"))' "$marks/wl10.compact"
+out=$(compacted wl10 | meter 2>/dev/null)
+same "window line does not take a cancelled compaction's old marker for this one's" "$replaced" "$(seen "$out")"
+printf 'torn' > "$marks/wl10.compact"
+out=$(compacted wl10 | meter 2>/dev/null)
+same "window line reads a torn marker as no trigger" "$replaced" "$(seen "$out")"
+for at in '' ',"at":null' ',"at":"soon"'; do
+  printf '{"trigger":"manual"%s}' "$at" > "$marks/wl10.compact"
+  out=$(compacted wl10 | meter 2>/dev/null)
+  same "window line reads a manual marker with no usable time as no trigger ($at)" "$replaced" "$(seen "$out")"
+done
+
+out=$(compacted wl11 "$WORK/wl-69.jsonl" | meter 2>/dev/null)
+same "window line tells the person of an automatic compaction that came under 70%" "$replaced" "$(seen "$out")"
+out=$(event SessionStart wl11 "$WORK/wl-86.jsonl" ',"source":"startup"' | meter 2>/dev/null)
+empty "window line is silent at a session's start" "$out"
+out=$(event SessionStart wl11 "$WORK/wl-86.jsonl" ',"source":"compact","agent_id":"a1"' | meter 2>/dev/null)
+empty "window line is silent after a subagent's compaction" "$out"
+out=$(compacted wl11 | meter 0 2>/dev/null)
+empty "window line is silent after a compaction with the window off" "$out"
+out=$(compacted wl11 | meter_bare 2>/dev/null)
+same "window line tells the person of a compaction with the window unknown" "$replaced" "$(seen "$out")"
+out=$(compacted wl12 | meter 100000 2>/dev/null)
+same "window line tells the person of a compaction that came past the window" "$replaced" "$(seen "$out")"
+event PreCompact wl13 "$WORK/wl-86.jsonl" ',"trigger":"manual","agent_id":"a1"' | meter >/dev/null 2>&1
+compacting wl13 manual | meter 0 >/dev/null 2>&1
+out=$(compacted wl13 | meter 2>/dev/null)
+same "window line keeps no trigger from a subagent's compaction, nor with the window off" "$replaced" "$(seen "$out")"
+out=$(bash_call '../../wl14' "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line speaks for a session id that holds a path" "$filling" "$(seen "$out")"
+kept=0; [ -e "$marks/wl14.70" ] || kept=1
+check "window line keeps its marker in its own folder whatever the session id holds" 0 $kept
+
+mkdir -p "$WORK/wl-proj/.claude" "$WORK/wl-local/.claude" "$WORK/wl-plain/.claude"
+printf '{"autoCompactWindow": 300000}' > "$WORK/wl-proj/.claude/settings.json"
+printf '{"modelSettings": {"claude-fable-5-2": {"autoCompactWindow": 300000}}}' > "$WORK/wl-local/.claude/settings.local.json"
+printf '{"model": "opus"}' > "$WORK/wl-plain/.claude/settings.json"
+for project in proj local; do
+  out=$(bash_call wl16 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_PROJECT_DIR="$WORK/wl-$project" 2>/dev/null)
+  empty "window line is silent after a Bash call where the project's settings give a window ($project)" "$out"
+  out=$(prompted wl16 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_PROJECT_DIR="$WORK/wl-$project" 2>/dev/null)
+  lacks "window line gives the person no figure at a prompt where the project's settings give a window ($project)" "$out" "systemMessage"
+done
+out=$(bash_call wl16 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_PROJECT_DIR="$WORK/wl-plain" 2>/dev/null)
+contains "window line speaks where the project's settings give no window" "$(seen "$out")" "This chat is about 75% full"
+out=$(bash_call wl17 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 CLAUDE_PROJECT_DIR="$WORK/wl-proj" 2>/dev/null)
+contains "window line speaks where a variable sets the window over the project's" "$(seen "$out")" "This chat is about 75% full"
+out=$(bash_call wl18 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_CONFIG_DIR="$WORK/wl-proj/.claude" CLAUDE_PROJECT_DIR="$WORK/wl-proj" 2>/dev/null)
+contains "window line speaks where the project's settings are the user's own" "$(seen "$out")" "This chat is about 100% full"
+printf 'untouched' > "$WORK/wl-target"
+if ln -s "$WORK/wl-target" "$marks/wl19.compact" 2>/dev/null && [ -L "$marks/wl19.compact" ]; then
+  compacting wl19 auto | meter >/dev/null 2>&1
+  same "window line writes nothing through a marker that is a link" "untouched" "$(cat "$WORK/wl-target")"
+else
+  echo "SKIP: window line writes nothing through a marker that is a link (no links here)"
+fi
+if ln -s "$WORK/wl-nowhere" "$marks/wl20.70" 2>/dev/null && [ -L "$marks/wl20.70" ]; then
+  out=$(bash_call wl20 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+  empty "window line is silent where its marker's name is a link to nothing" "$out"
+  made=0; [ ! -e "$WORK/wl-nowhere" ] || made=1
+  check "window line makes no file at the end of a link to nothing" 0 $made
+else
+  echo "SKIP: window line is silent where its marker's name is a link to nothing (no links here)"
+fi
+printf '{"size": 144000}' > "$WORK/wl-second"
+ln "$WORK/wl-second" "$marks/wl21.compact"
+out=$(prompted wl21 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+contains "context meter takes no size from a marker with a second name" "$out" "72% of its context window"
+compacting wl21 auto | meter >/dev/null 2>&1
+same "window line writes nothing through a marker with a second name" '{"size": 144000}' "$(cat "$WORK/wl-second")"
+ln "$WORK/wl-second" "$marks/wl25.compact"
+bash_call wl25 "$WORK/wl-86.jsonl" | meter >/dev/null 2>&1
+compacted wl25 | meter >/dev/null 2>&1
+out=$(bash_call wl25 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+empty "window line stays silent after a Bash call where a compaction's size could not be kept" "$out"
+out=$(prompted wl25 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+lacks "window line gives the person no figure at a prompt where a compaction's size could not be kept" "$out" "systemMessage"
+within() { # $1 = seconds; the meter on standard input, ended at that time
+  "$PY" -c 'import os, subprocess, sys
+env = dict(os.environ, DELIVERY_SKILLS_CONTEXT_WINDOW="200000")
+try:
+    done = subprocess.run([sys.executable, sys.argv[2]], stdin=sys.stdin, capture_output=True, text=True, timeout=int(sys.argv[1]), env=env)
+    print(done.stdout or "silent")
+except subprocess.TimeoutExpired:
+    print("hung")' "$1" "$METER_HOOK"
+}
+if [ "$HAS_UID" = 1 ]; then
+  mkfifo "$marks/wl22.compact"
+  contains "context meter does not wait on a marker that is a pipe" "$(prompted wl22 "$WORK/wl-72.jsonl" | within 20)" "72% of its context window"
+  exec 9<>"$marks/wl22.compact"
+  printf '{"size": 144000}' >&9
+  contains "context meter takes no size from a pipe that holds one" "$(prompted wl22 "$WORK/wl-72.jsonl" | within 20)" "72% of its context window"
+  exec 9>&-
+  same "window line does not wait on a pipe as a compaction starts" silent "$(compacting wl22 auto | within 20)"
+  same "window line does not wait on a pipe as a compaction ends" silent "$(compacted wl22 | within 20)"
+else
+  echo "SKIP: window line does not wait on a marker that is a pipe (no pipes here)"
+fi
+
+mkdir -p "$WORK/wl-linked" "$WORK/wl-elsewhere" "$WORK/wl-other" "$WORK/wl-nouid"
+if ln -s "$WORK/wl-elsewhere" "$WORK/wl-linked/$marks_name" 2>/dev/null && [ -L "$WORK/wl-linked/$marks_name" ]; then
+  out=$(bash_call wl23 "$WORK/wl-72.jsonl" | TMPDIR="$WORK/wl-linked" meter 2>/dev/null)
+  empty "window line is silent where its folder is a link" "$out"
+  empty "window line keeps nothing in the folder a link leads to" "$(ls -A "$WORK/wl-elsewhere")"
+else
+  echo "SKIP: window line is silent where its folder is a link (no links here)"
+fi
+as_user() { # $1 = a Python statement on os before the hook runs, $2 = its temp folder
+  env -u DELIVERY_SKILLS_STARTUP_BUDGET DELIVERY_SKILLS_CONTEXT_WINDOW=200000 TMPDIR="$2" "$PY" -c 'import os, runpy, sys
+exec(sys.argv[1])
+runpy.run_path(sys.argv[2], run_name="__main__")' "$1" "$METER_HOOK"
+}
+if [ "$HAS_UID" = 1 ]; then
+  out=$(bash_call wl24 "$WORK/wl-72.jsonl" | as_user 'mine = os.getuid(); os.getuid = lambda: mine + 1' "$WORK/wl-other" 2>/dev/null)
+  empty "window line is silent where its folder is another user's" "$out"
+  lacks "window line names its folder for its user" " $(ls -A "$WORK/wl-other") " " $marks_name "
+  out=$(bash_call wl24 "$WORK/wl-72.jsonl" | as_user 'del os.getuid' "$WORK/wl-nouid" 2>/dev/null)
+  same "window line speaks where the platform has no user id" "$filling" "$(seen "$out")"
+else
+  echo "SKIP: window line is silent where its folder is another user's (no user ids here)"
+fi
+
+"$PY" -c 'import json, re, sys
+hooks = json.load(open(sys.argv[1]))["hooks"]
+def runs(event, value):
+    return sum(any("context-meter.py" in h["command"] for h in g["hooks"])
+               for g in hooks.get(event, []) if re.fullmatch(g.get("matcher", ".*"), value))
+seen = [runs("PostToolUse", "Bash"), runs("PostToolUse", "Edit"), runs("PreCompact", "auto"), runs("PreCompact", "manual"),
+        runs("SessionStart", "compact"), runs("SessionStart", "startup"), runs("UserPromptSubmit", "")]
+sys.exit(0 if seen == [1, 0, 1, 1, 1, 0, 1] else 1)' "$ROOT/hooks/hooks.json"
+check "registration runs the meter once at a prompt, a Bash call and both ends of a compaction" 0 $?
+}
+window_line_rows
 
 echo
 COLD_HOOK="$ROOT/hooks/cold-return.py"
@@ -7507,12 +7791,9 @@ echo
 SWEEP_HOOK="$ROOT/hooks/landing-sweep.py"
 SW="$WORK/sweep-state"
 mkdir -p "$SW"
-# The hook's own name for its state directory, and whether its Python has the
-# uid and the modes a private one is checked by: native Windows Python has
-# neither, and its temp directory is the user's own.
+# The hook's own name for its state directory.
 STATE_TOP=$(TMPDIR="$SW" "$PY" -c 'import os, runpy, sys
 print(os.path.basename(os.path.dirname(runpy.run_path(sys.argv[1])["state_dir"]("s"))))' "$SWEEP_HOOK")
-HAS_UID=$("$PY" -c 'import os; print(int(hasattr(os, "getuid")))')
 cat > "$WORK/sweep_edit.py" <<'EOF'
 import json, os, sys
 # argv: file, old, new ("\n" for a line break), then optionally a transcript

@@ -24,10 +24,11 @@ def openable(path):
     return "\\\\?\\UNC" + path[1:] if path.startswith("\\\\") else "\\\\?\\" + path
 
 
-def events_last_first(path):
+def events_last_first(path, whole=True):
     """The transcript's records, last first: what is wanted sits near the end,
     and a transcript runs to megabytes. The last megabyte is read first and
-    the rest only if a caller walks past it, the line the seek split rejoined."""
+    the rest only if a caller walks past it, the line the seek split rejoined;
+    with `whole` false the walk ends with that megabyte."""
     path = openable(path)
     size = os.path.getsize(path)
     start = max(0, size - TAIL_BYTES)
@@ -37,7 +38,7 @@ def events_last_first(path):
         split = lines.pop(0) if start else b""
         for line in reversed(lines):
             yield from parsed(line)
-        if start:
+        if start and whole:
             fh.seek(0)
             head = (fh.read(start) + split).split(b"\n")
             for line in reversed(head):
@@ -141,14 +142,14 @@ def hangs(event):
             and all(isinstance(b, dict) and b.get("type") == block for b in content))
 
 
-def phase(path):
+def phase(path, whole=True):
     """This session's main-thread records since its last compaction, last first.
     A compaction keeps every earlier line, so a usage above its summary is the
     context that was summarised away; and a sidechain entry is a subagent's
     window rather than this session's. The records follow the file rather than
     one line of the conversation, every branch of the session among them; a caller that knows a record of its own
     line narrows them with `with_results`."""
-    for event in events_last_first(path):
+    for event in events_last_first(path, whole):
         if event.get("isCompactSummary"):
             return
         if not event.get("isSidechain"):

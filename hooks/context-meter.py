@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook: inject how far this session is into its context window.
+"""UserPromptSubmit hook (PostToolUse, PreCompact and SessionStart too):
+inject how far this session is into its context window, and tell the person
+when it is filling or was just compacted.
 
 A session cannot see its own meter, so a rule asking it to name a seam before
 the window fills has nothing to act on - two wordings of that rule failed for
@@ -34,6 +36,19 @@ turn is the point where the work is durable enough to write a brief and compact.
 for sessions no person reads a hand-over from; the start-up line has its own
 switch.
 
+The person gets a line of their own, a `systemMessage` no model reads: once per
+phase past 70% of the window and once past 85%, at a prompt or after a Bash
+call, and after every automatic compaction. A long turn passes from 70% to the
+compaction with no prompt, so the Bash call whose line goes out also hands the
+session the same measurement.
+
+What was said is kept as files in a folder of this user's own in the temp
+folder, created exclusively, because parallel calls return together before any
+line is in the transcript; where they cannot be kept, none of this goes out.
+Until the compaction's boundary is on disk the transcript still gives the size
+before it, so the size read as the compaction ends is kept too and never
+reported again.
+
 At the prompt after the first turn that made a call, the hook also says how
 much the setup loaded before that turn, when it is over a budget
 (`startup_load` has the measure and the rule for when it comes back).
@@ -41,7 +56,10 @@ much the setup loaded before that turn, when it is over a budget
 import json
 import os
 import re
+import stat
 import sys
+import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shell_text import PR_CREATE, blank, git_verb  # noqa: E402
@@ -52,6 +70,8 @@ AUTO_WINDOW = 400000
 NARROW_WINDOW = 200000
 COMPACT_FLOOR = 100000
 THRESHOLD = 0.70
+NEARLY_FULL = 0.85
+MANUAL_SECONDS = 600
 COST_TOKENS = 300000
 
 HANDED = re.compile(r"!\s*git push\b")
@@ -78,6 +98,23 @@ LINE = (
     "unwritten when the window fills is what no later session can recover."
 )
 
+FILLING = (
+    "This chat is about %d%% full. When it fills, its earlier part is replaced by a short "
+    "summary and details can be lost. After the current step, ask Claude to \"write a summary "
+    "for a new chat\" and continue there."
+)
+
+ALMOST = (
+    "This chat is about %d%% full and will soon be shortened automatically. Ask Claude now to "
+    "\"write a summary for a new chat\" and continue there."
+)
+
+REPLACED = (
+    "The earlier part of this chat was just replaced automatically by a short summary; details "
+    "may be gone. If Claude forgets something, say it again, or ask for \"a summary for a new "
+    "chat\"."
+)
+
 COST_MARK = "each turn from here costs the whole transcript"
 
 COST = (
@@ -96,10 +133,30 @@ def compact_window():
     return max(size, COMPACT_FLOOR) if size > 0 else None
 
 
-def settings_window(model):
+def user_settings():
     folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(folder, "settings.json")
+
+
+def project_names_window():
+    """Whether the project's own settings give a compaction size, which `window` does not read."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    if not project or own_window() is not None or compact_window():
+        return False
+    for name in ("settings.json", "settings.local.json"):
+        path = os.path.join(project, ".claude", name)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                if "autoCompactWindow" in fh.read() and os.path.realpath(path) != os.path.realpath(user_settings()):
+                    return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+def settings_window(model):
     try:
-        with open(os.path.join(folder, "settings.json"), encoding="utf-8") as fh:
+        with open(user_settings(), encoding="utf-8") as fh:
             settings = json.load(fh)
     except Exception:
         return None
@@ -129,10 +186,15 @@ def family_window(model):
     return None
 
 
-def window(model):
+def own_window():
     match = SIZE.fullmatch(os.environ.get("DELIVERY_SKILLS_CONTEXT_WINDOW", "").strip())
-    if match:
-        return int(match.group(1)) * SIZE_UNIT[match.group(2)]
+    return int(match.group(1)) * SIZE_UNIT[match.group(2)] if match else None
+
+
+def window(model):
+    own = own_window()
+    if own is not None:
+        return own
     size = compact_window() or settings_window(model) or family_window(model)
     if size and os.environ.get("CLAUDE_CODE_DISABLE_1M_CONTEXT", "").strip().lower() in TRUTHY:
         return min(size, NARROW_WINDOW)
@@ -157,8 +219,8 @@ def window_tokens(usage):
     return sum(usage.get(k) or 0 for k in INPUT_COUNTERS) if tokens is None else tokens
 
 
-def last_call(path):
-    for event in phase(path):
+def last_call(path, whole=True):
+    for event in phase(path, whole):
         message = event.get("message") or {}
         usage = message.get("usage")
         # The placeholder an API error leaves reads zero: reporting it silences the meter at the prompt after the error.
@@ -212,37 +274,175 @@ def thousands(n):
     return "%dk" % round(n / 1000.0)
 
 
-def main():
-    payload = json.load(sys.stdin)
-    path = payload.get("transcript_path") or ""
-    if not path or not os.path.isfile(path):
+def marker_folder():
+    """This user's own folder for the markers, made where missing; None where the name is taken by a link or another
+    user's folder. A platform with no user id gives each user a temp folder of their own."""
+    uid = getattr(os, "getuid", lambda: None)()
+    path = os.path.join(tempfile.gettempdir(), "delivery-skills-window-%s" % ("u" if uid is None else uid))
+    try:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return path if stat.S_ISDIR(found.st_mode) and uid in (None, found.st_uid) else None
+
+
+def marker(payload, kind):
+    """The session's marker file of one kind, or None where no session is named or no marker can be kept."""
+    session = "".join(c for c in str(payload.get("session_id") or "") if c.isalnum() or c in "-_")
+    folder = marker_folder() if session else None
+    return os.path.join(folder, "%s.%s" % (session, kind)) if folder else None
+
+
+def claim(path):
+    """True for the one caller that creates the marker, and for none where it cannot be kept."""
+    if not path:
+        return False
+    try:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        return True
+    except OSError:
+        return False
+
+
+def open_marker(path, flags):
+    """A descriptor for a regular file under one name; OSError for a link, a pipe or a file with a second name."""
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
+    found = os.fstat(fd)
+    if stat.S_ISREG(found.st_mode) and found.st_nlink == 1:
+        return fd
+    os.close(fd)
+    raise OSError("not a marker: %s" % path)
+
+
+def keep(path, record):
+    try:
+        with open(open_marker(path, os.O_CREAT | os.O_WRONLY), "w", encoding="utf-8") as fh:
+            fh.truncate(0)
+            json.dump(record, fh)
+        return True
+    except OSError:
+        return False
+
+
+def kept(path):
+    if not path:
+        return {}
+    try:
+        with open(open_marker(path, os.O_RDONLY), encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def is_stale(payload, tokens):
+    return tokens == kept(marker(payload, "compact")).get("size")
+
+
+def asked_for(record):
+    """Whether the person asked for the compaction that ends now; a cancelled one's record is too old to say so."""
+    at = record.get("at")
+    return record.get("trigger") == "manual" and isinstance(at, (int, float)) and time.time() - at < MANUAL_SECONDS
+
+
+def window_line(tokens, limit):
+    return LINE % (round(100.0 * tokens / limit), thousands(tokens), thousands(limit))
+
+
+def band_line(payload, tokens, limit):
+    """The person's line for the band the session is in, for the one call a phase that wins that band's marker;
+    None where the project gives a size of its own, since the figure would be against another."""
+    if project_names_window():
+        return None
+    nearly = tokens >= limit * NEARLY_FULL
+    if not claim(marker(payload, "85" if nearly else "70")):
+        return None
+    if nearly:
+        claim(marker(payload, "70"))
+    return (ALMOST if nearly else FILLING) % round(100.0 * tokens / limit)
+
+
+def before_compaction(payload):
+    path = marker(payload, "compact")
+    if path:
+        keep(path, {"trigger": payload.get("trigger"), "at": time.time()})
+
+
+def after_compaction(payload, path):
+    compact = marker(payload, "compact")
+    if not compact:
         return
+    before = kept(compact)
+    remembered = keep(compact, {"size": last_call(path)[0]})
+    if not remembered:
+        return
+    for band in ("70", "85"):
+        try:
+            os.remove(marker(payload, band))
+        except OSError:
+            pass
+    if not asked_for(before):
+        emit("SessionStart", [], REPLACED)
+
+
+def after_bash(payload, path):
+    tokens, model = last_call(path, whole=False)
+    limit = window(model)
+    if limit is None or not limit * THRESHOLD <= tokens <= limit or is_stale(payload, tokens):
+        return
+    person = band_line(payload, tokens, limit)
+    if person:
+        emit("PostToolUse", [window_line(tokens, limit)], person)
+
+
+def at_prompt(payload, path):
     tokens, model = last_call(path)
     limit = window(model)
-    if limit == 0:
-        context = None
+    context = person = None
+    if limit == 0 or is_stale(payload, tokens):
+        pass
     elif limit is not None and tokens > limit:
         context = MISCALIBRATED % (thousands(tokens), thousands(limit))
     elif limit is not None and tokens >= limit * THRESHOLD:
-        context = LINE % (
-            round(100.0 * tokens / limit), thousands(tokens), thousands(limit))
+        context = window_line(tokens, limit)
+        person = band_line(payload, tokens, limit)
     elif tokens >= COST_TOKENS and last_turn_is_a_seam(path) and not told(path, COST_MARK):
         context = COST % thousands(tokens)
-    else:
-        context = None
     try:
         start = startup_load.report(path)
     except Exception:
         start = None
-    said = [text for text in (start, context) if text]
-    if not said:
+    emit("UserPromptSubmit", [text for text in (start, context) if text], person)
+
+
+def emit(event, model, person):
+    out = {}
+    if person:
+        out["systemMessage"] = person
+    if model:
+        out["hookSpecificOutput"] = {"hookEventName": event, "additionalContext": "\n\n".join(model)}
+    if out:
+        sys.stdout.write(json.dumps(out))
+
+
+def main():
+    payload = json.load(sys.stdin)
+    event = payload.get("hook_event_name")
+    if payload.get("agent_id") or (event != "UserPromptSubmit" and own_window() == 0):
         return
-    sys.stdout.write(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit",
-            "additionalContext": "\n\n".join(said),
-        }
-    }))
+    if event == "PreCompact":
+        before_compaction(payload)
+        return
+    path = payload.get("transcript_path") or ""
+    if not path or not os.path.isfile(path):
+        return
+    if event == "UserPromptSubmit":
+        at_prompt(payload, path)
+    elif event == "PostToolUse":
+        after_bash(payload, path)
+    elif event == "SessionStart" and payload.get("source") == "compact":
+        after_compaction(payload, path)
 
 
 if __name__ == "__main__":

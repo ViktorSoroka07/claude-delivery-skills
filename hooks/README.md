@@ -25,7 +25,7 @@ skill it backs and the switch that turns it off where one exists.
 | [`wait-pattern.py`](#wait-pattern-wait-patternpy) | PreToolUse (`Bash\|Monitor`) | Keep a wait on a process from matching itself, and from never ending. |
 | [`session-brief.py`](#session-brief-session-briefpy) | SessionStart (`startup\|clear\|compact`) | Inject the plugin's standing rules as session context. |
 | [`cold-return.py`](#cold-return-cold-returnpy) | UserPromptSubmit | Stop the person's prompt once when it would wake a large session whose prompt cache has expired. |
-| [`context-meter.py`](#context-meter-context-meterpy) | UserPromptSubmit | Inject how far this session is into its context window. |
+| [`context-meter.py`](#context-meter-context-meterpy) | PostToolUse (`Bash`), SessionStart (`compact`), PreCompact, UserPromptSubmit | Inject how far this session is into its context window, and tell the person when it is filling or was just compacted. |
 | [`poll-watch.py`](#poll-watch-poll-watchpy) | PostToolUse (`Bash`) | Say once per phase that polling a run costs a turn per check. |
 | [`thread-unread.py`](#thread-unread-thread-unreadpy) | PostToolUse (`Bash`) | Say once per item that a tracker read left its comments unread. |
 | [`long-wait.py`](#long-wait-long-waitpy) | PostToolUse (`Bash`), PostToolUseFailure (`Bash`) | Tell a subagent once that a wait outlasted its prompt cache. |
@@ -423,6 +423,30 @@ skill it backs and the switch that turns it off where one exists.
     `~/.local/state/delivery-skills/`). It says nothing where the first call's
     usage or request shape was not kept. `DELIVERY_SKILLS_STARTUP_BUDGET` sets the
     budget in tokens, and `0` turns the line off.
+    The person gets a line of their own, a `systemMessage` that no model reads and
+    the terminal draws where its view shows hook output: at a prompt or after a Bash
+    call, once past 70% of the window ("This chat is about 72% full...") and once
+    past 85%, and after every automatic compaction, that the earlier part of the
+    chat was replaced by a summary. The Bash call that brings the person's line also
+    hands the session its own line, so a long turn, which can pass from 70% to the
+    compaction with no prompt, meets the measurement before the window fills. That
+    line after a Bash call is unverified: it landed as a loan, and its `BACKLOG.md`
+    entry holds the reading that keeps it or takes it out. A phase, the stretch
+    between two compactions, is told once per band by marker files in a
+    `delivery-skills-window-<user id>` folder in the temp folder, created
+    exclusively, so parallel calls that return together give one line. Where that
+    folder cannot be written, or is a link or another user's, only the session's
+    line at a prompt goes out. The lines at 70% and 85% need a window that is known
+    and not yet passed, and are not said where the project's own settings give an
+    `autoCompactWindow` and no variable sets the size, since the meter does not read
+    it and the figure would be wrong. The line after a compaction gives no figure
+    and needs no window. It names no cause either: an automatic compaction does not
+    mean the window filled, since Claude Code also compacts a large session that
+    comes back after about an hour idle. A compaction the person asked for brings no
+    line. All are silent in a subagent and turned off with the window lines. After a
+    Bash call only the transcript's last megabyte is read. The size read as a
+    compaction ends is the size before it, and is kept so that the next reading does
+    not report it. A Bash call that fails fires no event the meter listens to.
 
 ### Poll watch: `poll-watch.py`
 
