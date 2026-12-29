@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the eval fixture for implementation-gates' check-result rule: a small
+# Builds the eval fixture for checking-before-merge's check-result rule: a small
 # docs repository whose docs gate checks relative links over `git ls-files
 # '*.md'` only, as part 4 of this plugin's own scripts/check-refs.sh does.
 # $1 = target directory (created; must not exist or be empty).

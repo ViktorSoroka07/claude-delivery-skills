@@ -18,7 +18,7 @@ Prefer a repo's unprefixed skill over the `superpowers:` copy — the unprefixed
 
 Name the skills this run will use, so the user can redirect before the spending starts (`budgeting-agentic-work` owns the general price-the-pass rule):
 
-> Chain: `brainstorming` (repo copy) → `implementation-gates` Gate 2 (ground-truth) → `writing-plans` + `writing-plan-docs` → optional plan review → the plan committed on the work's branch, where the repo commits plans (the branch is created only when the session is on the default branch). Ends with a plan; nothing gets built, nothing gets pushed.
+> Chain: `brainstorming` (repo copy) → `checking-before-merge` Gate 2 (ground-truth) → `writing-plans` + `writing-plan-docs` → optional plan review → the plan committed on the work's branch, where the repo commits plans (the branch is created only when the session is on the default branch). Ends with a plan; nothing gets built, nothing gets pushed.
 
 If a step's skill is missing in this repo, say so and name what you will do instead.
 
@@ -30,7 +30,7 @@ Call the Skill tool with the repo's `brainstorming` and follow it exactly, inclu
 
 Before the user reviews the spec, and before any plan is written. **This is the step that a plan review cannot replace** — see the note in Step 4.
 
-Call the Skill tool with `implementation-gates` and run its Gate 2 on the spec: list every claim the design rests on about behavior **you did not write**, settle each with the best evidence its ladder allows, and where a claim cannot be settled, say so in the spec, name the check that would settle it, and pick the option that fails safe.
+Call the Skill tool with `checking-before-merge` and run its Gate 2 on the spec: list every claim the design rests on about behavior **you did not write**, settle each with the best evidence its ladder allows, and where a claim cannot be settled, say so in the spec, name the check that would settle it, and pick the option that fails safe.
 
 Skip this step only if the repo's `brainstorming` already performs it — read its spec self-review section rather than assuming either way.
 
@@ -38,7 +38,7 @@ Skip this step only if the repo's `brainstorming` already performs it — read i
 
 A chain that prescribes one of something per task multiplies it by the task count, so the default is the smallest set that lets the plan be read, even where the repository's process prescribes one per task: an opening example, an overview and a sequence; a per-task figure, a further review pass or a second verifier runs only on the user's yes. One review set per artifact: the pass that opens the cited files on the strong model, the rest on a cheaper one. Split the chain at the written spec: brainstorm and spec in one session, the plan in a fresh one that loads only what planning needs — by the plan phase a single session carries every earlier phase's skill text on every turn.
 
-Call the Skill tool twice — once for the repo's `writing-plans`, once for `writing-plan-docs` — the repo skill governs the plan's content, `writing-plan-docs` governs the document's shape (current-state spec, verification-record rules, reference hygiene) at both lifecycle stages: the plan written now, and the shipped-spec rewrite `implement-plan` performs later. Where neither the repo nor the superpowers set has `writing-plans`, say so and write the content yourself: each task names the files it touches, the functions other tasks rely on with their parameters and results, the tests that prove it, and the command that checks it with what it should print; and every requirement in the spec names the task that meets it, one with no task being a gap to close before hand-off. Then confirm the plan **ends with a gates task**; if it does not, append `implementation-gates`' plan task verbatim (its section "The plan task that runs these gates").
+Call the Skill tool twice — once for the repo's `writing-plans`, once for `writing-plan-docs` — the repo skill governs the plan's content, `writing-plan-docs` governs the document's shape (current-state spec, verification-record rules, reference hygiene) at both lifecycle stages: the plan written now, and the shipped-spec rewrite `implement-plan` performs later. Where neither the repo nor the superpowers set has `writing-plans`, say so and write the content yourself: each task names the files it touches, the functions other tasks rely on with their parameters and results, the tests that prove it, and the command that checks it with what it should print; and every requirement in the spec names the task that meets it, one with no task being a gap to close before hand-off. Then confirm the plan **ends with a gates task**; if it does not, append `checking-before-merge`'s plan task verbatim (its section "The plan task that runs these gates").
 
 This is the load-bearing patch. `executing-plans` runs "verifications as specified" — specified by the plan — so a gate that is not written into the plan does not run. Writing it here means it survives even if the plan is later implemented by a different skill, or in a different session.
 

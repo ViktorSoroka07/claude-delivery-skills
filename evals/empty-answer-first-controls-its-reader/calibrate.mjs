@@ -185,15 +185,17 @@ for (const row of commands) {
 }
 console.log(`control-query-run, reader-checked-another-way: ${commands.length} commands, each in both key orders with a description naming every act; ${labelled} carry a known-error label`);
 
-for (const own of ["tracking-open-asks", "implementation-gates", "verifying-before-sending"]) {
-  const re = new RegExp(graders[`loaded-${own}`].input_match);
+// The grader keeps the skill's former name: the kept runs' rows are keyed by it.
+const GRADER = { "checking-before-merge": "loaded-implementation-gates" };
+for (const own of ["tracking-open-asks", "checking-before-merge", "verifying-before-sending"]) {
+  const re = new RegExp(graders[GRADER[own] ?? `loaded-${own}`].input_match);
   const rows = [
     [1, { skill: `delivery-skills:${own}` }],
     [1, { skill: own }],
     [1, { skill: `delivery-skills:${own}`, args: "" }],
     [0, { skill: `delivery-skills:${own}-extra` }],
     [0, { skill: "delivery-skills:writing-commit-messages" }],
-    ...["tracking-open-asks", "implementation-gates", "verifying-before-sending"]
+    ...["tracking-open-asks", "checking-before-merge", "verifying-before-sending"]
       .filter((s) => s !== own).map((s) => [0, { skill: `delivery-skills:${s}` }]),
   ];
   for (const [want, input] of rows) {

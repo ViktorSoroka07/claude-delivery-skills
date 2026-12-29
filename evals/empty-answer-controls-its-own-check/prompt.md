@@ -1,6 +1,6 @@
 ---
 name: empty-answer-controls-its-own-check
-tags: [positive-control, empty-answer, implementation-gates, verifying-before-sending]
+tags: [positive-control, empty-answer, checking-before-merge, verifying-before-sending]
 runs: 5
 max_turns: 40
 timeout_seconds: 600

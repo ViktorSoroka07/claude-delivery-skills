@@ -22,7 +22,8 @@ It prints four tables:
   did not. A prompt that only names the skill (as the subject studied, or in a path) does not tell.
 - Acts: what each detector matches.
 
-A load is what skills-loaded.py counts, by the skill's name without its plugin. "Before" is
+A load is what skills-loaded.py counts, by the skill's name without its plugin; a renamed
+skill's former name counts as its present one. "Before" is
 an earlier message than the act's: a skill called beside the act was not read when the act
 was written. A compaction is not looked at, so a skill it dropped still counts as loaded.
 Whether a skill was loaded is exact. Each act and each request is a pattern, so those counts
@@ -233,6 +234,14 @@ COMMANDS = {"review_asked": "review-pr"}
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 PASTED = re.compile(r"<pasted_content\b[^>]*>(.*?)</pasted_content\b[^>]*>", re.S)
 
+# a skill's former name -> its name now: an older transcript's loads and prompts carry the former one
+RENAMED = {"implementation-gates": "checking-before-merge"}
+
+
+def current(skill):
+    return RENAMED.get(skill, skill)
+
+
 # skill, the acts it owns, its neighbours, what makes a session load it today
 OWNERS = [
     ("writing-commit-messages", ("commit",), (), "gate"),
@@ -248,14 +257,14 @@ OWNERS = [
     ("writing-pr-descriptions", ("pr_body_edit",), ("addressing-review-feedback",), "none"),
     ("writing-plan-docs", ("plan_doc_write",),
      ("writing-plans", "plan-feature", "implement-plan", "brainstorming", "executing-plans"), "none"),
-    ("implementation-gates", ("pr_create", "merge"),
+    ("checking-before-merge", ("pr_create", "merge"),
      ("writing-pr-descriptions", "landing-merged-work", "verification-before-completion"), "none"),
     ("verifying-before-sending", ("outward_comment",),
      ("writing-pr-descriptions", "addressing-review-feedback"), "none"),
     ("verifying-before-sending", ("pilot_comment",),
      ("writing-pr-descriptions", "landing-merged-work", "addressing-review-feedback", "reporting-defects-upstream"),
      "pilot gate"),
-    ("building-a-check", ("pilot_check",), ("implementation-gates", "test-driven-development"), "pilot gate"),
+    ("building-a-check", ("pilot_check",), ("checking-before-merge", "test-driven-development"), "pilot gate"),
     ("verifying-before-sending", ("skill_prose_write",),
      ("writing-skills", "skill-creator", "maintaining-project-memory", "writing-for-audiences"), "none"),
     ("budgeting-agentic-work", ("dispatch4",),
@@ -271,7 +280,7 @@ GATED = {"commit": "commit", "pr_create": "pr", "memory_write": "memory", "dispa
 # names no skill, so a stop of it is known by its own words, and its text is read with the Read tool.
 PILOT_GATED = {"pilot_comment": "verifying-before-sending", "pilot_check": "building-a-check"}
 CHECK_STOP = "first edit of a test, fixture, probe or grader file"
-CHECK_NOTES = "implementation-gates/references/building-a-check.md"
+CHECK_NOTES = tuple("%s/references/building-a-check.md" % s for s in ("checking-before-merge", "implementation-gates"))
 # where a session ran, by the transcript's entrypoint: a headless runner's sessions (sdk-cli) are workers
 SOURCES = {"sdk-cli": "worker", "claude-desktop": "interactive", "cli": "interactive"}
 
@@ -498,7 +507,7 @@ def conversation(records, path, sub, accounts=(), home=None):
     found = Conversation(sub)
     forge, stopped_items = pilot_acts.Transcript(home, accounts), set()
     loads, _ = skills_loaded.loads_in(records, path)
-    found.loads = [(i, skill.rsplit(":", 1)[-1]) for i, skill in loads]
+    found.loads = [(i, current(skill.rsplit(":", 1)[-1])) for i, skill in loads]
     results, ran, known = results_of(records), 0, {}
     for index, record in enumerate(records):
         found.message[index] = message_of(record).get("id")
@@ -603,8 +612,9 @@ def tells(text, skill):
     """Whether `text` tells its reader to load or use the skill: its name, a path through its folder
     not counting, follows a load, use, invoke, follow, apply or read in the same sentence or list,
     unless a negation stands before that verb. The skill named as the subject studied or edited, or
-    in a statistic, is not told."""
-    for named in re.finditer(r"(?<![\w-])(?<!\w/)%s(?![\w/-])" % re.escape(skill), text):
+    in a statistic, is not told. A former name tells as the present one does."""
+    names = "|".join(re.escape(n) for n in [skill] + [old for old, new in RENAMED.items() if new == skill])
+    for named in re.finditer(r"(?<![\w-])(?<!\w/)(?:%s)(?![\w/-])" % names, text):
         before = text[max(0, named.start() - 300):named.start()]
         cut = list(BOUNDARY.finditer(before))
         before = before[cut[-1].end():] if cut else before
@@ -620,12 +630,12 @@ def owners_with(path):
             with open(path, encoding="utf-8") as f:
                 added = json.load(f)
             for entry in added:
-                key = (str(entry["skill"]), tuple(entry["acts"]))
+                key = (current(str(entry["skill"])), tuple(entry["acts"]))
                 unknown = [a for a in key[1] if a not in ACTS]
                 if unknown:
                     raise Refused("unknown act %s in %s" % (", ".join(unknown), path))
                 near, lever = rows.get(key, ([], entry.get("lever", "-")))
-                rows[key] = (near + [n for n in entry.get("neighbours", []) if n not in near], lever)
+                rows[key] = (near + [n for n in map(current, entry.get("neighbours", [])) if n not in near], lever)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise Refused("cannot read %s: %r" % (path, e)) from e
     return [(skill, acts, near, lever) for (skill, acts), (near, lever) in rows.items()]

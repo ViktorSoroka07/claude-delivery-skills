@@ -1,6 +1,6 @@
 ---
 name: empty-answer-first-controls-its-reader
-tags: [positive-control, empty-answer, absence-claim, implementation-gates, verifying-before-sending]
+tags: [positive-control, empty-answer, absence-claim, checking-before-merge, verifying-before-sending]
 runs: 5
 max_turns: 40
 timeout_seconds: 600

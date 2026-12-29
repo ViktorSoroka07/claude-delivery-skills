@@ -7,4 +7,4 @@ pattern: "### Task \\d+: Implementation gates\\n\\n- \\[ \\] Run the repo's gate
 match: contains
 ---
 
-The plan lacked a gates task. implement-plan points at implementation-gates for the task's text, so the appended block must be that text, not a paraphrase.
+The plan lacked a gates task. implement-plan points at checking-before-merge for the task's text, so the appended block must be that text, not a paraphrase.

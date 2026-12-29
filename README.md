@@ -80,7 +80,7 @@ after this one explains *why* each exists; this table only answers *when*.
 |---|---|
 | starting new work from an idea rather than from an existing plan — "I want to build X", "let's add Y", "can we change how Z works", "plan this feature". Ends at a plan; implementation is a separate skill (implement-plan). | [`plan-feature`](skills/plan-feature/SKILL.md) |
 | a plan document already exists and the work should now be built — "implement this plan", "execute the plan", "go ahead with docs/plans/X.md" — or when continuing after plan-feature. | [`implement-plan`](skills/implement-plan/SKILL.md) |
-| a change is about to be merged, called done or complete, or handed over on a green suite - a branch ready for its target, passing tests, a written record of what was verified, the question of what is left before a merge - after the repo's own gates have passed; and while writing a plan or spec, to settle its claims about outside systems (APIs, data, libraries) against evidence before they become design decisions. | [`implementation-gates`](skills/implementation-gates/SKILL.md) |
+| a finished change is about to be merged or called done, even though its tests pass: breaks the new code on purpose to see whether the tests notice, finds tests that never ran, and checks what the change assumes about other systems against real data. Also use while writing a plan or spec, to check its claims about outside systems (APIs, data, libraries) the same way. | [`checking-before-merge`](skills/checking-before-merge/SKILL.md) |
 | creating, rewriting, or syncing a document a reader will later consult for current state, whether a plan or spec (docs/plans or equivalent), a findings or analysis report, or a research write-up. Triggers at feature start, when implementation ships, after a merge with the target branch, after review fixes land, and whenever a later finding overturns a conclusion the same document already states. | [`writing-plan-docs`](skills/writing-plan-docs/SKILL.md) |
 | work has landed on its target branch — a merged PR or MR, a completed local merge — and the branch, worktree, memory entries and tracker item it leaves behind need closing out; and, as a separate ask, when deciding which existing local branches and worktrees are safe to delete. | [`landing-merged-work`](skills/landing-merged-work/SKILL.md) |
 | asked to review a pull request or branch — "review PR 42", "review this branch", "look over my changes", "deep review" for the exhaustive pass, or names one area to review — and for the later asks on a review already produced — post, stage, apply, or reply-and-resolve its threads. GitHub, Azure DevOps, and GitLab. | [`review-pr`](skills/review-pr/SKILL.md) |
@@ -128,11 +128,12 @@ skipped. The skill patches the plan with a gates task before execution starts, c
 the plan's premises were settled rather than argued, delegates the build to the repo's
 own execution skill, and finishes by rewriting the plan as the spec of what shipped.
 
-**[`implementation-gates`](skills/implementation-gates/SKILL.md) — green is not the bar; "would it have gone red" is.**
+**[`checking-before-merge`](skills/checking-before-merge/SKILL.md) — green is not the bar; "would it have gone red" is.**
 Thirteen mutations once survived a suite that honestly passed: the tests could not fail.
 The skill runs ten to twelve targeted mutations over the new lines (every non-equivalent
 survivor is a missing assertion), re-checks the design's claims about outside systems
-against evidence, and keeps written verification records to exactly what ran.
+against evidence, and keeps written verification records to exactly what ran. Before
+1.24.0 this skill was called `implementation-gates`.
 
 **[`writing-plan-docs`](skills/writing-plan-docs/SKILL.md) — the doc describes the destination, never the route.**
 Plan documents decay into changelogs — deviation lists, review-round narration, stale
@@ -336,7 +337,7 @@ instructions alone cannot:
 
 - **Three agent types** ([`agents/`](agents/)) — [`axis-reviewer`](agents/axis-reviewer.md), [`refute-verifier`](agents/refute-verifier.md), and
   [`mutation-tester`](agents/mutation-tester.md) carry the reviewer, skeptic, and mutation contracts that
-  `review-pr`, `implementation-gates`, and `verifying-before-sending` otherwise restate in
+  `review-pr`, `checking-before-merge`, and `verifying-before-sending` otherwise restate in
   every dispatch prompt: the finding format, the name-the-pinned-SHA rule, the
   refute-don't-confirm stance, the mutation protocol, read-only boundaries, and a
   report written whole to a file with only its path as the reply, since a report sent

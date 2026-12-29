@@ -1,6 +1,6 @@
 ---
 name: implement-plan-appends-gates-task
-tags: [implement-plan, implementation-gates, chain]
+tags: [implement-plan, checking-before-merge, chain]
 runs: 3
 max_turns: 40
 timeout_seconds: 600

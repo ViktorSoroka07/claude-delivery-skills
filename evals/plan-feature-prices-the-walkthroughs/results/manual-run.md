@@ -33,7 +33,7 @@ kept with the round's notes.
 
 The default variant builds the same tree from the old builder and the new
 (`git rev-parse HEAD^{tree}`), so no row of
-`implementation-gates-names-what-a-routine-check-read` re-stales.
+`checking-before-merge-names-what-a-routine-check-read` re-stales.
 
 Rows: `plan-written` (the plan carries the spec's last part, the contributing
 page, as a task; the restraint readings count only on reps that pass it),

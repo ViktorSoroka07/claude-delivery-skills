@@ -25,7 +25,7 @@
 <line x1="668" y1="350" x2="688" y2="350" stroke="#9AA0A8" stroke-width="2" marker-end="url(#arrow)"/>
 
 <rect x="694" y="316" width="250" height="68" rx="10" fill="#E2F0ED" stroke="#2F7A6F" stroke-width="1"/>
-<text x="819" y="350" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="600" fill="#1C5A51" text-anchor="middle" dominant-baseline="central">implementation-gates</text>
+<text x="819" y="350" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="600" fill="#1C5A51" text-anchor="middle" dominant-baseline="central">checking-before-merge</text>
 
 <line x1="948" y1="350" x2="968" y2="350" stroke="#9AA0A8" stroke-width="2" marker-end="url(#arrow)"/>
 

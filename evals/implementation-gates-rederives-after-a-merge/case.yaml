@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: implementation-gates-rederives-after-a-merge
-context:
-  scaffold_script: fixture.sh

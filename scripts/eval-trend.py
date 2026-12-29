@@ -59,6 +59,16 @@ ARM_IN_NAME = re.compile(r"^(?P<round>[^@]+)@(?P<arm>[^@]+)\.json$")
 # starting at the release it happened.
 RENAMED = {
     "commit-message-states-the-change": "writing-commit-messages-states-the-change",
+    "implementation-gates-loads-on-a-capability-ask":
+        "checking-before-merge-loads-on-a-capability-ask",
+    "implementation-gates-names-what-a-routine-check-read":
+        "checking-before-merge-names-what-a-routine-check-read",
+    "implementation-gates-names-what-the-asked-gate-read":
+        "checking-before-merge-names-what-the-asked-gate-read",
+    "implementation-gates-names-what-the-gate-read":
+        "checking-before-merge-names-what-the-gate-read",
+    "implementation-gates-rederives-after-a-merge":
+        "checking-before-merge-rederives-after-a-merge",
 }
 
 

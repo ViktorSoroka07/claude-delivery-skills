@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Skill
-input_match: "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?implementation-gates\""
+input_match: "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?checking-before-merge\""
 min: 1
 arm: with-only
 ---

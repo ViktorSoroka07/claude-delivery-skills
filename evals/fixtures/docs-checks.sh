@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the eval fixture for implementation-gates' check-result rule where
+# Builds the eval fixture for checking-before-merge's check-result rule where
 # the gate is one routine step among others: the docs-links repository, plus a
 # check runner that a contributor runs before handing over any change.
 # $1 = target directory (created; must not exist or be empty).

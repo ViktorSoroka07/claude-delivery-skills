@@ -224,6 +224,11 @@ grep -q '| extra things happen | \[`extra`\](skills/extra/SKILL.md) |' "$WORK/t6
 check "trigger row drops the Use-when opener" 0 $?
 grep -q '| demo | \[`demo`\](skills/demo/SKILL.md) |' "$WORK/t6/README.md"
 check "trigger row without the opener is carried through whole" 0 $?
+mkplugin t6c
+printf -- '---\nname: demo\ndescription: "Use when quoted: a value YAML must quote"\n---\nbody\n' > "$WORK/t6c/skills/demo/SKILL.md"
+sh "$GEN" "$WORK/t6c" >/dev/null 2>&1
+grep -q '| quoted: a value YAML must quote | \[`demo`\](skills/demo/SKILL.md) |' "$WORK/t6c/README.md"
+check "trigger row carries a quoted description without its quotes" 0 $?
 grep -q 'Reach for it when | Skill' "$WORK/t6/README.md"
 check "trigger table carries its header" 0 $?
 

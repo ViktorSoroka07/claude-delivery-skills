@@ -264,7 +264,7 @@ def listed_ahead(store):
 def check_stopped(use):
     reason = ("PreToolUse:Write hook error: Not an error: delivery-skills stops this first edit of a test, fixture, "
               "probe or grader file once, because this conversation has not read the plugin's notes on building a "
-              "check that can fail. Read `/x/skills/implementation-gates/references/building-a-check.md` with the "
+              "check that can fail. Read `/x/skills/checking-before-merge/references/building-a-check.md` with the "
               "Read tool, follow it, then run the edit again.")
     return {"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": use, "is_error": True, "content": reason}]}}
@@ -282,7 +282,8 @@ def say(number=1, repo="octo/widgets", **where):
 
 COMMENTS = "verifying-before-sending", "pilot_comment"
 CHECKS = "building-a-check", "pilot_check"
-NOTES = "/plugin/skills/implementation-gates/references/building-a-check.md"
+NOTES = "/plugin/skills/checking-before-merge/references/building-a-check.md"
+FORMER_NOTES = "/plugin/skills/implementation-gates/references/building-a-check.md"
 
 
 def pilot_comment(store):
@@ -330,9 +331,9 @@ def pilot_check(store):
     store.add("retried", stops("a1") + [tool("Read", file_path=NOTES, use="r1"), answered("r1", "notes"),
                                         write("/w/tests/a.test.ts", use="a2")])
     store.add("abandoned", stops("b1"))
-    store.add("read-first", [tool("Read", file_path=NOTES, use="r2"), answered("r2", "notes"), write("/w/tests/a.test.ts")])
+    store.add("read-first", [tool("Read", file_path=FORMER_NOTES, use="r2"), answered("r2", "notes"), write("/w/tests/a.test.ts")])
     store.add("read-failed", [tool("Read", file_path=NOTES, use="r3"), failed("r3"), write("/w/tests/a.test.ts")])
-    store.add("other-file", [tool("Read", file_path="/plugin/skills/implementation-gates/SKILL.md", use="r4"),
+    store.add("other-file", [tool("Read", file_path="/plugin/skills/checking-before-merge/SKILL.md", use="r4"),
                              answered("r4", "x"), write("/w/tests/a.test.ts")])
     store.add("source", [write("/w/src/cache.ts")])
     store.add("redirect", [bash("cat > tests/probe_a.py <<'EOT'\nprint(1)\nEOT")])
@@ -792,6 +793,32 @@ def dispatches(store):
     header("the dispatch calls are counted", done, "10 dispatch calls")
 
 
+def renamed(store):
+    owner, former = ("checking-before-merge", "pr_create+merge"), "delivery-skills:implementation-gates"
+    merge = "gh pr merge 7 --squash"
+    store.add("former", [skill(former), bash(merge), tool("Agent", prompt="Load `%s` first." % former)])
+    store.add("present", [skill("delivery-skills:checking-before-merge"), bash(merge)])
+    store.add("neither", [bash(merge)])
+    store.add("agent-told", [prompt("Load `%s`." % former, origin=None), skill(former), bash(merge)], agent_of="former")
+    done = run(store)
+    expect("a load under a renamed skill's former name counts under its present one", done,
+           reach(done, owner)[:3], ["3", "2 (67%)", "2 (67%)"])
+    expect("the former name has no row of its own", done, reach(done, ("implementation-gates", "pr_create+merge")), None)
+    expect("a prompt that tells the former name tells the present one", done, named(done, owner), ["1", "1 of 1", "-"])
+    store.add("posted", [skill(former), bash("gh issue create --title t")])
+    path = os.path.join(store.config, "local.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump([{"skill": "implementation-gates", "acts": ["code_edit"]},
+                   {"skill": "verifying-before-sending", "acts": ["outward_comment"],
+                    "neighbours": ["implementation-gates"]}], f)
+    store.add("edit", [skill(former), write("/p/a.py")])
+    done = run(store, "--local", path)
+    expect("a local table's former names are read as the present ones", done,
+           [reach(done, ("checking-before-merge", "code_edit")),
+            last(reach(done, ("verifying-before-sending", "outward_comment")))],
+           [["1", "1 (100%)", "1 (100%)", "-"], "1 of 1 (checking-before-merge 1)"])
+
+
 def local_table(store):
     store.add("edit", [skill("invented-bar"), write("/p/a.py")])
     store.add("posted", [skill("invented-sender"), bash("gh issue create --title t")])
@@ -860,7 +887,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, listed_ahead, pilot_comment, pilot_where, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
-                 more_acts, plan_doc_shapes_left_out, plan_doc_near_misses, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
+                 more_acts, plan_doc_shapes_left_out, plan_doc_near_misses, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, renamed, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()
     return 1 if FAILURES else 0

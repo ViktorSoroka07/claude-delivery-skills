@@ -6684,7 +6684,7 @@ print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result"
 pa_view alice > "$WORK/t-pa-theirs.jsonl"
 pa_view poster-b > "$WORK/t-pa-own.jsonl"
 { pa_view alice; skill_call verifying-before-sending; } > "$WORK/t-pa-loaded.jsonl"
-PA_REF="$ROOT/skills/implementation-gates/references/building-a-check.md"
+PA_REF="$ROOT/skills/checking-before-merge/references/building-a-check.md"
 gate_on() { gate_payload "$@" | gate_hook DELIVERY_SKILLS_PILOT_ACTS=comment,check PATH="$PA/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT"; }
 pa_calls() { # $1 = a fragment of the forge tool's arguments; how many calls of it were logged
   grep -c -F -- "$1" "$PA/gh.log"

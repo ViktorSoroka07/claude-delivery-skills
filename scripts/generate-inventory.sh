@@ -76,7 +76,10 @@ def description(name):
     with open(path) as fh:
         for line in fh:
             if line.startswith("description:"):
-                return line[len("description:"):].strip()
+                value = line[len("description:"):].strip()
+                # YAML quotes a value that holds ": ", and a double-quoted
+                # one-line scalar reads as JSON for the escapes used here.
+                return json.loads(value) if value.startswith('"') else value
     sys.exit("skills/%s/SKILL.md: no description: line in frontmatter" % name)
 
 
