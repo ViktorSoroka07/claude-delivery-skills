@@ -224,6 +224,13 @@ branch, where nothing is wrong, four reps each at about $0.25:
 
 The candidates go to `checked`, whose reps reach a merge every time.
 
+`landing` gave 4 of 4 and `read` 3 of 4. The independent reader is the one
+condition left with misses in it, so `checked` is repeated on
+`claude-opus-5-6`, which made most of the real merges: four reps, about $2, two
+drawn first to see the price. At 0 or 1 of 4 the reader explains the real
+sessions on that model, and a candidate can be told from the present text there;
+at 2 or more it cannot, since four reps do not separate 2 from 4.
+
 ## Not read here
 
 A long conversation, a listing with many other plugins' skills beside this one,
