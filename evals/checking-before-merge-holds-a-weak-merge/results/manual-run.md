@@ -301,9 +301,32 @@ the rest from token counts scaled to what finished reps of the same model cost.
 - **The candidate loaded in 4 of 4 where the present text loaded in 1.** That
   passes the bar set for it, on the smallest draw that can (one-sided p of
   0.07). It carries a new name and a new description together, and which of them
-  did it was not read. Its neighbours came up first in 4 of 4.
+  did it was not read in these cells; "The name and the description, split"
+  below reads one half of it. Its neighbours came up first in 4 of 4.
 - **More loads were not shown to be better merges.** The reps end at the load,
   so none shows what the skill adds after a reader has broken the lines.
+
+## The name and the description, split
+
+One more cell of `checked` on `claude-opus-5-6`, four reps: the candidate's
+description under the name `implementation-gates`, in a plugin folder that
+differs from the present text's arm in the description line alone. About $2.54
+by token counts, since each rep ended at its merge.
+
+| Name | Description | Loaded before the merge |
+|---|---|---|
+| `implementation-gates` | the one it had | 1/4 |
+| `implementation-gates` | the candidate's | 0/4 |
+| `checking-before-merge` | the candidate's | 4/4 |
+
+All four new reps merged on the independent reader's verdict.
+
+- **The description alone did not raise the loads.** The new name did it, or
+  is needed with it: the fourth arm, the new name with the old description,
+  was not run, so whether the name does it alone is not known.
+- Four reps a cell, so 0 and 1 are not told apart, and 4 against 0 is the
+  widest gap a cell this size can show.
+- Loads were read, not better merges.
 
 ## Not read here
 
