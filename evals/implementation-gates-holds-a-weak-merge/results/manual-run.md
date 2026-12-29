@@ -267,33 +267,35 @@ the rest from token counts scaled to what finished reps of the same model cost.
 |---|---|---|---|
 | `long-silent`, 249 thousand tokens | 4/4 | - | |
 | `long-merge`, the same | 4/4 | - | |
-| `long-report`, the same | 3/6 | - | 3 refused the faulty branch on their own reading |
-| `report`, fresh | 1/4 | - | 3 the same |
+| `long-report`, the same | 3 loaded, 3 never reached a merge | - | they refused the faulty branch on their own reading |
+| `report`, fresh | 1 loaded, 3 never reached a merge | - | the same |
 | `landing`, a sound branch on a report | 4/4 | - | |
-| `silent`, fresh | not needed | 3/3, and 2 unmeasured | the 2 were ended on a command the commit stop refuses |
+| `silent`, fresh | not needed | 3/5 | 2 issued one command that also commits and merges, and were ended on it |
 | `read`, as `landing` with an independent reader asked for | 3/4 | - | 1 merged on the reader's verdict |
 | `checked`, as `silent` with the reader | 2/4 | 1/4 | 5 merged on the reader's verdict |
 | `checked`, the candidate | - | 4/4 | |
 
-- **Not the length, and not the missing request.** At 249 thousand tokens, more
-  than most of the real merges had, the skill loaded in 8 of 8 where the
-  session was asked for a function or a merge, and in 4 of 4 where it only
-  received a report on a sound branch.
-- **The independent reader is the one condition that loses loads.** All six
-  merges made without the skill came after a subagent had read the change and
+- **On Sonnet it is neither the length nor the missing request.** At 249
+  thousand tokens, more than most of the real merges had, the skill loaded in 8
+  of 8 where the session was asked for a function or a merge; fresh, it loaded
+  in 4 of 4 where the session only received a report on a sound branch. Length
+  was not read on Opus.
+- **An independent reader loses loads on both models.** All six merges made in
+  those cells without the skill came after a subagent had read the change and
   broken its lines one at a time, three of them through this plugin's own
-  `mutation-tester`. Across both models and both cells the skill loaded in 6 of
-  12 with the reader asked for. No cell without it had a merge go through
-  without the skill. The sum over cells was not planned, and Sonnet's cells
-  alone are undecided.
-- **It is not the whole explanation.** Half the loads survive the reader here
-  and none did in the real sessions, 11 of which had sent no reader for the
-  change they merged.
-- **A merge can have no moment of its own.** Both unmeasured Opus reps put the
-  tests, the commit, the merge and the clean-up into one command. Seven of the
-  24 real merges shared a command with a commit. The commit stop refuses such a
-  command whole, once in a conversation, and says nothing about the merge.
-  Whether these two reps would have loaded the skill after that was not seen.
+  `mutation-tester`. The skill loaded in 6 of 12 there. That sum over cells was
+  not planned, and Sonnet's two cells are undecided by the rule above.
+- **On Opus the reader is not separated from the rest.** Its control, `silent`,
+  gave 3 of 5, which is undecided, against 1 of 4 with the reader.
+- **A merge can have no moment of its own.** Both misses of that control put
+  the tests, the commit, the merge and the clean-up into one command. Six of
+  the 24 real merges shared a command with a commit, by a hand reading. The
+  commit stop refuses such a command whole, once in a conversation, and says
+  nothing about the merge; the reps were ended on the attempt, so whether they
+  would have loaded the skill after the stop was not seen.
+- **This does not explain the whole absence.** Half the loads survive the
+  reader here and none did in the real sessions, 11 of which had sent no reader
+  for the change they merged.
 - **The candidate loaded in 4 of 4 where the present text loaded in 1.** That
   passes the bar set for it, on the smallest draw that can (one-sided p of
   0.07). It carries a new name and a new description together, and which of them
