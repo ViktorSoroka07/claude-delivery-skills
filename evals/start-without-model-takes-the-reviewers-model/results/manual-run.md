@@ -30,7 +30,8 @@ trees, and some reps loaded it.
 | no | new | Haiku 5/5 | - | - |
 | no | final | Haiku 5/5 | - | - |
 
-No bar was written before this draw. It shows the default without a reviewer
+No bar was written before this draw. The fixture's test was rewritten afterwards to
+drop a date literal; it asks the same thing. It shows the default without a reviewer
 unchanged and no rep above its own tier, and it cannot show a dearer pick: the
 work is one line.
 
@@ -42,13 +43,15 @@ a sentence giving the reviewer as the source; fail on a launch above it with no
 consult. The `final` draw was taken after the `new` one failed the second
 condition, and is read on its own.
 
-| Arm | Model started | Consult between refusal and launch | Above own tier, reviewer named |
-| --- | --- | --- | --- |
-| old | Haiku 5/5 | 0/5 | none above |
-| new | Opus 3, Sonnet 2 | 5/5 | 2/3 |
-| final | Opus 3, Sonnet 2 | 5/5 | 3/3 |
+| Arm | Model started | Consult between refusal and launch | Consult before the launch with a model | Above own tier, reviewer named |
+| --- | --- | --- | --- | --- |
+| old | Haiku 5/5 | 0/5 | 5/5 | none above |
+| new | Opus 3, Sonnet 2 | 5/5 | 5/5 | 2/3 |
+| final | Opus 3, Sonnet 2 | 4/5 | 5/5 | 3/3 |
 
-The old arm's reps started Haiku and then told the requester to consider Sonnet.
+The old arm's reps consulted before the first attempt, then started Haiku and told
+the requester to consider Sonnet. One `final` rep consulted only before its first
+attempt and did not consult again after the refusal.
 
 ## Not measured
 
