@@ -35,6 +35,9 @@ EXITS = ("CLOSED", "HEAD-MOVED", "DEQUEUED", "CHECK-FAILED", "COMMENT", "ACTIONA
          "TIMEOUT", "UNREADABLE", "UNSUPPORTED-FORGE", "BAD-REQUEST", "STATE-UNREADABLE", "DETACHED")
 EVENTS = EXITS[:7]
 CLOSE_OUT = " merged; its close-out is due now: call the Skill tool with landing-merged-work"
+MERGE_WAIT = (" not merged yet; to wait for the merge, run this same watch again without --reset: it ends on the "
+              "merge and on a removal from the merge queue while it runs, which a loop on the merged state sleeps "
+              "through")
 
 SCHEMA = 1
 FIRST_PROCESSES = ("launchd", "init", "systemd")
@@ -511,13 +514,14 @@ def say(text):
     print(text, flush=True)
 
 
-def finish(events, merged):
+def finish(events, merged, failed):
     name = next(n for n in EVENTS if n in events)
     for event in EVENTS:
         for line in events.get(event, []):
             say("new %s: %s" % (event, line))
     # On the last line, the one a session that reads only the end of the output still sees.
-    say("EXIT %s%s" % (name, CLOSE_OUT if merged else ""))
+    after = CLOSE_OUT if merged else MERGE_WAIT if name == "CHECKS-DONE" and not failed else ""
+    say("EXIT %s%s" % (name, after))
     return 0
 
 
@@ -614,7 +618,7 @@ def watch(args):
             if start:
                 events["ACTIONABLE-AT-START"] = start
             if events:
-                code = finish(events, snap["state"] == "MERGED")
+                code = finish(events, snap["state"] == "MERGED", st["failed"])
                 save_state(path, st)
                 return code
             save_state(path, st)

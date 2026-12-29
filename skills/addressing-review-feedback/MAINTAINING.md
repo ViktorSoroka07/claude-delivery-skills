@@ -51,6 +51,20 @@ appends two lines of its own to it, and a session that reads three sees this
 one alone. A request closed unmerged ends on a bare `EXIT CLOSED`. Landed
 unverified, as a loan: its measure is in `BACKLOG.md`. Test `request_closed`.
 
+## Finished checks name the wait for the merge
+
+The checks finishing ends the watch while the merge is still to come, and a
+session that takes the watch for done writes a loop on the merged state, which
+sleeps through a removal from the merge queue. So an `EXIT CHECKS-DONE` with no
+failed check says the request is not merged and that the same watch run again
+ends on both. It does not ask whether the request is queued: a request enters
+the queue seconds after its last check, often after the poll that ended the
+watch. A failure outside `--ignore-check` leaves the exit bare, since the merge
+is not what comes next there. A request queued and removed again before the
+second run starts was never seen queued, so that run reports no removal: its
+first line says "not in the merge queue", and it waits to its time bound.
+Landed unverified, as a loan: its measure is in `BACKLOG.md`. Test `finished_checks_name_the_wait_for_the_merge`.
+
 ## What already waits at the start
 
 A baseline marks every id already on the request as seen, so a thread a

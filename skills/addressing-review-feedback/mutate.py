@@ -275,13 +275,31 @@ MUTATIONS = [
 
     # The close-out a merge leaves due.
     ("merge-names-no-close-out",
-     "CLOSE_OUT if merged else \"\"",
-     '""',
+     "CLOSE_OUT if merged else MERGE_WAIT",
+     "MERGE_WAIT",
      "the merged exit names the close-out skill on its last line"),
     ("unmerged-close-names-the-close-out",
-     'snap["state"] == "MERGED")',
-     'snap["state"] != "OPEN")',
+     'snap["state"] == "MERGED", st',
+     'snap["state"] != "OPEN", st',
      "a request closed unmerged names no close-out"),
+
+    # The wait for the merge that finished checks leave.
+    ("finished-checks-name-no-wait",
+     'MERGE_WAIT if name == "CHECKS-DONE" and not failed else ""',
+     '""',
+     "checks that finished green name the wait for the merge on the last line"),
+    ("every-exit-names-the-wait",
+     'MERGE_WAIT if name == "CHECKS-DONE" and not failed else ""',
+     'MERGE_WAIT if not failed else ""',
+     "a removal names no wait for the merge"),
+    ("failed-checks-name-the-wait",
+     'if name == "CHECKS-DONE" and not failed else',
+     'if name == "CHECKS-DONE" else',
+     "checks that finished with a failure name no wait for the merge"),
+    ("ignored-failure-hides-the-wait",
+     'snap["state"] == "MERGED", st["failed"])',
+     'snap["state"] == "MERGED", counts(snap["checks"])["failed"])',
+     "a failure passed over by --ignore-check does not hide the line"),
 
     # The time bound and the exit line.
     ("time-bound-never-reached",
@@ -378,8 +396,8 @@ MUTATIONS = [
      'len(snap["comments"]["issue_comments"]),',
      "the resume line counts the ids it had seen, not the ids on the request"),
     ("state-saved-before-the-report",
-     '                code = finish(events, snap["state"] == "MERGED")\n                save_state(path, st)',
-     '                save_state(path, st)\n                code = finish(events, snap["state"] == "MERGED")',
+     '                code = finish(events, snap["state"] == "MERGED", st["failed"])\n                save_state(path, st)',
+     '                save_state(path, st)\n                code = finish(events, snap["state"] == "MERGED", st["failed"])',
      "an event whose report could not be written is reported again on the restart"),
     # The state command's reading of the review threads and the merge state.
     ("thread-listing-stops-at-the-first-page",

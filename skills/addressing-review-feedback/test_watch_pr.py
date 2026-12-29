@@ -677,6 +677,39 @@ def removal_from_the_merge_queue(r):
     r.exit("a restart does not report the removal it already reported", run, "TIMEOUT")
 
 
+@test
+def finished_checks_name_the_wait_for_the_merge(r):
+    onward = ("EXIT CHECKS-DONE not merged yet; to wait for the merge, run this same watch again without --reset: it "
+              "ends on the merge and on a removal from the merge queue while it runs, which a loop on the merged state "
+              "sleeps through")
+    pending = [run_check("lint"), run_check("tests", "IN_PROGRESS", None)]
+    done = [run_check("lint"), run_check("tests")]
+    red = [run_check("lint", "COMPLETED", "FAILURE"), run_check("tests")]
+
+    fx = Fixture(checks=pending, timeline=[at(3, set={"checks": done, "in_queue": True}),
+                                           at(5, set={"in_queue": False})])
+    run = fx.run()
+    r.eq("checks that finished green name the wait for the merge on the last line", run.last, onward)
+    again = fx.run()
+    r.exit("the same watch run again ends on the removal from the queue", again, "DEQUEUED")
+    r.eq("a removal names no wait for the merge", again.last, "EXIT DEQUEUED")
+
+    fx = Fixture(checks=pending, timeline=[at(2, set={"checks": done}), at(4, set={"state": "MERGED"})])
+    r.eq("a request not in the queue at that poll is told too", fx.run().last, onward)
+    r.exit("the same watch run again ends on the merge", fx.run(), "CLOSED")
+
+    red_pending = [red[0], pending[1]]
+    fx = Fixture(checks=red_pending, timeline=[at(3, set={"checks": red})])
+    fx.run()
+    r.eq("checks that finished with a failure name no wait for the merge", fx.run().last, "EXIT CHECKS-DONE")
+    fx = Fixture(checks=red_pending, timeline=[at(3, set={"checks": red})])
+    r.eq("a failure passed over by --ignore-check does not hide the line",
+         fx.run("--ignore-check", "lint").last, onward)
+    fx = Fixture(checks=pending, timeline=[at(2, set={"checks": done},
+                                              append={"issue_comments": request_comment(60, "bob", "x")})])
+    r.eq("a comment in the same poll keeps its bare exit", fx.run().last, "EXIT COMMENT")
+
+
 # --- the time bound, restarts and state ----------------------------------------
 
 
