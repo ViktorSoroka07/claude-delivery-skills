@@ -36,7 +36,17 @@ a read.
 - **A removal from the merge queue moves neither the request's state nor its
   head.** The only evidence is that the request was queued and now is not, so
   the script keeps `queued_seen` and reports a removal only while the request
-  is still open. A merge is `CLOSED`, never also a removal.
+  is still open. At a merge the forge can answer "open, not queued" for some
+  seconds, state and queue in one response, so the first poll that shows it only
+  saves `removal_since`, and `DEQUEUED` waits for a poll that still shows it at
+  least 30 seconds later, whatever the interval and in whichever run. The start
+  is taken after its read and the age before the confirming one, so a slow read
+  does not count; a start ahead of the clock begins again at the present. A
+  merge or a close seen by then is `CLOSED` alone, a return to the queue clears
+  the suspicion, and a head move keeps it. Tests
+  `removal_from_the_merge_queue`, `a_merge_shown_late_is_not_a_removal`,
+  `a_return_to_the_queue_clears_a_suspected_removal` and
+  `a_suspicion_ahead_of_the_clock_starts_again`.
 - **An all-done state true at the baseline would fire at once.** The finish
   exit is armed only once a check has been seen pending, at the baseline or
   after it, and disarms when it fires. A new head starts the arming over.
@@ -118,7 +128,10 @@ run once against a public request (`python3 watch-pr.py <number> --repo
 OWNER/NAME --self nobody --timeout 15 --state <scratch file>`).
 
 Expected values in a fixture are literals, never read back from the script: a
-head, a count of polls, an exit name. Faults live in the model's `faults` map:
+head, a count of polls, an exit name. A model that holds a `clock` runs the
+script with that as its wall time: only a state read moves it, so how long a
+suspicion has stood is written in the fixture, and the script is unchanged.
+Faults live in the model's `faults` map:
 `fail_reads` (a list; each entry fails `count` calls with its `status` and an
 optional `message`, once `after` state reads have been answered), `stall`
 (a call that passes the host and argument checks, `other_default_host` and
@@ -195,22 +208,41 @@ configuration says nothing about it. Tests `an_ssh_alias_origin`,
 
 ## State and restarts
 
-The state file is `$XDG_STATE_HOME/delivery-skills/watch-pr/OWNER__NAME__N.json`
-(under `~/.local/state` where that is unset). It is rewritten after every poll
-that read the forge, so a killed watch loses nothing that landed before its
-restart. A restart on the saved head resumes; on another head it is a new round, in which the ids
-already seen stay seen and the head, the queue flag, the arming and the failed
-checks start over. A comment that landed while the session worked and that its
-push already handled is reported once more on that restart: dropping an unseen
-comment is the worse error, so the script never baselines the ids on a new
-head. The state is written after the exit is printed, so a report that could
-not be written (a closed pipe) is repeated by the restart rather than lost.
+The state file is
+`$XDG_STATE_HOME/delivery-skills/watch-pr/OWNER__NAME__N.json` (under
+`~/.local/state` where that is unset). It is rewritten after every poll that
+read the forge, so a killed watch loses nothing that landed before its restart.
+A restart on the saved head resumes; on another head it is a new round, in
+which the ids already seen stay seen and the head, the queue flag, the arming
+and the failed checks start over; an unsettled removal does not. A comment that
+landed while the session worked and that its push already handled is reported
+once more on that restart: dropping an unseen comment is the worse error, so
+the script never baselines the ids on a new head. The state is written after
+the exit is printed, so a report that could not be written (a closed pipe) is
+repeated by the restart rather than lost.
+An unsettled removal stays in the state across every exit and every unread poll.
+No other exit is held back for it, and no poll or sleep is added, so a run that
+ends on an event or on the time bound with it pending prints a `NOTE` above its
+last line: run the same watch again without `--reset`, which settles it once the
+request has been out for 30 seconds. A run that ends `UNREADABLE` prints no
+`NOTE`; the saved start still holds. The key may be absent or null. Tests
+`a_suspected_removal_outlives_its_run`, `a_suspected_removal_outlives_a_push`,
+`an_unreadable_poll_keeps_a_suspected_removal` and
+`state_files_from_before_the_suspicion`.
 The state file's name and its repository check ignore letter case, as GitHub
 does. Two watches on one request race on one state file; the script does not
 lock it.
 
 ## Not covered
 
+- **A forge that shows a merge more than 30 seconds late.** The request then
+  reads open and out of the queue long enough to be reported as removed. The
+  forge's delay is not measured against a live queue.
+- **A return to the queue no poll saw.** A request removed and queued again
+  between two polls is not reported; one already suspected that is queued again
+  and leaves once more, unseen, is judged by the first departure's age.
+- **A clock stepped forward between two close polls** ages a suspicion that is
+  not that old.
 - **The reply script under another host.** It borrows this script's resolver,
   not the refusal above: a number with `--repo` is answered on github.com
   whatever `GH_HOST` says.

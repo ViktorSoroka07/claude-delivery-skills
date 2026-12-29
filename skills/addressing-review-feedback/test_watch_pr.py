@@ -44,6 +44,17 @@ H1 = "1" * 40
 H2 = "2" * 40
 CREATED = []
 
+# The script under a wall clock that is the model's `clock`: a state read alone moves it, so ages are literals.
+CLOCKED = """\
+import json, runpy, sys, time
+model, sys.argv = sys.argv[1], sys.argv[2:]
+def clock():
+    with open(model, encoding="utf-8") as f:
+        return json.load(f)["clock"]
+time.time = clock
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -165,6 +176,8 @@ class Fixture:
         model = default_model()
         model.update(overrides)
         self.save(model)
+        self.clocked = "clock" in overrides
+        write(os.path.join(self.root, "clocked.py"), CLOCKED)
         self.state_file = os.path.join(self.root, "state", "delivery-skills", "watch-pr", "acme__tickets__42.json")
         self.extra = {}
 
@@ -216,12 +229,15 @@ class Fixture:
             return []
 
     def argv(self, request, extra, repo="acme/tickets", me="author"):
-        base = ["--interval", "0.05", "--retry-pause", "0", "--timeout", "10"]
+        base = ["--interval", "0.05", "--retry-pause", "0", "--timeout", "30" if self.clocked else "10"]
         if repo:
             base += ["--repo", repo]
         if me:
             base += ["--self", me]
-        return [sys.executable, SCRIPT, request] + base + list(extra)
+        script = [SCRIPT]
+        if self.clocked:
+            script = [os.path.join(self.root, "clocked.py"), os.path.join(self.root, "forge", "model.json"), SCRIPT]
+        return [sys.executable] + script + [request] + base + list(extra)
 
     def run(self, *extra, request="42", cwd=None, repo="acme/tickets", me="author", timeout=60):
         started = time.monotonic()
@@ -281,6 +297,32 @@ def run_test(fn):
 
 
 QUIET = ("--timeout", "0.5")
+ONCE = ("--timeout", "0")
+UNSETTLED = ("NOTE the last poll showed the request open and out of the merge queue: a removal, or a merge the forge "
+             "does not show yet; run this same watch again without --reset, which settles it once the request has been "
+             "out for 30 seconds")
+
+
+def saved_since(fx):
+    with open(fx.state_file, encoding="utf-8") as f:
+        return json.load(f).get("removal_since")
+
+
+def set_since(fx, value):
+    with open(fx.state_file, encoding="utf-8") as f:
+        st = json.load(f)
+    st["removal_since"] = value
+    write(fx.state_file, json.dumps(st))
+
+
+def backdate(fx, seconds=31):
+    """Makes a saved suspicion older; a state without one is left without one."""
+    if saved_since(fx) is not None:
+        set_since(fx, saved_since(fx) - seconds)
+
+
+def unsettled(run):
+    return UNSETTLED in run.out.splitlines()[:-1]
 
 
 # --- the comment exit ----------------------------------------------------------
@@ -415,6 +457,7 @@ def a_push_starts_a_new_round(r):
     fx.edit(lambda m: m.update(head=H2, in_queue=False))
     run = fx.run(*QUIET)
     r.exit("a push after the request was queued is not reported as a removal", run, "TIMEOUT")
+    r.check("a push after the request was queued raises no suspicion", "nothing happened" in run.out, run.out)
 
 
 @test
@@ -653,28 +696,214 @@ def request_closed(r):
 
 @test
 def removal_from_the_merge_queue(r):
-    fx = Fixture(in_queue=True, timeline=[at(3, set={"in_queue": False})])
+    out = {"in_queue": False}
+    fx = Fixture(in_queue=True, clock=1000, timeline=[
+        at(3, set=dict(out, clock=1010)), at(4, set={"clock": 1039}), at(5, set={"clock": 1040})])
     run = fx.run()
     r.exit("a removal from the merge queue ends the wait though state and head did not move", run,
            "DEQUEUED")
     r.check("the removal exit is the only event", "new CLOSED" not in run.out and "new HEAD-MOVED" not in run.out,
             run.out)
-    r.eq("the removal ended the wait on the poll that showed it", run.polls(), 3)
-    fx = Fixture(timeline=[at(2, set={"in_queue": True}), at(4, set={"in_queue": False})])
+    r.eq("the removal ended the wait on the first poll 30 seconds after the one that showed it", run.polls(), 6)
+    r.check("a confirmed removal is not called unsettled", not unsettled(run), run.out)
+    fx = Fixture(clock=1000, timeline=[
+        at(2, set={"in_queue": True}), at(4, set=out), at(5, set={"clock": 1030})])
     run = fx.run()
     r.exit("a request that entered the queue during the wait and left it ends the wait", run, "DEQUEUED")
-    r.eq("it ended when the request left, not when it entered", run.polls(), 4)
+    r.eq("it ended once the request had left, not when it entered", run.polls(), 6)
     fx = Fixture()
     run = fx.run(*QUIET)
     r.exit("a request never in the queue is not reported as removed from it", run, "TIMEOUT")
+    r.check("a request never in the queue raises no suspicion", "nothing happened" in run.out, run.out)
     fx = Fixture(in_queue=True, timeline=[at(3, set={"in_queue": False, "state": "MERGED"})])
     run = fx.run()
     r.exit("a request that leaves the queue by merging ends the wait as closed", run, "CLOSED")
     r.check("a merge is not also reported as a removal", "new DEQUEUED" not in run.out, run.out)
-    fx = Fixture(in_queue=True, timeline=[at(2, set={"in_queue": False})])
-    fx.run()
+    fx = Fixture(in_queue=True, clock=1000, timeline=[at(2, set=out), at(3, set={"clock": 1030})])
+    r.exit("a removal is reported before the restart", fx.run(), "DEQUEUED")
     run = fx.run(*QUIET)
     r.exit("a restart does not report the removal it already reported", run, "TIMEOUT")
+    r.check("a reported removal is not left unsettled", not unsettled(run), run.out)
+
+
+@test
+def a_merge_shown_late_is_not_a_removal(r):
+    out = {"in_queue": False}
+    for state, word in (("MERGED", "merge"), ("CLOSED", "close")):
+        fx = Fixture(in_queue=True, clock=1000, timeline=[
+            at(2, set=out), at(3, set={"clock": 1060}), at(4, set={"state": state})])
+        run = fx.run()
+        r.exit("a %s the forge shows late ends the wait as closed" % word, run, "CLOSED")
+        r.check("a %s shown late is not also reported as a removal" % word, "new DEQUEUED" not in run.out, run.out)
+        r.eq("the late %s ended the wait on the poll that showed it" % word, run.polls(), 4)
+    fx = Fixture(in_queue=True, clock=1000, timeline=[
+        at(2, set=out), at(3, set={"clock": 1003}), at(5, set={"state": "MERGED"})])
+    r.exit("polls 3 seconds apart inside one merge report no removal", fx.run(), "CLOSED")
+    fx = Fixture(in_queue=True, clock=1000, timeline=[
+        at(2, set=dict(out, clock=1100)), at(3, set={"clock": 1200}), at(4, set={"state": "MERGED"})])
+    run = fx.run()
+    r.exit("a slow read does not count toward the 30 seconds", run, "CLOSED")
+    r.check("slow reads alone confirm no removal", "new DEQUEUED" not in run.out, run.out)
+
+
+@test
+def a_return_to_the_queue_clears_a_suspected_removal(r):
+    out = {"in_queue": False}
+    fx = Fixture(in_queue=True, clock=1000, timeline=[
+        at(2, set=out), at(3, set={"in_queue": True, "clock": 1060}), at(5, set=out), at(6, set={"clock": 1090})])
+    run = fx.run()
+    r.exit("a request back in the queue and then removed ends the wait", run, "DEQUEUED")
+    r.eq("the return to the queue cleared the first suspicion", run.polls(), 7)
+
+    fx = Fixture(in_queue=True, timeline=[at(2, set=out)])
+    fx.run(*ONCE)
+    fx.run(*ONCE)
+    backdate(fx)
+    fx.edit(lambda m: m.update(in_queue=True))
+    run = fx.run(*ONCE)
+    r.exit("a request queued again between runs is not reported as removed", run, "TIMEOUT")
+    r.check("a return to the queue leaves nothing unsettled", saved_since(fx) is None and not unsettled(run),
+            run.out)
+
+
+@test
+def a_suspected_removal_outlives_its_run(r):
+    out = {"in_queue": False}
+    fx = Fixture(in_queue=True, timeline=[at(2, set=out)])
+    r.check("a time bound with the request queued says nothing happened", "nothing happened" in fx.run(*ONCE).out)
+    run = fx.run(*ONCE)
+    r.exit("a time bound on the poll that first shows the removal is a timeout", run, "TIMEOUT")
+    r.check("that timeout says the removal is unsettled, not that nothing happened",
+            unsettled(run) and "nothing happened" not in run.out, run.out)
+    since = saved_since(fx)
+    run = fx.run(*ONCE)
+    r.exit("a run started again at once does not report the removal", run, "TIMEOUT")
+    r.check("a poll too soon leaves the suspicion's start as it was",
+            since is not None and saved_since(fx) == since, "%r then %r" % (since, saved_since(fx)))
+    backdate(fx)
+    run = fx.run()
+    r.exit("a later run reports the removal once it is 30 seconds old", run, "DEQUEUED")
+    r.eq("the old suspicion was settled on that run's first poll", run.polls(), 4)
+    r.check("a settled removal is cleared from the state", saved_since(fx) is None)
+
+    for state, word in (("MERGED", "merge"), ("CLOSED", "close")):
+        fx = Fixture(in_queue=True, timeline=[
+            at(2, set=out, append={"issue_comments": request_comment(70, "bob", "x")}), at(4, set={"state": state})])
+        run = fx.run()
+        r.exit("a comment on the poll that first shows the removal ends the wait, before a %s" % word, run,
+               "COMMENT")
+        r.check("the comment's exit says the removal is unsettled, before a %s" % word, unsettled(run), run.out)
+        r.exit("a rerun at once after the note reports no removal, before a %s" % word, fx.run(*ONCE), "TIMEOUT")
+        backdate(fx)
+        run = fx.run()
+        r.exit("the %s a later run finds ends it as closed" % word, run, "CLOSED")
+        r.check("that %s is not also reported as a removal" % word,
+                "new DEQUEUED" not in run.out and saved_since(fx) is None, run.out)
+
+    for label, checks, shown, extra, want in (
+            ("a comment", [run_check("lint")], [run_check("lint")],
+             {"issue_comments": request_comment(71, "bob", "x")}, "COMMENT"),
+            ("a check that failed", [pending("lint")], [failed("lint")], {}, "CHECK-FAILED"),
+            ("checks that finished", [pending("lint")], [run_check("lint")], {}, "CHECKS-DONE")):
+        fx = Fixture(in_queue=True, checks=checks, timeline=[at(2, set=dict(out, checks=shown), append=extra)])
+        run = fx.run()
+        r.exit("%s on the poll that first shows the removal ends the wait at once" % label, run, want)
+        r.eq("%s with the removal: the wait ended on that poll" % label, run.polls(), 2)
+        r.check("%s with the removal: the exit says the removal is unsettled" % label,
+                unsettled(run) and "new DEQUEUED" not in run.out, run.out)
+        backdate(fx)
+        run = fx.run()
+        r.exit("%s with the removal: a later run reports the removal" % label, run, "DEQUEUED")
+        r.eq("%s with the removal: on its first poll" % label, run.polls(), 3)
+
+
+@test
+def a_suspected_removal_outlives_a_push(r):
+    out = {"in_queue": False}
+    fx = Fixture(in_queue=True, timeline=[at(2, set=dict(out, head=H2))])
+    run = fx.run()
+    r.exit("a head move on the poll that first shows the removal ends the wait", run, "HEAD-MOVED")
+    r.check("the head move's exit says the removal is unsettled", unsettled(run), run.out)
+    run = fx.run(*ONCE)
+    r.check("the new head's first run still holds the removal unsettled", unsettled(run), run.out)
+    backdate(fx)
+    run = fx.run()
+    r.exit("a removal seen with the head move is reported by a later run", run, "DEQUEUED")
+
+    fx = Fixture(in_queue=True, timeline=[at(2, set=out, append={"issue_comments": request_comment(72, "bob", "x")})])
+    fx.run()
+    fx.edit(lambda m: m.update(head=H2))
+    backdate(fx)
+    run = fx.run()
+    r.exit("a suspicion raised before a push is reported after it", run, "DEQUEUED")
+
+    fx = Fixture(in_queue=True, clock=1000, timeline=[
+        at(2, set=out), at(3, set={"clock": 1030}), at(4, set={"head": H2})])
+    run = fx.run()
+    r.exit("a head move on the confirming poll ends the wait as the move", run, "HEAD-MOVED")
+    r.check("a head move does not hide the removal confirmed on the same poll", "new DEQUEUED" in run.out, run.out)
+
+
+@test
+def an_unreadable_poll_keeps_a_suspected_removal(r):
+    out = {"in_queue": False}
+    comment = {"issue_comments": request_comment(73, "bob", "x")}
+    fx = Fixture(in_queue=True, timeline=[at(2, set=out), at(4, append=comment)],
+                 faults={"fail_reads": [{"after": 3, "count": 3, "status": 502}]})
+    run = fx.run()
+    r.exit("a comment after an unread poll ends the wait", run, "COMMENT")
+    r.check("one poll between the two was not read", "poll failed (1 of" in run.err, run.err)
+    r.check("a poll that could not be read leaves the removal unsettled", unsettled(run), run.out)
+
+    fx = Fixture(in_queue=True, timeline=[at(2, set=out)],
+                 faults={"fail_reads": [{"after": 3, "count": 1000, "status": 502}]})
+    r.exit("a forge gone unreadable after the removal shows ends the wait", fx.run("--max-failures", "2"),
+           "UNREADABLE")
+    fx.edit(lambda m: m["faults"].clear())
+    backdate(fx)
+    r.exit("the removal suspected before the forge went unreadable is reported later", fx.run(), "DEQUEUED")
+
+
+@test
+def a_suspicion_ahead_of_the_clock_starts_again(r):
+    fx = Fixture(in_queue=True, timeline=[at(2, set={"in_queue": False})])
+    fx.run(*ONCE)
+    fx.run(*ONCE)
+    ahead = time.time() + 3600
+    set_since(fx, ahead)
+    run = fx.run(*ONCE)
+    r.exit("a start ahead of the clock reports no removal", run, "TIMEOUT")
+    since = saved_since(fx)
+    r.check("a start ahead of the clock begins again at the present", since is not None and since < ahead - 1800,
+            "%r, was %r" % (since, ahead))
+    backdate(fx)
+    r.exit("the restarted suspicion is reported once it is old enough", fx.run(), "DEQUEUED")
+
+
+@test
+def state_files_from_before_the_suspicion(r):
+    old = {"schema": 1, "repo": "acme/tickets", "request": 42, "head": H1, "queued_seen": True, "armed": False,
+           "failed": [], "seen": {"review_comments": [], "reviews": [], "issue_comments": []}}
+    fx = Fixture()
+    write(fx.state_file, json.dumps(old))
+    fx.run(*ONCE)
+    backdate(fx)
+    run = fx.run()
+    r.exit("a state file without the suspicion resumes and reports the removal", run, "DEQUEUED")
+    r.eq("it reports the removal on the later run's first poll", run.polls(), 2)
+    for held in (True, "yes", 7):
+        fx = Fixture()
+        write(fx.state_file, json.dumps(dict(old, removal_suspected=held)))
+        r.exit("an unused removal_suspected of %r is passed over" % held, fx.run(*ONCE), "TIMEOUT")
+    fx = Fixture()
+    write(fx.state_file, json.dumps(dict(old, removal_since=None)))
+    r.exit("a state file holding a null start resumes", fx.run(*ONCE), "TIMEOUT")
+    for label, held in (("a word", "yes"), ("a bool", True), ("a NaN", float("nan")), ("infinity", float("inf")),
+                        ("a number past any clock", 10 ** 400)):
+        fx = Fixture()
+        write(fx.state_file, json.dumps(dict(old, removal_since=held)))
+        r.exit("a state file holding %s where the start belongs is refused" % label, fx.run(*ONCE),
+               "STATE-UNREADABLE")
 
 
 @test
@@ -686,8 +915,8 @@ def finished_checks_name_the_wait_for_the_merge(r):
     done = [run_check("lint"), run_check("tests")]
     red = [run_check("lint", "COMPLETED", "FAILURE"), run_check("tests")]
 
-    fx = Fixture(checks=pending, timeline=[at(3, set={"checks": done, "in_queue": True}),
-                                           at(5, set={"in_queue": False})])
+    fx = Fixture(checks=pending, clock=1000, timeline=[at(3, set={"checks": done, "in_queue": True}),
+                                                       at(5, set={"in_queue": False}), at(6, set={"clock": 1030})])
     run = fx.run()
     r.eq("checks that finished green name the wait for the merge on the last line", run.last, onward)
     again = fx.run()

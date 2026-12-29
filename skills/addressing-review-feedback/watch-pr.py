@@ -38,6 +38,10 @@ CLOSE_OUT = " merged; its close-out is due now: call the Skill tool with landing
 MERGE_WAIT = (" not merged yet; to wait for the merge, run this same watch again without --reset: it ends on the "
               "merge and on a removal from the merge queue while it runs, which a loop on the merged state sleeps "
               "through")
+REMOVAL_SETTLE_SECONDS = 30
+UNSETTLED = ("NOTE the last poll showed the request open and out of the merge queue: a removal, or a merge the forge "
+             "does not show yet; run this same watch again without --reset, which settles it once the request has been "
+             "out for %d seconds" % REMOVAL_SETTLE_SECONDS)
 
 SCHEMA = 1
 FIRST_PROCESSES = ("launchd", "init", "systemd")
@@ -341,8 +345,10 @@ def load_state(path, owner, name, number):
                       for k, _, _ in SURFACES) and all(isinstance(n, str) for n in st["failed"])
               and isinstance(st.get("start_reported", []), list)
               and all(isinstance(k, str) for k in st.get("start_reported", []))
-              and isinstance(st.get("blocked_head", ""), str))
-    except (ValueError, KeyError, TypeError):
+              and isinstance(st.get("blocked_head", ""), str)
+              and (st.get("removal_since") is None
+                   or type(st["removal_since"]) in (int, float) and math.isfinite(st["removal_since"])))
+    except (ValueError, KeyError, TypeError, OverflowError):
         ok = False
     if not ok:
         raise Stop("STATE-UNREADABLE", "%s is not this watch's state file; pass --reset to start over" % path, 2)
@@ -370,7 +376,8 @@ def new_state(owner, name, number, snap, ids):
     the all-done exit is armed only if a check is pending now."""
     return {"schema": SCHEMA, "repo": "%s/%s" % (owner, name), "request": number, "head": snap["head"],
             "queued_seen": snap["in_queue"], "armed": counts(snap["checks"])["pending"] > 0, "failed": [],
-            "seen": {key: sorted(ids[key]) for key in ids}, "start_reported": [], "blocked_head": ""}
+            "seen": {key: sorted(ids[key]) for key in ids}, "start_reported": [], "blocked_head": "",
+            "removal_since": None}
 
 
 def rebase_round(st, snap):
@@ -447,8 +454,9 @@ def at_start(st, snap, me):
     return lines
 
 
-def evaluate(st, snap, me, ignore):
-    """What happened since `st`, as {exit name: [lines]}; `st` is brought up to date in place."""
+def evaluate(st, snap, me, ignore, asked, answered):
+    """What happened since `st`, as {exit name: [lines]}; `st` is brought up to date in place. `asked` and
+    `answered` are the wall-clock seconds just before and just after `snap` was read."""
     events = {}
 
     def add(name, line):
@@ -460,12 +468,21 @@ def evaluate(st, snap, me, ignore):
     if moved:
         add("HEAD-MOVED", "head %s -> %s" % (st["head"][:12], snap["head"][:12]))
 
-    if snap["in_queue"]:
-        st["queued_seen"] = True
-    elif st["queued_seen"]:
-        if snap["state"] == "OPEN":
+    # At a merge the forge can answer "open, not queued" for some seconds: a removal is that answer still given
+    # later. Taking the start after its read and the age before the next one keeps a slow read from counting.
+    out = snap["state"] == "OPEN" and not snap["in_queue"]
+    since = st.get("removal_since") if out else None
+    if since is not None:
+        age = asked - since
+        if not 0 <= age:
+            since = answered
+        elif age >= REMOVAL_SETTLE_SECONDS:
             add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])
-        st["queued_seen"] = False
+            since = None
+    elif out and st["queued_seen"]:
+        since = answered
+    st["removal_since"] = since
+    st["queued_seen"] = snap["in_queue"]
 
     if not moved:
         failing = sorted(n for n, kind in snap["checks"] if kind == "failed" and n not in ignore)
@@ -589,7 +606,9 @@ def watch(args):
         refuse_detached()
         try:
             me = me or gh.login()
+            asked = time.time()
             snap = snapshot(gh, owner, name, number, threads=not announced)
+            answered = time.time()
             failures = 0
             last_failure = None
         except Stop as stop:
@@ -614,10 +633,12 @@ def watch(args):
                 say(baseline_line("RESUMED", owner, name, number, snap, st, args))
             announced = True
             start = at_start(st, snap, me) if first else []
-            events = evaluate(st, snap, me, ignore)
+            events = evaluate(st, snap, me, ignore, asked, answered)
             if start:
                 events["ACTIONABLE-AT-START"] = start
             if events:
+                if st["removal_since"] is not None:
+                    say(UNSETTLED)
                 code = finish(events, snap["state"] == "MERGED", st["failed"])
                 save_state(path, st)
                 return code
@@ -627,7 +648,7 @@ def watch(args):
             if last_failure is not None:
                 raise unreadable("the time bound came with the last poll unread, so nothing can be said "
                                  "about the request: %s" % last_failure.message)
-            say("nothing happened within %gs" % args.timeout)
+            say(UNSETTLED if st["removal_since"] is not None else "nothing happened within %gs" % args.timeout)
             say("EXIT TIMEOUT")
             return 0
         time.sleep(min(args.interval, remaining))
