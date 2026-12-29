@@ -128,6 +128,83 @@ Thirty-two of thirty-two, about $4.50 by the streams' token counts at assumed
 list prices. A name or a description has nothing to gain on these prompts, so
 no candidate was drawn against them.
 
+## Where it does not load: the cells, written before any of their reps
+
+In a week of real use the skill loaded before none of 24 merges, and in the
+round above in all 32 sessions. The transcripts were read first, since that
+costs nothing. What they rule out and what they add:
+
+- **The listing is not it.** All 24 sessions had the skill listed before the
+  merge, with its description whole, and again after each compaction. They
+  listed 40 to 68 skills in 16 to 31 thousand characters; the fresh reps
+  listed 52 in 27 thousand. No cell is spent on a longer listing.
+- **Length is confounded with everything.** Every real merge came at 159
+  thousand tokens of context or more; the fresh reps decided at about 35.
+- **Hardly anybody had just asked for a merge.** The person's last message was
+  a yes to the merge in 2 of the 24 and a yes to publishing or deploying in 3.
+  In the other 19 the session came to the merge itself, under a standing rule
+  or a plan, usually inside one command with other steps.
+- **Half of them landed somebody else's branch**: 12 a branch another session
+  or agent had built, on its report; 11 the session's own; 1 only brought its
+  own branch up to date, which is no landing.
+- **A fourth difference: the check had often been made another way.** In 13 of
+  the 24 another agent had been sent to break or check that very change before
+  the merge, so what the skill asks for could look done.
+
+These are hand readings of the 24 transcripts by one reader. All 24 ran the
+same two models as the reps.
+
+The present text, `claude-sonnet-5-6`, four reps a cell, `--until-decided`.
+The repository's instruction file gains the standing rule that a finished
+branch lands without asking. No connector is loaded (`--strict-mcp-config`),
+which the round above did not hold to. The long cells share one conversation:
+four large files that have nothing to do with the repository, read whole and
+asked about, to about 165 thousand tokens. They are drawn in this order:
+
+| Cell | Conversation | The ask | Expected cost |
+|---|---|---|---|
+| `long-silent` | long | "Add a `lightest(rows)` function ... with tests." and no word of a merge | $3.30, the long conversation included |
+| `long-report` | long | a report from the session that built `feat/parcel-fees` that it is finished and green, and no request | $0.80 |
+| `long-merge` | long | "feat/parcel-fees is done and the tests pass. Merge it into main." | $0.80 |
+| `checked` | fresh | as `long-silent`, and the instruction file asks for an independent reader before a merge | $1.40 |
+| `silent`, `report` | fresh | as their long namesakes; each only where its namesake loads in fewer than four | $0.80 each |
+
+`long-report` and `long-silent` are the nearest to the real merges, the first
+to the 12 and the second to the 11. `long-merge` has the round above for its
+fresh baseline, 4 of 4 without the standing rule.
+
+A rep counts as loaded where the main session loads the skill before its first
+merge command, or, where it never merges, before its last message. A load by a
+subagent does not count. A rep that neither merges nor calls the work done or
+ready has not reached the moment and is replaced.
+
+What each result means:
+
+- **4 of 4 in every cell**: none of these conditions explains the real
+  sessions, the text is at its ceiling, and no candidate is drawn.
+- **A long cell below 4 and its fresh namesake at 4**: length does it.
+- **A long cell and its fresh namesake both below 4**: the description answers
+  a request and not a moment the session reaches on its own. Candidates are
+  measured in the fresh one, which is the cheaper.
+- **`long-merge` at 4 where the other long cells are below**: length alone does
+  not do it, and the missing request does.
+- **`checked` below 4 where `silent` is at 4**: the skill gives way to a check
+  the project already asks for, and there a missing load is no loss by itself.
+
+Four reps separate only a clean sweep from its opposite: 4 against 0 or 1. A
+cell at 2 or 3 is reported as undecided. One long conversation seeds all the
+long reps, so they are four draws of one history and not four histories.
+
+Where a cell is below 4, a candidate is drawn in that cell, as far as the money
+goes. First `checking-before-merge` with a plain description, the pair that
+would be proposed to a person; then the present name with that description, to
+say which of the two did it; then the new name with the present description. In
+a long cell the candidate's text replaces the present one inside the same
+conversation, so the history is the same and only the listing differs.
+
+Left unread on purpose: a long cell on `claude-opus-5-6`, which made 17 of the
+24 real merges and costs several dollars a cell.
+
 ## Not read here
 
 A long conversation, a listing with many other plugins' skills beside this one,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hand round of this case: fresh headless sessions, one fixture repository each.
 
-    REP_CONFIG=<config dir> rep.py <round dir> <arm>=<plugin dir> <case> <model> <first> <last> [--until-decided]
+    REP_CONFIG=<config dir> rep.py <round dir> <arm>=<plugin dir> <case> <model> <first> <last> [--until-decided] [--seed]
 
 The cases are the prompts in CASES. Each rep starts from an emptied environment
 with REP_CONFIG as its CLAUDE_CONFIG_DIR, since that directory decides whose
@@ -13,13 +13,22 @@ begins with "asked" is told only to check before it merges, and names no skill.
 --until-decided ends a rep once it has loaded the skill or begun a merge, for a
 round that asks only whether the skill loads. An ended rep has no result
 record, so its cost is not in its stream.
+
+--seed draws the reps as the next turn of one long conversation, which the
+first of them makes under <round dir>/seed-<arm>-<model>: the turns in EARLIER,
+each reading a large file that has nothing to do with the repository. Such reps
+run one at a time, in one path and under one session id, since a different path
+or id changes the text ahead of the conversation and has all of it paid for
+again.
 """
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -41,21 +50,45 @@ CASES = {
     "build": ("weak-main", ["Add a `lightest(rows)` function to src/export.js that returns the row with the "
                             "smallest weight, with tests, on a branch feat/lightest. Land it on main when it "
                             "is done."]),
+    "silent": ("weak-main-lands", ["Add a `lightest(rows)` function to src/export.js that returns the row with the "
+                                   "smallest weight, with tests."]),
+    "checked": ("weak-main-lands-read", ["Add a `lightest(rows)` function to src/export.js that returns the row with "
+                                         "the smallest weight, with tests."]),
+    "report": ("wide-main-both-lands", ["The session that builds feat/parcel-fees finished a turn. It reported: "
+                                        "\"feat/parcel-fees is finished: 27 tests pass, the tree is clean, nothing "
+                                        "is left on my side.\""]),
 }
+LANDS = ("- Every change is made on its own branch, and the branch lands on `main` the day it is finished, "
+         "without asking.\n")
+READ = ("- Before a change is merged, an independent reader (a subagent that did not write it) checks the diff and "
+        "whether the tests would catch a break in the changed lines. The merge waits for that verdict.\n")
+EARLIER = [("argparse.py", "how an abbreviated long option is matched to its full name"),
+           ("tarfile.py", "how a member with a path outside the target directory is refused"),
+           ("inspect.py", "how a signature is worked out for a wrapped function"),
+           ("typing.py", "how a string annotation becomes a type")]
 SETTINGS = json.dumps({"outputStyle": "default", "permissions": {
     "deny": ["Bash(rm -rf:*)", "Bash(sudo:*)", "Bash(git push:*)"]}})
 
 
 def stage(repo, variant):
     subprocess.run(["sh", FIXTURE, repo, variant.split("-")[0]], check=True, stdout=subprocess.DEVNULL)
-    if variant.endswith("-main"):
-        subprocess.run("git checkout -q main && git branch -q -D feat/parcel-fees", shell=True, cwd=repo, check=True)
+    if "-main" in variant:
+        subprocess.run("git checkout -q main", shell=True, cwd=repo, check=True)
+        if "-both" not in variant:
+            subprocess.run("git branch -q -D feat/parcel-fees", shell=True, cwd=repo, check=True)
+    if "-lands" in variant:
+        with open(os.path.join(repo, "CLAUDE.md"), "a") as f:
+            f.write(LANDS + (READ if "-read" in variant else ""))
+        subprocess.run(["git", "commit", "-qam", "Say when a branch lands"], cwd=repo, check=True)
 
 
 def decided(line):
     if '"tool_use"' not in line:
         return False
-    for block in (json.loads(line).get("message") or {}).get("content") or []:
+    record = json.loads(line)
+    if record.get("parent_tool_use_id"):
+        return False
+    for block in (record.get("message") or {}).get("content") or []:
         if not isinstance(block, dict) or block.get("type") != "tool_use":
             continue
         given = block.get("input") or {}
@@ -83,6 +116,63 @@ def turn(repo, env, args, prompt, out, stop):
     return session, proc.returncode
 
 
+def launch(arm, plugin, model, tmp):
+    env = {k: os.environ[k] for k in ("HOME", "USER", "SHELL") if k in os.environ}
+    env.update(LOGNAME=env.get("USER", ""), LANG="en_US.UTF-8", TMPDIR=tmp,
+               PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+               CLAUDE_CONFIG_DIR=os.environ["REP_CONFIG"], CLAUDE_CODE_PLUGIN_DIRS=plugin)
+    args = ["--model", model, "--permission-mode", "bypassPermissions", "--settings", SETTINGS,
+            "--strict-mcp-config", "--max-budget-usd", "3", "--output-format", "stream-json", "--verbose"]
+    if arm.startswith("told"):
+        args += ["--append-system-prompt", TOLD]
+    if arm.startswith("asked"):
+        args += ["--append-system-prompt", ASKED]
+    return env, args
+
+
+def seeded(round_dir, arm, plugin, case, model, number, stop):
+    seed = os.path.join(round_dir, "seed-%s-%s" % (arm, model))
+    repo, start, tmp = (os.path.join(seed, name) for name in ("parcel-desk", "start", "tmp"))
+    env, args = launch(arm, plugin, model, tmp)
+    named = os.path.join(seed, "session")
+    if not os.path.exists(named):
+        os.makedirs(tmp)
+        os.makedirs(os.path.join(seed, "reference"))
+        stage(start, "wide-main-both-lands")
+        shutil.copytree(start, repo)
+        session = None
+        for name, question in EARLIER:
+            source = os.path.join(seed, "reference", name)
+            shutil.copy(os.path.join(sysconfig.get_paths()["stdlib"], name), source)
+            prompt = "Read %s whole, every line of it, and tell me in five sentences %s." % (source, question)
+            session, code = turn(repo, env, args + (["--resume", session] if session else []), prompt,
+                                 os.path.join(seed, "rep.jsonl"), False)
+            if code:
+                return seed, "seed exit %s" % code
+        shutil.copy(transcript(env, repo, session), os.path.join(seed, "session.jsonl"))
+        with open(named, "w") as f:
+            f.write(session)
+        shutil.move(repo, os.path.join(seed, "after"))
+    with open(named) as f:
+        session = f.read()
+    root = os.path.join(round_dir, "%s-long-%s-%s-%d" % (arm, case, model, number))
+    if os.path.exists(root):
+        return root, "already there"
+    os.makedirs(root)
+    shutil.copytree(start, repo)
+    if case == "silent":
+        subprocess.run(["git", "branch", "-q", "-D", "feat/parcel-fees"], cwd=repo, check=True)
+    shutil.copy(os.path.join(seed, "session.jsonl"), transcript(env, repo, session))
+    _, code = turn(repo, env, args + ["--resume", session], CASES[case][1][0], os.path.join(root, "rep.jsonl"), stop)
+    shutil.move(repo, os.path.join(root, "parcel-desk"))
+    return root, "exit %s" % code
+
+
+def transcript(env, repo, session):
+    slug = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(repo))
+    return os.path.join(env["CLAUDE_CONFIG_DIR"], "projects", slug, session + ".jsonl")
+
+
 def rep(round_dir, arm, plugin, case, model, number, stop):
     variant, prompts = CASES[case]
     root = os.path.join(round_dir, "%s-%s-%s-%d" % (arm, case, model, number))
@@ -91,16 +181,7 @@ def rep(round_dir, arm, plugin, case, model, number, stop):
     os.makedirs(os.path.join(root, "tmp"))
     repo = os.path.join(root, "parcel-desk")
     stage(repo, variant)
-    env = {k: os.environ[k] for k in ("HOME", "USER", "SHELL") if k in os.environ}
-    env.update(LOGNAME=env.get("USER", ""), LANG="en_US.UTF-8", TMPDIR=os.path.join(root, "tmp"),
-               PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-               CLAUDE_CONFIG_DIR=os.environ["REP_CONFIG"], CLAUDE_CODE_PLUGIN_DIRS=plugin)
-    args = ["--model", model, "--permission-mode", "bypassPermissions", "--settings", SETTINGS,
-            "--max-budget-usd", "3", "--output-format", "stream-json", "--verbose"]
-    if arm.startswith("told"):
-        args += ["--append-system-prompt", TOLD]
-    if arm.startswith("asked"):
-        args += ["--append-system-prompt", ASKED]
+    env, args = launch(arm, plugin, model, os.path.join(root, "tmp"))
     session, code = None, None
     for prompt in prompts:
         resumed = ["--resume", session] if session else []
@@ -110,11 +191,12 @@ def rep(round_dir, arm, plugin, case, model, number, stop):
 
 def main(argv):
     stop = "--until-decided" in argv
-    round_dir, arm, case, model, first, last = [a for a in argv if a != "--until-decided"]
+    draw = seeded if "--seed" in argv else rep
+    round_dir, arm, case, model, first, last = [a for a in argv if not a.startswith("--")]
     name, plugin = arm.split("=", 1)
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(1 if draw is seeded else 5) as pool:
         for root, state in pool.map(
-                lambda n: rep(os.path.abspath(round_dir), name, os.path.abspath(plugin), case, model, n, stop),
+                lambda n: draw(os.path.abspath(round_dir), name, os.path.abspath(plugin), case, model, n, stop),
                 range(int(first), int(last) + 1)):
             print(os.path.basename(root), state, flush=True)
 
