@@ -133,7 +133,7 @@ Thirteen mutations once survived a suite that honestly passed: the tests could n
 The skill runs ten to twelve targeted mutations over the new lines (every non-equivalent
 survivor is a missing assertion), re-checks the design's claims about outside systems
 against evidence, and keeps written verification records to exactly what ran. Before
-1.24.0 this skill was called `implementation-gates`.
+2.0.0 this skill was called `implementation-gates`.
 
 **[`writing-plan-docs`](skills/writing-plan-docs/SKILL.md) — the doc describes the destination, never the route.**
 Plan documents decay into changelogs — deviation lists, review-round narration, stale
