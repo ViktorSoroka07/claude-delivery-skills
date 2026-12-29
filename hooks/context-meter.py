@@ -41,10 +41,10 @@ phase past 70% of the window and once past 85%, at a prompt or after a Bash
 call, and after every automatic compaction. A long turn passes from 70% to the
 compaction with no prompt, so the Bash call whose line goes out also hands the
 session the same measurement. Not every surface draws a `systemMessage`, so the
-session is asked to say the 70% and 85% lines itself: once per band at a prompt,
-whether or not a Bash call already gave the person that band's line. After a
-Bash call it is asked for nothing: what a session says in the middle of a turn
-is not in the message the person reads.
+session is asked to say the line itself: once per band at a prompt, whether or
+not a Bash call already gave the person that band's line, and after an automatic
+compaction. After a Bash call it is asked for nothing: what a session says in the
+middle of a turn is not in the message the person reads.
 
 What a Bash call said is kept as files in a folder of this user's own in the
 temp folder, created exclusively, because parallel calls return together before
@@ -131,6 +131,11 @@ UNREAD = " If nobody reads your output (a worker, a scripted run), say nothing o
 RELAY_AT_PROMPT = (
     "If a person reads this chat, begin your reply with one plain sentence in their language "
     "saying this: \"%s\"." + UNREAD
+)
+
+RELAY_REPLACED = (
+    "If a person reads this chat, begin your reply with one plain sentence in their language "
+    "saying this: \"%s\", then continue." + UNREAD
 )
 
 COST_MARK = "each turn from here costs the whole transcript"
@@ -432,7 +437,7 @@ def after_compaction(payload, path):
         except OSError:
             pass
     if not asked_for(before):
-        emit("SessionStart", [], REPLACED)
+        emit("SessionStart", [RELAY_REPLACED % REPLACED], REPLACED)
 
 
 def after_bash(payload, path):

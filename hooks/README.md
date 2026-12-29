@@ -428,35 +428,36 @@ skill it backs and the switch that turns it off where one exists.
     call, once past 70% of the window ("This chat is about 72% full...") and once
     past 85%, and after every automatic compaction, that the earlier part of the
     chat was replaced by a summary. The desktop app does not show it, so the session
-    is also asked to say the first two to the person at the start of its reply, in
-    their language, or nothing where nobody reads its output: at the first prompt
-    past 70% and the first past 85%, with the size measured there, even where a Bash
-    call already gave the person that line. The Bash call that brings the person's
-    line asks for none of that and hands the session its own line, so a long turn,
-    which can pass from 70% to the compaction with no prompt, meets the measurement
-    before the window fills. The request at a prompt is tested at 70%
+    is also asked to say the line to the person at the start of its reply, in their
+    language, or nothing where nobody reads its output: at the first prompt past 70%
+    and the first past 85%, with the size measured there, even where a Bash call
+    already gave the person that line; and once after an automatic compaction. The
+    Bash call that brings the person's line asks for none of that and hands the
+    session its own line, so a long turn, which can pass from 70% to the compaction
+    with no prompt, meets the measurement before the window fills. The request at a
+    prompt is tested at 70%
     ([record](../evals/context-meter-asks-for-the-persons-line/results/manual-run.md)).
-    The 85% text at a prompt and the session's line after a Bash call are
-    unverified: they landed as a loan, and its `BACKLOG.md` entry holds the readings
-    that keep them or take them out. A phase, the stretch between two compactions,
-    is told once per band. After a Bash call that is held by marker files in a
-    `delivery-skills-window-<user id>` folder in the temp folder, created
-    exclusively, so parallel calls that return together give one line; at a prompt
-    it is read from the transcript, so a prompt another hook stopped, which leaves
-    nothing there, gives the line and the request again when it is sent again. Where
-    that folder cannot be written, or is a link or another user's, only the
-    session's line at a prompt goes out. The lines at 70% and 85% need a window that
-    is known and not yet passed, and are not said where the project's own settings
-    give an `autoCompactWindow` and no variable sets the size, since the meter does
-    not read it and the figure would be wrong. The line after a compaction gives no
-    figure and needs no window. It names no cause either: an automatic compaction
-    does not mean the window filled, since Claude Code also compacts a large session
-    that comes back after about an hour idle. A compaction the person asked for
-    brings no line. All are silent in a subagent and turned off with the window
-    lines. After a Bash call only the transcript's last megabyte is read. The size
-    read as a compaction ends is the size before it, and is kept so that the next
-    reading does not report it. A Bash call that fails fires no event the meter
-    listens to.
+    The 85% text at a prompt, the request after a compaction and the session's line
+    after a Bash call are unverified: they landed as a loan, and its `BACKLOG.md`
+    entry holds the readings that keep them or take them out. A phase, the stretch
+    between two compactions, is told once per band. After a Bash call that is held
+    by marker files in a `delivery-skills-window-<user id>` folder in the temp
+    folder, created exclusively, so parallel calls that return together give one
+    line; at a prompt it is read from the transcript, so a prompt another hook
+    stopped, which leaves nothing there, gives the line and the request again when
+    it is sent again. Where that folder cannot be written, or is a link or another
+    user's, only the session's line at a prompt goes out. The lines at 70% and 85%
+    need a window that is known and not yet passed, and are not said where the
+    project's own settings give an `autoCompactWindow` and no variable sets the
+    size, since the meter does not read it and the figure would be wrong. The line
+    after a compaction gives no figure and needs no window. It names no cause
+    either: an automatic compaction does not mean the window filled, since Claude
+    Code also compacts a large session that comes back after about an hour idle. A
+    compaction the person asked for brings no line. All are silent in a subagent and
+    turned off with the window lines. After a Bash call only the transcript's last
+    megabyte is read. The size read as a compaction ends is the size before it, and
+    is kept so that the next reading does not report it. A Bash call that fails
+    fires no event the meter listens to.
 
 ### Poll watch: `poll-watch.py`
 

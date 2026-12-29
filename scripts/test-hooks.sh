@@ -2641,6 +2641,8 @@ out=$(compacting wl9 auto | meter 2>/dev/null)
 empty "window line prints nothing before an automatic compaction" "$out"
 out=$(compacted wl9 | meter 2>/dev/null)
 same "window line tells the person of an automatic compaction" "$replaced" "$(seen "$out")"
+contains "window line answers a compaction as a session start" "$out" '"hookEventName": "SessionStart"'
+same "window line asks the session after an automatic compaction to say so and continue" "If a person reads this chat, begin your reply with one plain sentence in their language saying this: \"$replaced\", then continue.$unread" "$(context_of "$out")"
 out=$(bash_call wl9 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
 empty "window line does not report the size from before the compaction after a Bash call" "$out"
 out=$(prompted wl9 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
