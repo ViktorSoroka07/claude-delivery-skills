@@ -47,6 +47,13 @@ a read.
   `removal_from_the_merge_queue`, `a_merge_shown_late_is_not_a_removal`,
   `a_return_to_the_queue_clears_a_suspected_removal` and
   `a_suspicion_ahead_of_the_clock_starts_again`.
+  - **A removal reported late reads as a new one.** The script does not see a
+    session push and arm the merge again between the removal and its report, so
+    the `DEQUEUED` line says how long ago the request was first seen out: whole
+    seconds under two minutes, whole minutes from there. The count starts from
+    `removal_since`, which a clock
+    set back behind it restarts; any other step shifts the age. Test
+    `a_removal_reported_late_says_how_long_ago`.
 - **An all-done state true at the baseline would fire at once.** The finish
   exit is armed only once a check has been seen pending, at the baseline or
   after it, and disarms when it fires. A new head starts the arming over.

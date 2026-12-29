@@ -477,7 +477,8 @@ def evaluate(st, snap, me, ignore, asked, answered):
         if not 0 <= age:
             since = answered
         elif age >= REMOVAL_SETTLE_SECONDS:
-            add("DEQUEUED", "removed from the merge queue; the request is still open at %s" % snap["head"][:12])
+            add("DEQUEUED", "removed from the merge queue; the request is still open at %s, first seen out %s ago" % (
+                snap["head"][:12], "%d seconds" % age if age < 120 else "%d minutes" % (age // 60)))
             since = None
     elif out and st["queued_seen"]:
         since = answered
