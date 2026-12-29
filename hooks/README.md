@@ -244,9 +244,12 @@ skill it backs and the switch that turns it off where one exists.
     which the delegate-unwatched hook and `scripts/skill-reach.py` share. A session
     started that way runs on its starter's model, and a coordinator runs on the
     dearest one, so a build meant for a smaller model runs on the largest and only
-    the bill says so. The refusal asks for the model the requester named, or one
-    tier below the session's own, stated in the line that announces the start, and
-    names no model id, since the hook cannot know the session's tier; a `cmux agent new`
+    the bill says so. The refusal asks for the model the requester named; with none
+    named, for the one a stronger reviewer model picks, where one is configured for
+    the session, and only that reviewer or the requester puts it above the
+    session's own; with no reviewer configured, and a child that writes code, runs
+    a bed or reviews a diff, for one tier below the session's own. The choice is
+    stated in the line that announces the start. The refusal names no model id, since the hook cannot know the session's tier; a `cmux agent new`
     is told `-m claude/<model>`, since its `--model` takes a harness first, and an `agent start` to give the flag
     to its launcher behind `--`. It passes the
     start tool's shapes its schema gives no model (a proposal's start, an offer

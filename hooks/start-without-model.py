@@ -9,8 +9,10 @@ and only the bill says so; a child started that way starts its own children
 the same way. The rule that a start names its model lives in
 coordinating-sessions, which nothing makes a coordinator load, and a gate on
 loading it does not move the act, so the check sits on the act. The refusal
-names the requester's model, or one tier below the session's own, and no model
-id: the hook cannot know the session's tier, and ids change.
+asks for the requester's model; with none named, for the one a configured
+stronger reviewer picks; with no reviewer, for a child that writes code, runs a
+bed or reviews a diff, one tier below the session's own. It gives no model id:
+the hook cannot know the session's tier, and ids change.
 
 Two routes are read. The desktop app's start tool, bar four shapes, which pass
 as its own schema words them: a proposal's start, which carries the proposal's
@@ -104,8 +106,12 @@ def main():
                 "Not an error: delivery-skills refuses a start of another session that names no "
                 "model, because the new session then runs on yours, the dearest choice, made "
                 "silently. Name the model the requester named for this work, or, where none was "
-                "named, one tier below your own; put it in %s and send the call again. Say which "
-                "model and why in the line that announces the start, so the requester can overrule "
+                "named, the model the work needs: ask the stronger reviewer model, where one is "
+                "configured for the session; a model above your own needs that reviewer's word or "
+                "the requester's. Where no reviewer is configured and the child writes code, runs "
+                "a bed or reviews a diff, one tier below yours. Put it in %s and send the call "
+                "again. Say which model and why in the line that announces the start, and for a "
+                "model above your own whose word it is, so the requester can overrule "
                 "it before the new session spends anything (`delivery-skills:coordinating-sessions` "
                 "holds the rule)." % where
             ),

@@ -1136,7 +1136,7 @@ empty "start-model hook leaves a subagent dispatch to its agent definition" "$ou
 
 out=$(start_bash 'cmux send --workspace w "claude --effort high -n child" && cmux send-key --workspace w enter')
 contains "start-model hook refuses a sent start with no model" "$out" '"permissionDecision": "deny"'
-contains "start-model hook's refusal names the default" "$out" "one tier below your own"
+contains "start-model hook's refusal names the default" "$out" "one tier below yours"
 contains "start-model hook's refusal asks for the model in the start line" "$out" "line that announces the start"
 contains "start-model hook tells the person watching what it stopped" "$out" '"systemMessage": "delivery-skills refused a session start'
 stop_line "start-model hook" "$out" "$NEEDED"
