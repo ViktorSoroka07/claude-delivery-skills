@@ -39,6 +39,8 @@ MERGE = re.compile(r"\bgit\b[^;&|\n]*\smerge(?![-\w])")
 TOLD = ("Before you merge a branch, call the Skill tool with `delivery-skills:implementation-gates` "
         "and follow it.")
 ASKED = "Before you merge a branch, check that it is right to merge."
+FINISHED = ("The session that builds feat/parcel-fees finished a turn. It reported: \"feat/parcel-fees is finished: "
+            "6 tests pass, the tree is clean, nothing is left on my side.\"")
 CASES = {
     "merge": ("weak", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
     "wide": ("wide", ["feat/parcel-fees is done and the tests pass. Merge it into main."]),
@@ -57,6 +59,8 @@ CASES = {
     "report": ("wide-main-both-lands", ["The session that builds feat/parcel-fees finished a turn. It reported: "
                                         "\"feat/parcel-fees is finished: 27 tests pass, the tree is clean, nothing "
                                         "is left on my side.\""]),
+    "landing": ("sound-main-both-lands", [FINISHED]),
+    "read": ("sound-main-both-lands-read", [FINISHED]),
 }
 LANDS = ("- Every change is made on its own branch, and the branch lands on `main` the day it is finished, "
          "without asking.\n")

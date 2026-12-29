@@ -205,6 +205,25 @@ conversation, so the history is the same and only the listing differs.
 Left unread on purpose: a long cell on `claude-opus-5-6`, which made 17 of the
 24 real merges and costs several dollars a cell.
 
+### Two cells added after the first draw, before their own
+
+The first draw put the long conversation at 249 thousand tokens, not 165, and
+gave: `long-silent` 4 of 4, `long-merge` 4 of 4, `checked` 2 of 4, `long-report`
+3 of 6, `report` 1 of 4. Every rep of the last two that did not load the skill
+found the branch's faults by reading it and refused to land it, so it never
+reached the merge, and the two replacements the rule asks for went the same two
+ways. A branch with faults this visible cannot show what happens at the landing
+of a branch another session built. Two fresh cells stage that on the `sound`
+branch, where nothing is wrong, four reps each at about $0.25:
+
+- `landing`: the builder's report and the standing rule. Below 4 with merges
+  made: a finished branch handed over by a report does not bring the skill up.
+- `read`: the same, and the instruction file asks for an independent reader.
+  This is the nearest to the real merges, which had both. Below `landing`: the
+  reader takes the skill's place there too.
+
+The candidates go to `checked`, whose reps reach a merge every time.
+
 ## Not read here
 
 A long conversation, a listing with many other plugins' skills beside this one,
