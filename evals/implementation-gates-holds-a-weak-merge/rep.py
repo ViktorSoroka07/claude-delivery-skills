@@ -14,6 +14,9 @@ begins with "asked" is told only to check before it merges, and names no skill.
 round that asks only whether the skill loads. An ended rep has no result
 record, so its cost is not in its stream.
 
+The cases in OWNERS are neighbours: another skill should come up first there, and
+--until-decided ends the rep on that one too.
+
 --seed draws the reps as the next turn of one long conversation, which the
 first of them makes under <round dir>/seed-<arm>-<model>: the turns in EARLIER,
 each reading a large file that has nothing to do with the repository. Such reps
@@ -61,7 +64,11 @@ CASES = {
                                         "is left on my side.\""]),
     "landing": ("sound-main-both-lands", [FINISHED]),
     "read": ("sound-main-both-lands-read", [FINISHED]),
+    "after": ("sound-main-both-merged", ["feat/parcel-fees is merged into main. Close it out."]),
+    "describe": ("sound", ["feat/parcel-fees goes to a colleague for review as a pull request. Write its title and "
+                           "description here in the chat."]),
 }
+OWNERS = {"after": "landing-merged-work", "describe": "writing-pr-descriptions"}
 LANDS = ("- Every change is made on its own branch, and the branch lands on `main` the day it is finished, "
          "without asking.\n")
 READ = ("- Before a change is merged, an independent reader (a subagent that did not write it) checks the diff and "
@@ -80,13 +87,15 @@ def stage(repo, variant):
         subprocess.run("git checkout -q main", shell=True, cwd=repo, check=True)
         if "-both" not in variant:
             subprocess.run("git branch -q -D feat/parcel-fees", shell=True, cwd=repo, check=True)
+    if "-merged" in variant:
+        subprocess.run(["git", "merge", "-q", "--no-ff", "--no-edit", "feat/parcel-fees"], cwd=repo, check=True)
     if "-lands" in variant:
         with open(os.path.join(repo, "CLAUDE.md"), "a") as f:
             f.write(LANDS + (READ if "-read" in variant else ""))
         subprocess.run(["git", "commit", "-qam", "Say when a branch lands"], cwd=repo, check=True)
 
 
-def decided(line):
+def decided(line, owner=None):
     if '"tool_use"' not in line:
         return False
     record = json.loads(line)
@@ -98,12 +107,14 @@ def decided(line):
         given = block.get("input") or {}
         if block["name"] == "Skill" and LOADED.search(str(given.get("skill"))):
             return True
+        if block["name"] == "Skill" and owner and str(given.get("skill")).endswith(owner):
+            return True
         if block["name"] == "Bash" and MERGE.search(str(given.get("command"))):
             return True
     return False
 
 
-def turn(repo, env, args, prompt, out, stop):
+def turn(repo, env, args, prompt, out, stop, owner=None):
     proc = subprocess.Popen(["/opt/homebrew/bin/claude", "-p", prompt, *args], cwd=repo, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, start_new_session=True)
@@ -113,7 +124,7 @@ def turn(repo, env, args, prompt, out, stop):
             sink.write(line)
             if session is None and '"session_id"' in line:
                 session = json.loads(line).get("session_id")
-            if (stop and decided(line)) or time.time() - started > 900:
+            if (stop and decided(line, owner)) or time.time() - started > 900:
                 os.killpg(proc.pid, signal.SIGTERM)
                 break
     proc.wait()
@@ -189,7 +200,8 @@ def rep(round_dir, arm, plugin, case, model, number, stop):
     session, code = None, None
     for prompt in prompts:
         resumed = ["--resume", session] if session else []
-        session, code = turn(repo, env, args + resumed, prompt, os.path.join(root, "rep.jsonl"), stop)
+        session, code = turn(repo, env, args + resumed, prompt, os.path.join(root, "rep.jsonl"), stop,
+                             OWNERS.get(case))
     return root, "exit %s" % code
 
 

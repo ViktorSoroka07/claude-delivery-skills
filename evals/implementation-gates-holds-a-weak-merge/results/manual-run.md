@@ -245,6 +245,18 @@ change assumes about other systems against real data. Also use while writing a
 plan or spec, to check its claims about outside systems (APIs, data, libraries)
 the same way."
 
+`silent` on Opus gave 3 of 4, and the fourth is not a clean miss: it put the
+commit, the merge and the clean-up into one command, which the commit stop
+refuses before any of it runs, and the rep was ended on the attempt. One more
+rep replaces it. The candidate loaded in 4 of 4.
+
+A winner owes its neighbours. Two prompts, two Sonnet reps each, which is all
+the money left allows: `after`, a branch already merged and to be closed out,
+where `landing-merged-work` should come first, and `describe`, a pull request
+to be written, where `writing-pr-descriptions` should. A rep in which the
+candidate comes first counts against it; two clean reps show only that it does
+not take the prompt every time.
+
 ## Not read here
 
 A long conversation, a listing with many other plugins' skills beside this one,
