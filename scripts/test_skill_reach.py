@@ -514,6 +514,33 @@ def more_acts(store):
            done, got, ["5", "2", "1", "2"])
 
 
+def plan_doc_shapes_left_out(store):
+    scratch = "/private/tmp/claude-501/-p/session/scratchpad/"
+    store.add("owned", [write("/p/docs/plans/q.md")])
+    store.add("release-notes", [write("/p/docs/plans/release-notes-1.2.3.md")])
+    store.add("release-notes-shouted", [write("/p/docs/plans/RELEASE_NOTES.md")])
+    store.add("release-folder-notes", [write("/p/docs/plans/release-1.2.0/notes.md")])
+    store.add("release-folder-notes-windows", [write("C:\\p\\docs\\plans\\release-v1.2\\notes.md")])
+    store.add("scratchpad", [write(scratch + "saved-plan-review.md"), write(scratch + "CLAUDE.md")])
+    done = run(store)
+    expect("release notes and a session's scratchpad files are no plan documents",
+           done, first(reach(done, PLANS)), "1")
+    expect("a file left out of the plan documents still counts as what else it is",
+           done, first(reach(done, ("verifying-before-sending", "skill_prose_write"))), "1")
+
+
+def plan_doc_near_misses(store):
+    store.add("plan-for-the-notes", [write("/p/docs/plans/release-notes-plan.md")])
+    store.add("findings-about-the-notes", [write("/p/docs/plans/findings-release-notes.md")])
+    store.add("unversioned-folder", [write("/p/docs/plans/release-2-migration/notes.md")])
+    store.add("other-file-in-release", [write("/p/docs/plans/release-1.2.0/upgrade.md")])
+    store.add("own-scratchpad-folder", [write("/p/scratchpad/plan.md")])
+    store.add("ledger-named-claude", [write("/p/claude-501/docs/plans/q.md")])
+    done = run(store)
+    expect("a name or folder that only resembles a left-out shape is still a plan document",
+           done, first(reach(done, PLANS)), "6")
+
+
 def segments(store):
     store.add("help-then-open", [bash("git commit --help && gh pr create --fill")])
     store.add("piped", [bash("git log | head -3; git commit -m x")])
@@ -833,7 +860,7 @@ def legend(store):
 
 def main():
     for test in (loads, gated, listed_ahead, pilot_comment, pilot_where, pilot_check, by_source, shell_text, presence, window, default_window, dating, discovery, project, neighbours, acts,
-                 more_acts, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
+                 more_acts, plan_doc_shapes_left_out, plan_doc_near_misses, segments, typed_origins, unanswered, code_edits, instruction_prose, landings, requests_by_pattern, typed_command_request, requests, dispatches, local_table, damaged, refusals, retention, legend):
         with_store(test)
     rewritten_comments()
     return 1 if FAILURES else 0

@@ -138,7 +138,7 @@ ACTS = {
     "dispatch4": "a conversation's fourth subagent dispatch, or a workflow run",
     "memory_write": "a Write or Edit under a project's memory folder",
     "plan_doc_write": "a Write or Edit of a .md file whose name holds plan, spec, findings or analysis, "
-                      "or that sits under a plans or specs folder",
+                      "or that sits under a plans or specs folder; release notes and a session's scratchpad left out",
     "skill_prose_write": "a Write or Edit of a SKILL.md, MAINTAINING.md, CLAUDE.md, session brief or CONTRIBUTING.md, "
                          "or of an agent file in a .claude or plugins tree or that opens with frontmatter",
     "code_edit": "a Write or Edit of a source file, by its extension",
@@ -161,6 +161,12 @@ PATH_ACTS = {
     "skill_prose_write": re.compile(
         r"/skills/[^/]+/(?:SKILL|MAINTAINING)\.md$|(?:^|/)CLAUDE\.md$|session-brief\.md$|CONTRIBUTING\.md$"),
 }
+# Release notes and a session's scratchpad are not read later for current state: writing-plan-docs does not
+# own them, and counting them reports misses that are none.
+NOT_PLAN_DOC = re.compile(
+    r"(?:^|/)release[-_]?notes(?:-v?\d+(?:\.\d+)*)?\.md$"
+    r"|/release-v?\d+\.\d+(?:\.\d+)?/notes\.md$"
+    r"|/claude-\d+/[^/]+/[^/]+/scratchpad/", re.I)
 # an agent file is instruction prose in a .claude or plugin tree, or where it opens as one does; any other agents/ folder is not
 AGENT_FILE = re.compile(r"/agents/[^/]+\.md$")
 AGENT_TREE = re.compile(r"/\.claude(?:-plugin)?/|/plugins?/")
@@ -416,6 +422,8 @@ def edited(known, given):
 def file_acts(given, held=None):
     path = str(given.get("file_path") or "").replace("\\", "/")
     found = [act for act, pattern in PATH_ACTS.items() if pattern.search(path)]
+    if "plan_doc_write" in found and NOT_PLAN_DOC.search(path):
+        found.remove("plan_doc_write")
     if AGENT_FILE.search(path) and (AGENT_TREE.search(path) or AGENT_FRONTMATTER.match(
             str(given.get("content") or given.get("old_string") or ""))):
         found.append("skill_prose_write")
