@@ -40,11 +40,18 @@ The person gets a line of their own, a `systemMessage` no model reads: once per
 phase past 70% of the window and once past 85%, at a prompt or after a Bash
 call, and after every automatic compaction. A long turn passes from 70% to the
 compaction with no prompt, so the Bash call whose line goes out also hands the
-session the same measurement.
+session the same measurement. Not every surface draws a `systemMessage`, so the
+session is asked to say the 70% and 85% lines itself: once per band at a prompt,
+whether or not a Bash call already gave the person that band's line. After a
+Bash call it is asked for nothing: what a session says in the middle of a turn
+is not in the message the person reads.
 
-What was said is kept as files in a folder of this user's own in the temp
-folder, created exclusively, because parallel calls return together before any
-line is in the transcript; where they cannot be kept, none of this goes out.
+What a Bash call said is kept as files in a folder of this user's own in the
+temp folder, created exclusively, because parallel calls return together before
+any line is in the transcript. A prompt reads the transcript instead: another
+hook can stop the prompt, and a stopped one leaves no record, so the prompt sent
+again carries what the first one lost. Where the files cannot be kept, none of
+this goes out.
 Until the compaction's boundary is on disk the transcript still gives the size
 before it, so the size read as the compaction ends is kept too and never
 reported again.
@@ -98,14 +105,18 @@ LINE = (
     "unwritten when the window fills is what no later session can recover."
 )
 
+FILLING_MARK = "When it fills, its earlier part is replaced"
+
 FILLING = (
-    "This chat is about %d%% full. When it fills, its earlier part is replaced by a short "
+    "This chat is about %d%% full. " + FILLING_MARK + " by a short "
     "summary and details can be lost. After the current step, ask Claude to \"write a summary "
     "for a new chat\" and continue there."
 )
 
+ALMOST_MARK = "full and will soon be shortened automatically"
+
 ALMOST = (
-    "This chat is about %d%% full and will soon be shortened automatically. Ask Claude now to "
+    "This chat is about %d%% " + ALMOST_MARK + ". Ask Claude now to "
     "\"write a summary for a new chat\" and continue there."
 )
 
@@ -113,6 +124,13 @@ REPLACED = (
     "The earlier part of this chat was just replaced automatically by a short summary; details "
     "may be gone. If Claude forgets something, say it again, or ask for \"a summary for a new "
     "chat\"."
+)
+
+UNREAD = " If nobody reads your output (a worker, a scripted run), say nothing of it."
+
+RELAY_AT_PROMPT = (
+    "If a person reads this chat, begin your reply with one plain sentence in their language "
+    "saying this: \"%s\"." + UNREAD
 )
 
 COST_MARK = "each turn from here costs the whole transcript"
@@ -350,17 +368,48 @@ def window_line(tokens, limit):
     return LINE % (round(100.0 * tokens / limit), thousands(tokens), thousands(limit))
 
 
-def band_line(payload, tokens, limit):
-    """The person's line for the band the session is in, for the one call a phase that wins that band's marker;
-    None where the project gives a size of its own, since the figure would be against another."""
-    if project_names_window():
-        return None
-    nearly = tokens >= limit * NEARLY_FULL
-    if not claim(marker(payload, "85" if nearly else "70")):
-        return None
+def claim_band(payload, nearly):
+    """True for the one call a phase that wins the band's marker; the higher band spends the lower one's too."""
+    won = claim(marker(payload, "85" if nearly else "70"))
     if nearly:
         claim(marker(payload, "70"))
-    return (ALMOST if nearly else FILLING) % round(100.0 * tokens / limit)
+    return won
+
+
+def band_line(tokens, limit):
+    return (ALMOST if tokens >= limit * NEARLY_FULL else FILLING) % round(100.0 * tokens / limit)
+
+
+def said_in_phase(path, marks):
+    """(asked, shown): whether the transcript holds a request to say a line with one of `marks`, and whether it
+    holds that line shown to the person. A prompt another hook stopped leaves neither, so the next one says both."""
+    shown = False
+    for event in phase(path):
+        if any(told(path, mark, [event]) for mark in marks):
+            return True, shown
+        attachment = event.get("attachment")
+        if isinstance(attachment, dict) and attachment.get("type") == "hook_system_message":
+            shown = shown or any(mark in str(attachment.get("content")) for mark in marks)
+    return False, shown
+
+
+def can_tell_stale(payload):
+    """False where a compaction's size could not be kept, since the size read next may be the one before it."""
+    path = marker(payload, "compact")
+    return bool(path) and (bool(kept(path)) or not os.path.lexists(path))
+
+
+def lines_at_prompt(payload, path, tokens, limit):
+    """(the person's line, the request to say it), each None where the phase has had it or the figure may be wrong."""
+    if project_names_window() or not can_tell_stale(payload):
+        return None, None
+    nearly = tokens >= limit * NEARLY_FULL
+    asked, shown = said_in_phase(path, (ALMOST_MARK,) if nearly else (FILLING_MARK, ALMOST_MARK))
+    if asked:
+        return None, None
+    claim_band(payload, nearly)
+    line = band_line(tokens, limit)
+    return None if shown else line, RELAY_AT_PROMPT % line
 
 
 def before_compaction(payload):
@@ -391,29 +440,28 @@ def after_bash(payload, path):
     limit = window(model)
     if limit is None or not limit * THRESHOLD <= tokens <= limit or is_stale(payload, tokens):
         return
-    person = band_line(payload, tokens, limit)
-    if person:
-        emit("PostToolUse", [window_line(tokens, limit)], person)
+    if not project_names_window() and claim_band(payload, tokens >= limit * NEARLY_FULL):
+        emit("PostToolUse", [window_line(tokens, limit)], band_line(tokens, limit))
 
 
 def at_prompt(payload, path):
     tokens, model = last_call(path)
     limit = window(model)
-    context = person = None
+    context = person = relay = None
     if limit == 0 or is_stale(payload, tokens):
         pass
     elif limit is not None and tokens > limit:
         context = MISCALIBRATED % (thousands(tokens), thousands(limit))
     elif limit is not None and tokens >= limit * THRESHOLD:
         context = window_line(tokens, limit)
-        person = band_line(payload, tokens, limit)
+        person, relay = lines_at_prompt(payload, path, tokens, limit)
     elif tokens >= COST_TOKENS and last_turn_is_a_seam(path) and not told(path, COST_MARK):
         context = COST % thousands(tokens)
     try:
         start = startup_load.report(path)
     except Exception:
         start = None
-    emit("UserPromptSubmit", [text for text in (start, context) if text], person)
+    emit("UserPromptSubmit", [text for text in (start, context, relay) if text], person)
 
 
 def emit(event, model, person):

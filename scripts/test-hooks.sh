@@ -2474,11 +2474,10 @@ window_line_rows() {
 usage_line 2000 142000 > "$WORK/wl-72.jsonl"
 usage_line 2000 170000 > "$WORK/wl-86.jsonl"
 usage_line 2000 137000 > "$WORK/wl-69.jsonl"
-usage_line 2000 148000 > "$WORK/wl-75.jsonl"
-usage_line 2000 174000 > "$WORK/wl-88.jsonl"
 filling='This chat is about 72% full. When it fills, its earlier part is replaced by a short summary and details can be lost. After the current step, ask Claude to "write a summary for a new chat" and continue there.'
 almost='This chat is about 86% full and will soon be shortened automatically. Ask Claude now to "write a summary for a new chat" and continue there.'
 replaced='The earlier part of this chat was just replaced automatically by a short summary; details may be gone. If Claude forgets something, say it again, or ask for "a summary for a new chat".'
+unread=' If nobody reads your output (a worker, a scripted run), say nothing of it.'
 marks_name=$("$PY" -c 'import os, runpy, sys
 print(os.path.basename(runpy.run_path(sys.argv[1])["marker_folder"]()))' "$METER_HOOK")
 marks="$TMPDIR/$marks_name"
@@ -2490,37 +2489,95 @@ prompted() { event UserPromptSubmit "$1" "$2" ',"prompt":"go"'; }
 compacting() { event PreCompact "$1" "$WORK/wl-86.jsonl" ",\"trigger\":\"$2\""; } # $1 = session, $2 = manual or auto
 compacted() { event SessionStart "$1" "${2:-$WORK/wl-86.jsonl}" ',"source":"compact"'; } # $1 = session, $2 = transcript
 seen() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin).get("systemMessage", ""))' 2>/dev/null; }
+relayed_from() { context_of "$1" | sed -n '$p'; } # $1 = the hook's output; the last paragraph it hands the session
+relay_of() { printf '%s' "If a person reads this chat, begin your reply with one plain sentence in their language saying this: \"$1\".$unread"; } # $1 = the person's line
+unasked() { lacks "$1" "$2" "If a person reads this chat"; } # $1 = description, $2 = the hook's output
+delivered() { # $1 = transcript, $2 = the hook's output; its records as the harness keeps them once the prompt or call went through
+  printf '%s' "$2" | "$PY" -c 'import json, sys
+out = json.load(sys.stdin)
+text = out.get("hookSpecificOutput", {}).get("additionalContext")
+records = [("hook_system_message", out.get("systemMessage")), ("hook_additional_context", [text] if text else None)]
+with open(sys.argv[1], "a") as fh:
+    for kind, content in records:
+        if content:
+            fh.write(json.dumps({"type": "attachment", "attachment": {"type": kind, "content": content}}) + "\n")' "$1"
+}
 same() { # $1 = description, $2 = expected text, $3 = actual text
   if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1"; read_out "$3"; fails=$((fails+1)); fi
 }
 
-out=$(bash_call wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+filling75=$(printf '%s' "$filling" | sed 's/72%/75%/')
+t="$WORK/wl1.jsonl"
+usage_line 2000 142000 > "$t"
+out=$(bash_call wl1 "$t" | meter 2>/dev/null)
 same "window line tells the person after a Bash call past 70%, with the measured figure" "$filling" "$(seen "$out")"
 contains "window line answers a Bash call as its own event" "$out" '"hookEventName": "PostToolUse"'
+unasked "window line asks the session for nothing in the middle of a turn" "$out"
 line=$(context_of "$out")
-out=$(prompted wl1 "$WORK/wl-75.jsonl" | meter 2>/dev/null)
+delivered "$t" "$out"
+usage_line 2000 148000 >> "$t"
+out=$(prompted wl1 "$t" | meter 2>/dev/null)
+same "window line said after a Bash call is asked for at the next prompt, with the figure measured there" "$(relay_of "$filling75")" "$(relayed_from "$out")"
 lacks "window line said after a Bash call is not said to the person again at a prompt" "$out" "systemMessage"
-out=$(prompted wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+out=$(prompted wl1 "$t" | meter 2>/dev/null)
+same "window line is asked for again where another hook stopped the prompt that asked" "$(relay_of "$filling75")" "$(relayed_from "$out")"
+delivered "$t" "$out"
+usage_line 2000 142000 >> "$t"
+out=$(prompted wl1 "$t" | meter 2>/dev/null)
 same "window line hands the session after a Bash call the line a prompt does, unchanged" "$line" "$(context_of "$out")"
 contains "window line leaves the session's line at every prompt" "$out" "72% of its context window"
-out=$(bash_call wl1 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+unasked "window line is asked for once in the 70% band" "$out"
+out=$(bash_call wl1 "$t" | meter 2>/dev/null)
 empty "window line speaks once in the 70% band" "$out"
-out=$(bash_call wl1 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+usage_line 2000 170000 >> "$t"
+out=$(bash_call wl1 "$t" | meter 2>/dev/null)
 same "window line speaks again past 85%" "$almost" "$(seen "$out")"
+unasked "window line asks the session for nothing in the middle of a turn past 85%" "$out"
 contains "window line hands the session its line again past 85%" "$(context_of "$out")" "86% of its context window"
-out=$(bash_call wl1 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+delivered "$t" "$out"
+out=$(bash_call wl1 "$t" | meter 2>/dev/null)
 empty "window line speaks once in the 85% band" "$out"
-out=$(prompted wl1 "$WORK/wl-88.jsonl" | meter 2>/dev/null)
+usage_line 2000 174000 >> "$t"
+out=$(prompted wl1 "$t" | meter 2>/dev/null)
+same "window line is asked for again at the first prompt past 85%, with the figure measured there" "$(relay_of "$(printf '%s' "$almost" | sed 's/86%/88%/')")" "$(relayed_from "$out")"
 lacks "window line said after a Bash call past 85% is not said to the person again at a prompt" "$out" "systemMessage"
+delivered "$t" "$out"
+out=$(prompted wl1 "$t" | meter 2>/dev/null)
+unasked "window line is asked for once in the 85% band" "$out"
 
-out=$(prompted wl2 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+t="$WORK/wl2.jsonl"
+usage_line 2000 142000 > "$t"
+out=$(prompted wl2 "$t" | meter 2>/dev/null)
 same "window line tells the person at a prompt past 70%" "$filling" "$(seen "$out")"
-out=$(bash_call wl2 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line asks the session at a prompt to open its reply with the person's line" "$(relay_of "$filling")" "$(relayed_from "$out")"
+out=$(prompted wl2 "$t" | meter 2>/dev/null)
+same "window line tells the person again where another hook stopped the prompt that told them" "$filling" "$(seen "$out")"
+delivered "$t" "$out"
+out=$(prompted wl2 "$t" | meter 2>/dev/null)
+lacks "window line said at a prompt that went through is not said again at the next" "$out" "systemMessage"
+unasked "window line asked for at a prompt that went through is not asked for at the next" "$out"
+out=$(bash_call wl2 "$t" | meter 2>/dev/null)
 empty "window line said at a prompt is not said again after a Bash call" "$out"
-out=$(prompted wl3 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
+out=$(compacted wl2 "$t" | meter 2>/dev/null)
+summary_line >> "$t"
+delivered "$t" "$out"
+usage_line 2000 148000 >> "$t"
+out=$(prompted wl2 "$t" | meter 2>/dev/null)
+same "window line tells the person at a prompt in the phase after a compaction" "$filling75" "$(seen "$out")"
+same "window line is asked for at a prompt in the phase after a compaction" "$(relay_of "$filling75")" "$(relayed_from "$out")"
+
+t="$WORK/wl3.jsonl"
+usage_line 2000 170000 > "$t"
+out=$(prompted wl3 "$t" | meter 2>/dev/null)
 same "window line tells the person at a prompt past 85%" "$almost" "$(seen "$out")"
-out=$(bash_call wl3 "$WORK/wl-72.jsonl" | meter 2>/dev/null)
+same "window line asks the session at a prompt to say the 85% line" "$(relay_of "$almost")" "$(relayed_from "$out")"
+delivered "$t" "$out"
+usage_line 2000 142000 >> "$t"
+out=$(bash_call wl3 "$t" | meter 2>/dev/null)
 empty "window line never follows the 85% line with the 70% one" "$out"
+out=$(prompted wl3 "$t" | meter 2>/dev/null)
+unasked "window line never follows the request for the 85% line with one for the 70% line" "$out"
+lacks "window line never follows the 85% line at a prompt with the 70% one" "$out" "systemMessage"
 usage_line 2000 168000 > "$WORK/wl-85.jsonl"
 usage_line 2000 138000 > "$WORK/wl-70.jsonl"
 out=$(bash_call wl15 "$WORK/wl-70.jsonl" | meter 2>/dev/null)
@@ -2567,6 +2624,7 @@ out=$(bash_call wl8 "$WORK/wl-72.jsonl" | TMPDIR="$WORK/wl-shut" meter 2>/dev/nu
 empty "window line is silent after a Bash call where its marker cannot be kept" "$out"
 out=$(prompted wl8 "$WORK/wl-72.jsonl" | TMPDIR="$WORK/wl-shut" meter 2>/dev/null)
 lacks "window line is not said to the person at a prompt where its marker cannot be kept" "$out" "systemMessage"
+unasked "window line is not asked for where its marker cannot be kept" "$out"
 contains "window line's missing marker leaves the session's line at a prompt" "$out" "72% of its context window"
 out=$(bash_call "$(printf '%0300d' 8)" "$WORK/wl-72.jsonl" | meter 2>/dev/null)
 empty "window line is silent after a Bash call where the system refuses the marker's name" "$out"
@@ -2575,10 +2633,8 @@ check "window line lets a compaction start where its marker cannot be kept" 0 $?
 out=$(compacted wl8 | TMPDIR="$WORK/wl-shut" meter 2>/dev/null)
 empty "window line is silent after a compaction where the trigger could not be kept" "$out"
 
-for size in 72 86; do
-  bash_call wl9 "$WORK/wl-$size.jsonl" | meter >/dev/null 2>&1
-  prompted wl9 "$WORK/wl-$size.jsonl" | meter >/dev/null 2>&1
-done
+bash_call wl9 "$WORK/wl-72.jsonl" | meter >/dev/null 2>&1
+bash_call wl9 "$WORK/wl-86.jsonl" | meter >/dev/null 2>&1
 out=$(compacting wl9 manual | meter 2>/dev/null)
 empty "window line prints nothing before a compaction the person asked for" "$out"
 out=$(compacting wl9 auto | meter 2>/dev/null)
@@ -2657,6 +2713,7 @@ for project in proj local; do
   empty "window line is silent after a Bash call where the project's settings give a window ($project)" "$out"
   out=$(prompted wl16 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_PROJECT_DIR="$WORK/wl-$project" 2>/dev/null)
   lacks "window line gives the person no figure at a prompt where the project's settings give a window ($project)" "$out" "systemMessage"
+  unasked "window line is not asked for where the project's settings give a window ($project)" "$out"
 done
 out=$(bash_call wl16 "$WORK/fable-300.jsonl" | meter_bare CLAUDE_PROJECT_DIR="$WORK/wl-plain" 2>/dev/null)
 contains "window line speaks where the project's settings give no window" "$(seen "$out")" "This chat is about 75% full"
@@ -2692,6 +2749,7 @@ out=$(bash_call wl25 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
 empty "window line stays silent after a Bash call where a compaction's size could not be kept" "$out"
 out=$(prompted wl25 "$WORK/wl-86.jsonl" | meter 2>/dev/null)
 lacks "window line gives the person no figure at a prompt where a compaction's size could not be kept" "$out" "systemMessage"
+unasked "window line is not asked for where a compaction's size could not be kept" "$out"
 within() { # $1 = seconds; the meter on standard input, ended at that time
   "$PY" -c 'import os, subprocess, sys
 env = dict(os.environ, DELIVERY_SKILLS_CONTEXT_WINDOW="200000")
