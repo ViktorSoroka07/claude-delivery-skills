@@ -14,7 +14,7 @@ Agentic work spends the operator's money, and the bill arrives after the decisio
 Money and context are both meters that can hit their ceiling mid-run; structure expensive work so that:
 
 - **Each phase ends durable.** Results committed or written to disk, in a state a fresh session can resume from, before the next phase spends anything. An interruption then costs at most the current phase — never the run.
-- **The split is planned before the wall forces it.** Watch the context meter the way the operator watches the money meter; a session past roughly three-quarters of its window plans its ending at a phase boundary instead of discovering it mid-agent. The boundary ends with the literal next-session starter prompt — `maintaining-project-memory` owns its form.
+- **The split is planned before the wall forces it.** Watch the context meter the way the operator watches the money meter; a session past roughly three-quarters of its window plans its ending at a phase boundary instead of discovering it mid-agent. The boundary ends with the literal next-session starter prompt, or with the name of the successor this session started itself — `maintaining-project-memory` owns its form.
 
 ## Price the pass before running it
 

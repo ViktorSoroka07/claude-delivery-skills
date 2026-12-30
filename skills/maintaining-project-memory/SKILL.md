@@ -68,12 +68,12 @@ This section owns the writer-side rule; `review-pr`'s doc-vs-code axis applies t
 
 ## End a continuing session with the literal starter prompt
 
-When work continues in a later session, finalize first — commit, and update the plan doc's next-steps section so it stands alone. Then **end the user-facing message with the verbatim prompt to paste into the next session**:
+When work continues in a later session, finalize first — commit, and update the plan doc's next-steps section so it stands alone. Then **end the user-facing message with the verbatim prompt to paste into the next session** (where this session starts the successor itself, the prompt goes into that start and the message names the started session instead):
 
 - It names the **concrete next unit of work** — never "continue".
 - It lists every **operator-only input** — a cost figure only the user can read, an approval only they can give. A handoff that names the prompt but not those inputs silently drops them: one plan doc's own "start the next session with" line omitted the figure, and the plan's own tracking table would have gone another round with "pending" in it.
 - The **same wording** goes in the plan doc's next-steps section, so a session that reads only the doc gets the same instruction.
-- If nothing is needed from the user, no answer you took stands as a numbered line (`tracking-open-asks`) and no mechanism is named, the starter line is the whole closing, under the line saying the chat can be archived (the same skill) — no summary tail after it. If something is needed (a push approval, a decision), an answer was taken or a mechanism is named, state that first, in the order the next section gives, and put the starter last.
+- If nothing is needed from the user, no answer you took stands as a numbered line (`tracking-open-asks`) and no mechanism is named, the starter line, or the started session's name in its place, is the whole closing, under the line saying the chat can be archived (the same skill) — no summary tail after it. If something is needed (a push approval, a decision), an answer was taken or a mechanism is named, state that first, in the order the next section gives, and put the starter last.
 
 ## Name each mechanism that generalizes at the close
 
@@ -94,4 +94,4 @@ A skill is the durable home of a mechanism, since it loads wherever the work rec
 | "This sentence is from the doc I'm fixing"         | The familiar copy is the highest-risk hop — it feels verified and is not            |
 | "The qualifier makes it more precise"              | If the mechanism doesn't require it, it silently narrows the rule until it stops firing |
 | "I'll append the correction below the old line"    | Rewrite in place to current state — the next session reads the file as one truth    |
-| "The next session will figure out where to resume" | Print the literal starter prompt, with the operator-only inputs it needs            |
+| "The next session will figure out where to resume" | Print the literal starter prompt, or put it into the start where you start the successor, with the operator-only inputs it needs            |

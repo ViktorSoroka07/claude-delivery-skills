@@ -9,7 +9,9 @@ and only the bill says so; a child started that way starts its own children
 the same way. The rule that a start names its model lives in
 coordinating-sessions, which nothing makes a coordinator load, and a gate on
 loading it does not move the act, so the check sits on the act. The refusal
-asks for the requester's model; with none named, for the one a configured
+gives a successor that goes on with a filling session's own work that session's
+model, since asking a reviewer about it can end the turn a start is allowed on. For any
+other session it asks for the requester's model; with none named, for the one a configured
 stronger reviewer picks; with no reviewer, for a child that writes code, runs a
 bed or reviews a diff, one tier below the session's own. It gives no model id:
 the hook cannot know the session's tier, and ids change.
@@ -105,7 +107,11 @@ def main():
             "permissionDecisionReason": (
                 "Not an error: delivery-skills refuses a start of another session that names no "
                 "model, because the new session then runs on yours, the dearest choice, made "
-                "silently. Name the model the requester named for this work, or, where none was "
+                "silently. A successor that goes on with your own work because your window is filling, "
+                "its hand-over note written and you stopping once it starts, runs on your own model "
+                "unless the requester named another: name that one and ask no reviewer. For any other "
+                "session, one that lands your children's work or builds what you planned included, "
+                "name the model the requester named for this work, or, where none was "
                 "named, the model the work needs: ask the stronger reviewer model, where one is "
                 "configured for the session; a model above your own needs that reviewer's word or "
                 "the requester's. Where no reviewer is configured and the child writes code, runs "

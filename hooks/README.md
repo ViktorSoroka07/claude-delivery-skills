@@ -244,7 +244,9 @@ skill it backs and the switch that turns it off where one exists.
     which the delegate-unwatched hook and `scripts/skill-reach.py` share. A session
     started that way runs on its starter's model, and a coordinator runs on the
     dearest one, so a build meant for a smaller model runs on the largest and only
-    the bill says so. The refusal asks for the model the requester named; with none
+    the bill says so. The refusal gives a successor that goes on with a
+    filling session's own work that session's model, with no reviewer asked, and for any
+    other session, a landing one or a build included, asks for the model the requester named; with none
     named, for the one a stronger reviewer model picks, where one is configured for
     the session, and only that reviewer or the requester puts it above the
     session's own; with no reviewer configured, and a child that writes code, runs
@@ -394,7 +396,10 @@ skill it backs and the switch that turns it off where one exists.
     a size in the user settings gives such a session its size. `DELIVERY_SKILLS_CONTEXT_WINDOW=0` turns off the
     window lines and the cost line below, for sessions with no person to receive a
     hand-over; a compact window of `0` does not. It warns from 70% of the window it
-    finds. Where that is smaller than the window the session really runs, the warning
+    finds, and tells a session that can start another one to hand over itself between about
+    75% and 85%, once what the person last asked is done, where their instructions ask
+    for that, or else to offer it and start nothing before a yes; one whose successor is
+    started already is told to start no second one. Where that is smaller than the window the session really runs, the warning
     comes early, so once the session passes the window
     found - the one fact that shows it wrong - it reports that the window
     is bigger than it assumes or a compaction is due and has not come, rather than
@@ -431,11 +436,15 @@ skill it backs and the switch that turns it off where one exists.
     is also asked to say the line to the person at the start of its reply, in their
     language, or nothing where nobody reads its output: at the first prompt past 70%
     and the first past 85%, with the size measured there, even where a Bash call
-    already gave the person that line; and once after an automatic compaction. The
+    already gave the person that line; and once after an automatic compaction. At a
+    prompt, a session with a tool that starts another one keeps the figure and gives
+    other advice: when it will hand the work over to a new chat itself, where the
+    person's instructions have sessions do that, or else that it can, on their yes; one
+    whose successor is already started names that chat. The
     Bash call that brings the person's line asks for none of that and hands the
     session its own line, so a long turn, which can pass from 70% to the compaction
     with no prompt, meets the measurement before the window fills. The request at a
-    prompt is tested at 70%
+    prompt is tested below 85%, with a tool that starts a session at 77% only
     ([record](../evals/context-meter-asks-for-the-persons-line/results/manual-run.md)).
     The 85% text at a prompt, the request after a compaction and the session's line
     after a Bash call are unverified: they landed as a loan, and its `BACKLOG.md`

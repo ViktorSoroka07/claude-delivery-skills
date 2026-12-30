@@ -1137,6 +1137,7 @@ empty "start-model hook leaves a subagent dispatch to its agent definition" "$ou
 out=$(start_bash 'cmux send --workspace w "claude --effort high -n child" && cmux send-key --workspace w enter')
 contains "start-model hook refuses a sent start with no model" "$out" '"permissionDecision": "deny"'
 contains "start-model hook's refusal names the default" "$out" "one tier below yours"
+contains "start-model hook's refusal gives a successor the session's own model" "$out" "A successor that goes on with your own work because your window is filling, its hand-over note written and you stopping once it starts, runs on your own model unless the requester named another: name that one and ask no reviewer. For any other session, one that lands your children's work or builds what you planned included, name the model the requester named for this work"
 contains "start-model hook's refusal asks for the model in the start line" "$out" "line that announces the start"
 contains "start-model hook tells the person watching what it stopped" "$out" '"systemMessage": "delivery-skills refused a session start'
 stop_line "start-model hook" "$out" "$NEEDED"
@@ -2120,7 +2121,9 @@ empty "context meter finds its cost line above the tail it reads first" "$out"
 
 { prompt_line "ship"; usage_line 2000 750000; said_line 'When ready: ! git push'; } > "$WORK/band-seam.jsonl"
 ctx=$(context_of "$(meter_payload "$WORK/band-seam.jsonl" | meter 1000000 2>/dev/null)")
-contains "context meter's wind-down line takes the band past 70%" "$ctx" "75%"
+contains "context meter's wind-down line takes the band past 70%" "$ctx" "at 75% of its context window"
+contains "context meter's wind-down line asks for the commit, the note and what is left" "$ctx" "finish and commit the step in hand, then write the hand-over a fresh session would need (the maintaining-project-memory skill owns it) and say what is left"
+contains "context meter's wind-down line has a session start its successor itself, where the instructions ask and none is started" "$ctx" "Where a person reads this chat and you have a tool that starts another session: if your successor is already started, start no second one, even where it missed work done here since - name its chat, and send it what changed or give the person that text to paste there. If none is started and their instructions have sessions hand over by themselves, do it between about 75% of the window and 85%, once all that their last message asked is done, or at a seam before that only where the rest will not fit under 85%: commit, write the note, start the successor on your own model named in the call, release it from you (the coordinating-sessions skill holds the moves), and print no prompt for them to paste. If their instructions do not say so, offer it when asked to say the person's line and start nothing before their yes."
 lacks "context meter gives no cost line inside the wind-down band" "$ctx" "$cost_mark"
 
 ctx=$(context_of "$(meter_payload "$WORK/seam.jsonl" | meter 2>/dev/null)")
@@ -2477,6 +2480,7 @@ usage_line 2000 137000 > "$WORK/wl-69.jsonl"
 filling='This chat is about 72% full. When it fills, its earlier part is replaced by a short summary and details can be lost. After the current step, ask Claude to "write a summary for a new chat" and continue there.'
 almost='This chat is about 86% full and will soon be shortened automatically. Ask Claude now to "write a summary for a new chat" and continue there.'
 replaced='The earlier part of this chat was just replaced automatically by a short summary; details may be gone. If Claude forgets something, say it again, or ask for "a summary for a new chat".'
+itself=' If you have a tool that starts another session, keep the figure and replace the advice: where your successor is already started, name its chat and say that the work goes on there; where none is, say when you will hand this work over to a new chat yourself, if their instructions have sessions do that, or else that you can, once they say yes.'
 unread=' If nobody reads your output (a worker, a scripted run), say nothing of it.'
 marks_name=$("$PY" -c 'import os, runpy, sys
 print(os.path.basename(runpy.run_path(sys.argv[1])["marker_folder"]()))' "$METER_HOOK")
@@ -2490,7 +2494,7 @@ compacting() { event PreCompact "$1" "$WORK/wl-86.jsonl" ",\"trigger\":\"$2\""; 
 compacted() { event SessionStart "$1" "${2:-$WORK/wl-86.jsonl}" ',"source":"compact"'; } # $1 = session, $2 = transcript
 seen() { printf '%s' "$1" | "$PY" -c 'import json,sys; print(json.load(sys.stdin).get("systemMessage", ""))' 2>/dev/null; }
 relayed_from() { context_of "$1" | sed -n '$p'; } # $1 = the hook's output; the last paragraph it hands the session
-relay_of() { printf '%s' "If a person reads this chat, begin your reply with one plain sentence in their language saying this: \"$1\".$unread"; } # $1 = the person's line
+relay_of() { printf '%s' "If a person reads this chat, begin your reply with one plain sentence in their language saying this: \"$1\".$itself$unread"; } # $1 = the person's line
 unasked() { lacks "$1" "$2" "If a person reads this chat"; } # $1 = description, $2 = the hook's output
 delivered() { # $1 = transcript, $2 = the hook's output; its records as the harness keeps them once the prompt or call went through
   printf '%s' "$2" | "$PY" -c 'import json, sys

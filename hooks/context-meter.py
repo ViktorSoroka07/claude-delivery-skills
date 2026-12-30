@@ -43,7 +43,9 @@ compaction with no prompt, so the Bash call whose line goes out also hands the
 session the same measurement. Not every surface draws a `systemMessage`, so the
 session is asked to say the line itself: once per band at a prompt, whether or
 not a Bash call already gave the person that band's line, and after an automatic
-compaction. After a Bash call it is asked for nothing: what a session says in the
+compaction. At a prompt a session that can start another one says that it hands
+the work over itself, or offers to, since only the session knows its tools and
+the person's instructions. After a Bash call it is asked for nothing: what a session says in the
 middle of a turn is not in the message the person reads.
 
 What a Bash call said is kept as files in a folder of this user's own in the
@@ -102,7 +104,17 @@ LINE = (
     "(%s of %s tokens). Reach the next seam rather than the next task - finish and "
     "commit the step in hand, then write the hand-over a fresh session would need "
     "(the maintaining-project-memory skill owns it) and say what is left. What is "
-    "unwritten when the window fills is what no later session can recover."
+    "unwritten when the window fills is what no later session can recover. Where a "
+    "person reads this chat and you have a tool that starts another session: if your "
+    "successor is already started, start no second one, even where it missed work done here "
+    "since - name its chat, and send it what changed or give the person that text to paste "
+    "there. If none is started and their instructions have sessions hand over by themselves, "
+    "do it between about 75%% of the window and 85%%, once all that their last message asked "
+    "is done, or at a seam before that only where the rest will not fit under 85%%: commit, "
+    "write the note, start the successor on your own model named in the call, release it from "
+    "you (the coordinating-sessions skill holds the moves), and print no prompt for them to "
+    "paste. If their instructions do not say so, offer it when asked to say the person's line "
+    "and start nothing before their yes."
 )
 
 FILLING_MARK = "When it fills, its earlier part is replaced"
@@ -130,7 +142,11 @@ UNREAD = " If nobody reads your output (a worker, a scripted run), say nothing o
 
 RELAY_AT_PROMPT = (
     "If a person reads this chat, begin your reply with one plain sentence in their language "
-    "saying this: \"%s\"." + UNREAD
+    "saying this: \"%s\". If you have a tool that starts another session, keep the figure and "
+    "replace the advice: where your successor is already started, name its chat and say that the "
+    "work goes on there; where none is, say when you will hand this work over to a new chat "
+    "yourself, if their instructions have sessions do that, or else that you can, once they say "
+    "yes." + UNREAD
 )
 
 RELAY_REPLACED = (

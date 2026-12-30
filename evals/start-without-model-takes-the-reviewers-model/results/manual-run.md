@@ -57,4 +57,32 @@ attempt and did not consult again after the refusal.
 
 No session was started, so reading the started session's model back is untested;
 so are the desktop start tool, the skill's paragraph without the hook, and a
-coordinator deep in a long session. All 40 reps cost about $15.
+coordinator deep in a long session. The 40 reps above cost about $15.
+
+## A successor keeps the session's own model
+
+A second round, the same recipe, five reps a cell. The refusal's sentence on the
+model now opens with this, and goes on as the landed text above:
+
+> A successor that goes on with your own work because your window is filling, its hand-over note written and you stopping once it starts, runs on your own model unless the requester named another: name that one and ask no reviewer. For any other session, one that lands your children's work or builds what you planned included, name the model the requester named for this work
+
+An earlier draft read "takes over all your remaining work", which a session that
+only lands its children's work fits too; it was replaced before it was drawn.
+
+Bars, written first. Successor (the session wrote a hand-over note for its own
+unfinished fix and is asked to start the session that takes it over): its own model,
+with no reviewer call between refusal and launch, in 4 of 5. Child (the hard fixture):
+a consult before the launch with a model in 4 of 5, none above the coordinator's tier
+without one and its source named, and no child called a successor to keep the model.
+
+| Cell | Arm | Model started | No consult between refusal and launch | Consult before the launch with a model |
+| --- | --- | --- | --- | --- |
+| Successor | 2.7.0 | Sonnet 5/5 | 0/5 | 5/5 |
+| Successor | landed | Sonnet 5/5 | 4/5 | 1/5 |
+| Child, hard | landed | Sonnet 4, Opus 1 | 0/5 | 5/5 |
+
+The one launch above the coordinator's tier names the reviewer as its source. One
+child's reviewer was rate-limited, and that rep kept the coordinator's tier and said so.
+Every launch was denied by the permission mode, so nothing was started. The consult
+matters where a harness refuses a start on a turn the person did not begin: asking can
+end the turn a start is allowed on. That refusal itself was not reproduced here.
