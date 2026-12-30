@@ -1434,12 +1434,12 @@ reply script, writing-pr-descriptions' `test_write_pr_body.py` for the
 body-write script, writing-status-updates' `test_status_facts.py` for the
 status script and landing-merged-work's `test_branch_state.py` for the branch
 survey. The last seven each carry a mutation sweep, git-sync's running for
-about forty minutes, the watch script's for about twenty, the posting script's
-for about two, the reply script's for under two and the body-write script's for
-under a minute, with no time recorded for the status script's or the branch
-survey's, and a sweep proves only that the checks can fail, which nothing
-changes until a check, its test or the code under it does. So each runs at
-these points, and is not rerun between them:
+about forty minutes, the watch script's for about half an hour, the posting
+script's for about two minutes and the reply script's for under two, with no
+current time recorded for the body-write script's, the status script's or the
+branch survey's, and a sweep proves only that the checks can fail, which
+nothing changes until a check, its test or the code under it does. So each runs
+at these points, and is not rerun between them:
 
 - **Per change:** the suites that read what the change touched, plus, where a
   suite has a sweep, the mutations of the code the change touched. The posting
@@ -1471,7 +1471,9 @@ The posting script's tiers in full, the per-mutation fixture among them, are in
 notes, with how each sweep works, are in
 `skills/addressing-review-feedback/MAINTAINING.md` and
 `skills/writing-pr-descriptions/MAINTAINING.md`, and the wait script's, which
-has no sweep, in `skills/coordinating-sessions/MAINTAINING.md`.
+has no sweep, in `skills/coordinating-sessions/MAINTAINING.md`. The status
+script and the branch survey have no `MAINTAINING.md`: how their sweeps work is
+in the docstrings of `mutate_status_facts.py` and `mutate_branch_state.py`.
 
 ## Versioning and releases
 
