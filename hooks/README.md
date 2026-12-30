@@ -445,11 +445,13 @@ skill it backs and the switch that turns it off where one exists.
     folder, created exclusively, so parallel calls that return together give one
     line; at a prompt it is read from the transcript, so a prompt another hook
     stopped, which leaves nothing there, gives the line and the request again when
-    it is sent again. Where that folder cannot be written, or is a link or another
-    user's, only the session's line at a prompt goes out. The lines at 70% and 85%
-    need a window that is known and not yet passed, and are not said where the
-    project's own settings give an `autoCompactWindow` and no variable sets the
-    size, since the meter does not read it and the figure would be wrong. The line
+    it is sent again. Where that folder cannot be made, or is a link or another
+    user's, only the session's line at a prompt goes out; where it is there but
+    cannot be written, a prompt still gives every line, and a Bash call or a
+    compaction gives none. The lines at 70% and 85% need a window that is known and
+    not yet passed, and are not said where the project's own settings give an
+    `autoCompactWindow` and no variable sets the size, since the meter does not
+    read it and the figure would be wrong. The line
     after a compaction gives no figure and needs no window. It names no cause
     either: an automatic compaction does not mean the window filled, since Claude
     Code also compacts a large session that comes back after about an hour idle. A
