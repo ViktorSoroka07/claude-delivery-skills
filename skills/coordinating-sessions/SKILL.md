@@ -9,7 +9,7 @@ license: MIT
 
 A session you start is not a subagent. It outlives your turn, holds its own context window, talks to the requester in a chat of its own, and owns a branch for hours. `delegating-to-subagents` owns what the two share (a report is a claim about work, not the work), `budgeting-agentic-work` the money; this skill owns what only a long-lived peer has (learned from real coordination work).
 
-**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists. Four rules landed later as loans, each with its entry there: the release at a hand-over, your own words on a child's state, a window's limit, a child's model. Follow them as written until read.
+**Untested.** This skill landed without the baseline eval CONTRIBUTING asks of a new skill; its entry in `BACKLOG.md` holds the test still owed, and its wording is a first draft until that run exists. Five rules landed later as loans, each with its entry there: the release at a hand-over, one place for a child's question, your own words on a child's state, a window's limit, a child's model. Follow them as written until read.
 
 ## Children build the settled design, never the opening ask
 
