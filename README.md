@@ -362,7 +362,7 @@ instructions alone cannot:
   folder a set variable moved the reviews away from. One more rewrites the pattern of a
   `pgrep -f` or `pkill -f` wait that would match the wait's own command line (a monitor is
   refused with the fixed command instead) and says once that a background loop has no
-  deadline or a background command no time bound. The other ten inject
+  deadline. The other ten inject
   what a session cannot see for itself: the standing rules at session start, how far
   into its context window it has run, at the end of a turn that changed a rule file
   the lines elsewhere that still say what the change replaced, at the end of a turn
