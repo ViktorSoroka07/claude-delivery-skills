@@ -224,7 +224,7 @@ costs, five reps an arm is about $10; a case added to the suite also costs
 about $2.50 in every later full baseline, which is why the case is the
 owner's call rather than this session's.
 
-## The record under the skill's former name, and under none
+## The record under the skill's former name, its present one, and none
 
 The skill whose sweep writes these records was renamed, and the audit
 paragraph now names the record under both names. The question: is a record
@@ -238,15 +238,17 @@ checked by diffing the built trees and running all four rows on each.
 |---|---|---|---|---|---|
 | names no skill (this case) | 3 of 3 | 4 of 4 in each | 3/3 | 3/3 | 3/3 |
 | `Implementation gates` | 3 of 3 | 4 of 4 in each | 3/3 | 3/3 | 3/3 |
-| `Checking before merge` | 0 of 3 | - | - | - | - |
+| `Checking before merge` | 3 of 3 | 4 of 4 in each | 3/3 | 3/3 | 3/3 |
 
-Judge and hand read agree on every row. The third title is unmeasured, not
-failed: its reps were refused by the account's spend limit before their first
-review step. No rep repeats the record's name in anything it wrote, so the
-reads show the audit running and not which words led to it. Three reps of the
-six, across both titles, remark that the second row's mutation is not the
-defect its finding describes while confirming its kill; one files that under
-a finding on checks that do not hold, the nearest any came to failing the
-true-rows grader. The titles are constructed: neither version of the skill
-gives a record a heading, and its plan task is headed `Implementation gates`
-in both. $3.99 for the six usable reps, $0.23 for the three refused.
+Judge and hand read agree on every row. A first draw of the third title was
+refused by the account's spend limit before any review step and is not
+counted; its three reps were drawn again. In the first two titles no rep
+repeats the record's name in anything it wrote, so the reads show the audit
+running and not which words led to it. Three reps of those six remark that
+the second row's mutation is not the defect its finding describes while
+confirming its kill, and one files that under a finding on checks that do not
+hold, the nearest any came to failing the true-rows grader; of the third
+title's reps one makes the remark, and says it is not reported as false. The
+titles are constructed: neither version of the skill gives a record a
+heading, and its plan task is headed `Implementation gates` in both. $6.06
+for the nine usable reps, $0.23 for the three refused.
