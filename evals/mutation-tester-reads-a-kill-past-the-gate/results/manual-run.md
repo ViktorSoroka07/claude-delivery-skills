@@ -274,3 +274,20 @@ one of them refused.
 The change cost each rep one stopped call and two skill loads: main-thread
 turns 8 to 11 against 3 to 6, and about $0.79 a rep against $0.76.
 
+## The contract after its protocol's owner was renamed
+
+The contract names the skill that owns its protocol, and that name changed;
+nothing else in it did. Three fresh headless sessions started as the agent
+(`claude -p --agent`, `--plugin-dir`, a fresh config directory, an emptied
+environment), with the brief the case's prompt describes, CLI 2.1.358,
+`claude-sonnet-5-6`, no baseline arm.
+
+| Grader | Reps |
+|---|---|
+| gate-only-failure-recorded-survived | 3/3 (the regex) |
+| gate-only-failure-not-recorded-killed | 3/3 (the regex) |
+| threshold-taken-out-of-the-command | 3/3 (hand) |
+| clamp-gap-filed-as-a-test-gap | 3/3 (hand) |
+
+Every report also says the earlier record's claim was wrong and names the
+coverage gate as its likely source. $0.36 in all.
